@@ -4,6 +4,8 @@
 # which keeps the runtime image reproducible.
 FROM mcr.microsoft.com/playwright:v1.65.2-noble AS build
 
+USER root
+
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
@@ -21,6 +23,8 @@ RUN pnpm install --frozen-lockfile
 RUN pnpm build
 
 FROM mcr.microsoft.com/playwright:v1.65.2-noble AS runtime
+
+USER root
 
 ENV NODE_ENV=production
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
