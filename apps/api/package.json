@@ -5,6 +5,9 @@
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean --target node20 --tsconfig tsconfig.build.json --sourcemap",
     "dev": "tsx watch src/index.ts",

@@ -8,6 +8,9 @@
     "openscrape": "./dist/index.js"
   },
   "main": "./dist/index.js",
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean --target node20 --tsconfig tsconfig.build.json --sourcemap && chmod +x dist/index.js",
     "dev": "tsx src/index.ts",
