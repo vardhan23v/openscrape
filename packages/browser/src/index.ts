@@ -1,0 +1,427 @@
+import type { Browser, BrowserContext, Page } from "playwright";
+import {
+  OpenScrapeError,
+  Semaphore,
+  isHostnameAllowed,
+  isObviouslyBlockedUrl,
+  noopLogger,
+  sleep,
+  validateUrlForFetch,
+  type BrowserAction,
+  type Logger,
+  type ScreenshotResult,
+  type UrlSecurityOptions,
+} from "@openscrape/shared";
+
+const AD_HOSTS = [
+  "doubleclick.net",
+  "googlesyndication.com",
+  "googleadservices.com",
+  "google-analytics.com",
+  "googletagmanager.com",
+  "adservice.google.com",
+  "facebook.net",
+  "connect.facebook.net",
+  "hotjar.com",
+  "segment.io",
+  "segment.com",
+  "mixpanel.com",
+  "amplitude.com",
+  "bat.bing.com",
+  "adsrvr.org",
+  "taboola.com",
+  "outbrain.com",
+  "criteo.com",
+  "criteo.net",
+  "scorecardresearch.com",
+  "quantserve.com",
+  "clarity.ms",
+];
+
+export interface BrowserManagerOptions {
+  headless: boolean;
+  executablePath?: string;
+  timeoutMs: number;
+  maxConcurrency: number;
+  blockAds: boolean;
+  allowPrivateNetwork?: boolean;
+  allowedPorts?: number[];
+  allowedHosts?: string[];
+  logger?: Logger;
+}
+
+export interface BrowserRenderOptions {
+  url: string;
+  timeoutMs?: number;
+  waitForSelector?: string;
+  waitForTimeout?: number;
+  actions?: BrowserAction[];
+  mobile?: boolean;
+  locale?: string;
+  scrollToBottom?: boolean;
+  maxScrolls?: number;
+  screenshot?: boolean;
+  fullPageScreenshot?: boolean;
+  viewport?: { width: number; height: number };
+  userAgent?: string;
+}
+
+export interface BrowserRenderResult {
+  html: string;
+  finalUrl: string;
+  statusCode: number;
+  title?: string;
+  actionLog: string[];
+  screenshot?: ScreenshotResult;
+}
+
+const DESKTOP_USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const MOBILE_USER_AGENT =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+
+export class BrowserManager {
+  private browser: Browser | null = null;
+  private launching: Promise<Browser> | null = null;
+  private readonly semaphore: Semaphore;
+  private readonly logger: Logger;
+  private readonly hostCache = new Map<string, { allowed: boolean; expiresAt: number }>();
+  private closed = false;
+  private lastError: string | null = null;
+
+  constructor(private readonly options: BrowserManagerOptions) {
+    this.semaphore = new Semaphore(options.maxConcurrency);
+    this.logger = options.logger?.child({ component: "browser" }) ?? noopLogger;
+  }
+
+  get enabled(): boolean {
+    return true;
+  }
+
+  get available(): boolean {
+    return this.browser !== null && !this.closed;
+  }
+
+  getLastError(): string | null {
+    return this.lastError;
+  }
+
+  private securityOptions(): UrlSecurityOptions {
+    return {
+      allowPrivateNetwork: this.options.allowPrivateNetwork,
+      allowedPorts: this.options.allowedPorts,
+      allowedHosts: this.options.allowedHosts,
+    };
+  }
+
+  private async getBrowser(): Promise<Browser> {
+    if (this.closed) {
+      throw new OpenScrapeError("BROWSER_UNAVAILABLE", "Browser manager has been closed");
+    }
+    if (this.browser?.isConnected()) return this.browser;
+    if (this.launching) return this.launching;
+
+    this.launching = (async () => {
+      let playwright: typeof import("playwright");
+      try {
+        playwright = await import("playwright");
+      } catch (error) {
+        throw new OpenScrapeError(
+          "BROWSER_UNAVAILABLE",
+          "Playwright is not installed. Run `pnpm playwright:install` (or `npx playwright install chromium`).",
+          { cause: error },
+        );
+      }
+
+      const args = ["--disable-dev-shm-usage", "--disable-gpu", "--mute-audio"];
+      if (typeof process.getuid === "function" && process.getuid() === 0) {
+        args.push("--no-sandbox", "--disable-setuid-sandbox");
+      }
+      if (this.options.blockAds) {
+        args.push("--disable-background-networking");
+      }
+
+      try {
+        const browser = await playwright.chromium.launch({
+          headless: this.options.headless,
+          executablePath: this.options.executablePath,
+          args,
+          timeout: Math.max(this.options.timeoutMs, 15_000),
+        });
+        this.browser = browser;
+        this.lastError = null;
+        browser.on("disconnected", () => {
+          this.logger.warn("Browser disconnected");
+          this.browser = null;
+        });
+        this.logger.info("Browser launched");
+        return browser;
+      } catch (error) {
+        this.lastError = error instanceof Error ? error.message : String(error);
+        throw new OpenScrapeError(
+          "BROWSER_UNAVAILABLE",
+          `Could not launch Chromium: ${this.lastError}. Install it with \`npx playwright install chromium\`.`,
+          { cause: error },
+        );
+      } finally {
+        this.launching = null;
+      }
+    })();
+
+    return this.launching;
+  }
+
+  private isAdHost(hostname: string): boolean {
+    return AD_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`));
+  }
+
+  private async hostAllowed(url: string): Promise<boolean> {
+    let hostname: string;
+    try {
+      hostname = new URL(url).hostname;
+    } catch {
+      return false;
+    }
+    const cached = this.hostCache.get(hostname);
+    if (cached && cached.expiresAt > Date.now()) return cached.allowed;
+    try {
+      await validateUrlForFetch(url, this.securityOptions());
+      this.hostCache.set(hostname, { allowed: true, expiresAt: Date.now() + 300_000 });
+      return true;
+    } catch {
+      this.hostCache.set(hostname, { allowed: false, expiresAt: Date.now() + 300_000 });
+      return false;
+    }
+  }
+
+  private async installGuards(context: BrowserContext): Promise<void> {
+    await context.route("**/*", async (route) => {
+      const request = route.request();
+      const url = request.url();
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        await route.abort("blockedbyclient");
+        return;
+      }
+
+      if (!["http:", "https:", "data:", "blob:", "about:"].includes(parsed.protocol)) {
+        await route.abort("blockedbyclient");
+        return;
+      }
+      if (parsed.protocol === "data:" || parsed.protocol === "blob:" || parsed.protocol === "about:") {
+        await route.continue();
+        return;
+      }
+      const bypassPrivate =
+        this.options.allowPrivateNetwork === true ||
+        isHostnameAllowed(parsed.hostname, this.options.allowedHosts ?? []);
+      if (!bypassPrivate && isObviouslyBlockedUrl(url)) {
+        this.logger.warn("Blocked browser request", { url });
+        await route.abort("blockedbyclient");
+        return;
+      }
+      if (this.options.blockAds && this.isAdHost(parsed.hostname)) {
+        await route.abort("blockedbyclient");
+        return;
+      }
+      if (!(await this.hostAllowed(url))) {
+        this.logger.warn("Blocked browser request to disallowed host", { url });
+        await route.abort("blockedbyclient");
+        return;
+      }
+      await route.continue();
+    });
+  }
+
+  private async runAction(page: Page, action: BrowserAction, timeout: number, log: string[]): Promise<void> {
+    const selector = action.selector;
+    switch (action.type) {
+      case "click": {
+        if (!selector) throw new OpenScrapeError("RENDER_ERROR", "click action requires selector");
+        await page.locator(selector).first().click({ timeout });
+        log.push(`click ${selector}`);
+        break;
+      }
+      case "type": {
+        if (!selector) throw new OpenScrapeError("RENDER_ERROR", "type action requires selector");
+        const locator = page.locator(selector).first();
+        if (action.text === undefined) throw new OpenScrapeError("RENDER_ERROR", "type action requires text");
+        await locator.fill(action.text, { timeout });
+        log.push(`type ${selector}`);
+        break;
+      }
+      case "press": {
+        await page.keyboard.press(action.key ?? "Enter");
+        log.push(`press ${action.key ?? "Enter"}`);
+        break;
+      }
+      case "select": {
+        if (!selector) throw new OpenScrapeError("RENDER_ERROR", "select action requires selector");
+        await page.locator(selector).first().selectOption(action.value ?? "", { timeout });
+        log.push(`select ${selector}`);
+        break;
+      }
+      case "hover": {
+        if (!selector) throw new OpenScrapeError("RENDER_ERROR", "hover action requires selector");
+        await page.locator(selector).first().hover({ timeout });
+        log.push(`hover ${selector}`);
+        break;
+      }
+      case "scroll": {
+        const direction = action.direction ?? "down";
+        const amount = action.ms && action.ms > 0 ? action.ms : 800;
+        await page.evaluate(
+          ({ dir, px }) => {
+            if (dir === "top") window.scrollTo(0, 0);
+            else if (dir === "bottom") window.scrollTo(0, document.body.scrollHeight);
+            else window.scrollBy(0, dir === "down" ? px : -px);
+          },
+          { dir: direction, px: amount },
+        );
+        log.push(`scroll ${direction}`);
+        break;
+      }
+      case "wait": {
+        await sleep(Math.min(action.ms ?? 1000, 30_000));
+        log.push(`wait ${action.ms ?? 1000}ms`);
+        break;
+      }
+      default:
+        throw new OpenScrapeError("RENDER_ERROR", `Unsupported action: ${String((action as BrowserAction).type)}`);
+    }
+  }
+
+  async render(options: BrowserRenderOptions): Promise<BrowserRenderResult> {
+    const timeout = options.timeoutMs ?? this.options.timeoutMs;
+    return this.semaphore.run(async () => {
+      const browser = await this.getBrowser();
+      let context: BrowserContext | null = null;
+      const actionLog: string[] = [];
+      try {
+        const mobile = options.mobile ?? false;
+        context = await browser.newContext({
+          viewport: options.viewport ?? (mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }),
+          userAgent:
+            options.userAgent ?? (mobile ? MOBILE_USER_AGENT : DESKTOP_USER_AGENT),
+          locale: options.locale,
+          javaScriptEnabled: true,
+          ignoreHTTPSErrors: false,
+          serviceWorkers: "block",
+          acceptDownloads: false,
+          isMobile: mobile,
+        });
+        context.setDefaultTimeout(timeout);
+        context.setDefaultNavigationTimeout(timeout);
+        await this.installGuards(context);
+
+        const page = await context.newPage();
+        page.on("dialog", (dialog) => {
+          void dialog.dismiss().catch(() => undefined);
+        });
+
+        let statusCode = 0;
+        const response = await page.goto(options.url, {
+          waitUntil: "domcontentloaded",
+          timeout,
+        });
+        statusCode = response?.status() ?? 0;
+
+        if (options.waitForSelector) {
+          try {
+            await page.waitForSelector(options.waitForSelector, { timeout, state: "attached" });
+          } catch (error) {
+            this.logger.warn("waitForSelector timed out", {
+              selector: options.waitForSelector,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+        if (options.waitForTimeout && options.waitForTimeout > 0) {
+          await sleep(Math.min(options.waitForTimeout, 30_000));
+        }
+
+        for (const action of options.actions ?? []) {
+          await this.runAction(page, action, timeout, actionLog);
+        }
+
+        if (options.scrollToBottom) {
+          const maxScrolls = options.maxScrolls ?? 5;
+          for (let i = 0; i < maxScrolls; i += 1) {
+            await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+            await sleep(300);
+          }
+          actionLog.push(`scrollToBottom ${maxScrolls}`);
+        }
+
+        // Give late JS a short chance to settle without blocking on infinite connections.
+        try {
+          await page.waitForLoadState("networkidle", { timeout: Math.min(3000, timeout) });
+        } catch {
+          // expected on pages with long-lived connections
+        }
+
+        const html = await page.content();
+        const finalUrl = page.url();
+        const title = await page.title().catch(() => undefined);
+
+        let screenshot: ScreenshotResult | undefined;
+        if (options.screenshot) {
+          const buffer = await page.screenshot({
+            fullPage: options.fullPageScreenshot ?? false,
+            type: "png",
+            timeout,
+          });
+          const viewport = page.viewportSize();
+          screenshot = {
+            mimeType: "image/png",
+            base64: buffer.toString("base64"),
+            width: viewport?.width,
+            height: viewport?.height,
+            fullPage: options.fullPageScreenshot ?? false,
+          };
+        }
+
+        return {
+          html,
+          finalUrl,
+          statusCode,
+          title: title || undefined,
+          actionLog,
+          screenshot,
+        };
+      } catch (error) {
+        if (error instanceof OpenScrapeError) throw error;
+        const message = error instanceof Error ? error.message : String(error);
+        if (/timeout/i.test(message)) {
+          throw new OpenScrapeError("TIMEOUT", `Browser navigation timed out after ${timeout}ms`, {
+            cause: error,
+            retryable: true,
+          });
+        }
+        throw new OpenScrapeError("RENDER_ERROR", `Browser rendering failed: ${message}`, {
+          cause: error,
+        });
+      } finally {
+        if (context) {
+          await context.close().catch(() => undefined);
+        }
+      }
+    });
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
+    if (this.browser) {
+      await this.browser.close().catch(() => undefined);
+      this.browser = null;
+    }
+  }
+}
+
+export function createBrowserManager(
+  options: BrowserManagerOptions,
+): BrowserManager {
+  return new BrowserManager(options);
+}

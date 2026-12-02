@@ -1,0 +1,141 @@
+"""Tests for the dependency-free Python client."""
+
+from __future__ import annotations
+
+import json
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from openscrape import OpenScrape, OpenScrapeError
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "OpenScrapeTest/0.1"
+
+    def log_message(self, *args):  # silence
+        pass
+
+    def _send(self, status, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/v1/health":
+            self._send(200, {"success": True, "data": {"status": "ok", "version": "0.1.0"}})
+            return
+        if self.path.startswith("/v1/crawl/job_1"):
+            self._send(
+                200,
+                {
+                    "success": True,
+                    "data": {
+                        "id": "job_1",
+                        "status": "completed",
+                        "progress": {"completed": 1, "total": 1},
+                        "pages": [],
+                    },
+                },
+            )
+            return
+        self._send(404, {"success": False, "error": {"code": "NOT_FOUND", "message": "nope"}})
+
+    def do_POST(self):
+        length = int(self.headers.get("content-length", "0"))
+        body = json.loads(self.rfile.read(length) or b"{}")
+        if self.path == "/v1/scrape":
+            if body.get("url") == "http://blocked":
+                self._send(
+                    400,
+                    {
+                        "success": False,
+                        "error": {
+                            "code": "BLOCKED_HOST",
+                            "message": "blocked",
+                            "retryable": False,
+                        },
+                    },
+                )
+                return
+            self._send(
+                200,
+                {
+                    "success": True,
+                    "data": {
+                        "success": True,
+                        "url": body.get("url"),
+                        "markdown": "# Hello",
+                        "untrusted": True,
+                    },
+                },
+            )
+            return
+        if self.path == "/v1/crawl":
+            self._send(
+                202,
+                {
+                    "success": True,
+                    "data": {"id": "job_1", "status": "queued", "url": body.get("url")},
+                },
+            )
+            return
+        if self.path == "/v1/search":
+            self._send(
+                200,
+                {
+                    "success": True,
+                    "data": {"results": [{"title": "One", "url": "https://example.com"}]},
+                },
+            )
+            return
+        self._send(404, {"success": False, "error": {"code": "NOT_FOUND", "message": "nope"}})
+
+
+class ClientTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base_url = f"http://127.0.0.1:{cls.server.server_port}"
+        cls.client = OpenScrape(cls.base_url)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def test_health(self):
+        self.assertEqual(self.client.health()["status"], "ok")
+
+    def test_scrape_unwraps_envelope(self):
+        page = self.client.scrape("https://example.com", formats=["markdown"])
+        self.assertEqual(page["markdown"], "# Hello")
+        self.assertTrue(page["untrusted"])
+
+    def test_error_mapping(self):
+        with self.assertRaises(OpenScrapeError) as context:
+            self.client.scrape("http://blocked")
+        self.assertEqual(context.exception.code, "BLOCKED_HOST")
+        self.assertEqual(context.exception.status, 400)
+
+    def test_crawl_wait(self):
+        job = self.client.crawl("https://example.com")
+        result = self.client.wait_for_crawl(job["id"], poll_interval=0.01)
+        self.assertEqual(result["status"], "completed")
+
+    def test_search(self):
+        results = self.client.search("hello", limit=1)["results"]
+        self.assertEqual(results[0]["title"], "One")
+
+    def test_context_manager(self):
+        with OpenScrape(self.base_url) as client:
+            self.assertEqual(client.health()["status"], "ok")
+
+
+if __name__ == "__main__":
+    unittest.main()

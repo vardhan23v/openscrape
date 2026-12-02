@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+          pnpm build
+
+      - name: Pack publishable packages
+        run: |
+          mkdir -p release
+          for dir in packages/* apps/*; do
+            (cd "$dir" && pnpm pack --pack-destination "$GITHUB_WORKSPACE/release")
+          done
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*.tgz
+          generate_release_notes: true
+
+      # Optional npm publishing. Configure NPM_TOKEN and set PUBLISH_NPM=true.
+      - name: Publish to npm
+        if: ${{ vars.PUBLISH_NPM == 'true' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          pnpm config set //registry.npmjs.org/:_authToken "$NODE_AUTH_TOKEN"
+          for dir in packages/* apps/*; do
+            (cd "$dir" && pnpm publish --access public --no-git-checks)
+          done

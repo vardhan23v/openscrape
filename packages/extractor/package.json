@@ -1,0 +1,27 @@
+{
+  "name": "@openscrape/extractor",
+  "version": "0.1.0",
+  "description": "Schema-guided and LLM-powered structured data extraction",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean --target node20 --tsconfig tsconfig.build.json --sourcemap"
+  },
+  "dependencies": {
+    "@openscrape/shared": "workspace:*",
+    "ajv": "^8.20.0",
+    "cheerio": "^1.2.0",
+    "undici": "^8.14.0"
+  }
+}

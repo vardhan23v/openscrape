@@ -1,0 +1,25 @@
+{
+  "name": "@openscrape/shared",
+  "version": "0.1.0",
+  "description": "Shared types, schemas, URL/security utilities and output helpers for OpenScrape",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean --target node20 --tsconfig tsconfig.build.json --sourcemap",
+    "dev": "tsup src/index.ts --format esm --target node20 --watch --tsconfig tsconfig.build.json"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

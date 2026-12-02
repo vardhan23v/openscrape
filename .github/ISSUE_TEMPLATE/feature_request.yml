@@ -1,0 +1,30 @@
+---
+name: Feature request
+about: Suggest a capability or improvement
+title: "[feat] "
+labels: ["enhancement", "triage"]
+assignees: []
+---
+
+## Problem
+
+<!-- What are you trying to do, and what is missing or painful today? -->
+
+## Proposed solution
+
+## Alternatives considered
+
+## Which surface?
+
+- [ ] REST API
+- [ ] MCP server
+- [ ] CLI
+- [ ] TypeScript SDK
+- [ ] Python SDK
+- [ ] Core engine / scraper / crawler / extractor
+- [ ] Storage / queue
+- [ ] Docs / deployment
+
+## Additional context
+
+<!-- Examples, links, prior art. -->

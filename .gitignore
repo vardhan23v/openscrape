@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.openscrape/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+vitest.config.ts.timestamp-*
+release/
+*.tgz

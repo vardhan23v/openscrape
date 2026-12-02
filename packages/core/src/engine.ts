@@ -1,0 +1,800 @@
+import { BrowserManager, createBrowserManager } from "@openscrape/browser";
+import {
+  createLogger,
+  loadConfig,
+  type OpenScrapeConfig,
+} from "@openscrape/config";
+import {
+  crawlSite,
+  mapSite,
+  resolveSeedUrls,
+  type DocumentFetcher,
+} from "@openscrape/crawler";
+import { createExtractorService, ExtractorService } from "@openscrape/extractor";
+import { createScraperService, ScraperService } from "@openscrape/scraper";
+import { createStorage, toSummary, type StorageAdapter } from "@openscrape/storage";
+import {
+  CrawlRequestSchema,
+  ExtractRequestSchema,
+  LinksRequestSchema,
+  MapRequestSchema,
+  OpenScrapeError,
+  ScrapeRequestSchema,
+  SearchRequestSchema,
+  ScreenshotRequestSchema,
+  BrowserActionRequestSchema,
+  clamp,
+  createLimiter,
+  generateId,
+  isOpenScrapeError,
+  stableHash,
+  type CrawlJob,
+  type CrawlJobSummary,
+  type CrawlRequest,
+  type CrawlStatusResult,
+  type ExtractMethod,
+  type ExtractPageResult,
+  type ExtractRequestInput,
+  type ExtractResult,
+  type HealthResult,
+  type LinksRequestInput,
+  type LinksResult,
+  type MapRequestInput,
+  type MapResult,
+  type ScrapeRequest,
+  type ScrapeRequestInput,
+  type ScrapeResult,
+  type ScreenshotRequestInput,
+  type ScreenshotResponse,
+  type SearchRequestInput,
+  type SearchResult,
+  type BrowserActionRequestInput,
+  type CrawlRequestInput,
+  type Logger,
+} from "@openscrape/shared";
+import { SearchService } from "./search.js";
+import { LocalJobRunner, RedisJobRunner, type JobRunner } from "./queue.js";
+
+export interface OpenScrapeEngineOptions {
+  config?: OpenScrapeConfig;
+  storage?: StorageAdapter;
+  browser?: BrowserManager | null;
+  scraper?: ScraperService;
+  extractor?: ExtractorService;
+  logger?: Logger;
+  jobRunner?: JobRunner;
+}
+
+export class OpenScrapeEngine {
+  private readonly startedAt = Date.now();
+  private readonly controllers = new Map<string, AbortController>();
+  private closed = false;
+
+  private constructor(
+    readonly config: OpenScrapeConfig,
+    readonly storage: StorageAdapter,
+    readonly browser: BrowserManager | null,
+    readonly scraper: ScraperService,
+    readonly extractor: ExtractorService,
+    private readonly searchService: SearchService,
+    readonly logger: Logger,
+    private readonly jobRunner: JobRunner,
+    private readonly ownsStorage: boolean,
+    private readonly ownsBrowser: boolean,
+    private readonly ownsScraper: boolean,
+  ) {}
+
+  static async create(options: OpenScrapeEngineOptions = {}): Promise<OpenScrapeEngine> {
+    const config = options.config ?? loadConfig();
+    const logger = options.logger ?? createLogger(config);
+
+    const storage = options.storage ?? (await createStorage({
+      type: config.storage.type,
+      sqlitePath: config.storage.sqlitePath,
+      databaseUrl: config.storage.databaseUrl,
+    }));
+
+    const browser =
+      options.browser !== undefined
+        ? options.browser
+        : config.browser.enabled
+          ? createBrowserManager({
+              headless: config.browser.headless,
+              executablePath: config.browser.executablePath,
+              timeoutMs: config.browser.timeoutMs,
+              maxConcurrency: config.browser.maxConcurrency,
+              blockAds: config.browser.blockAds,
+              allowPrivateNetwork: config.request.allowPrivateNetwork,
+              allowedPorts: config.request.allowedPorts,
+              allowedHosts: config.request.allowedHosts,
+              logger,
+            })
+          : null;
+
+    const scraper =
+      options.scraper ??
+      createScraperService({
+        userAgent: config.request.userAgent,
+        timeoutMs: config.request.timeoutMs,
+        maxBytes: config.request.maxBytes,
+        maxRedirects: config.request.maxRedirects,
+        allowPrivateNetwork: config.request.allowPrivateNetwork,
+        allowedPorts: config.request.allowedPorts,
+        allowedHosts: config.request.allowedHosts,
+        browser: browser ?? undefined,
+        logger,
+      });
+
+    const extractor =
+      options.extractor ??
+      createExtractorService({
+        llm: {
+          provider: config.llm.provider,
+          baseUrl: config.llm.baseUrl,
+          apiKey: config.llm.apiKey,
+          model: config.llm.model,
+          maxContentChars: config.llm.maxContentChars,
+          timeoutMs: config.llm.timeoutMs,
+        },
+        logger,
+      });
+
+    const search = new SearchService(config, scraper.http, logger);
+
+    // The queue handler needs the engine instance. A lazily-bound reference
+    // avoids the construction cycle.
+    let engineRef: OpenScrapeEngine | undefined;
+    const handler = async (jobId: string): Promise<void> => {
+      if (!engineRef) throw new Error("Engine is not initialized");
+      await engineRef.processCrawlJob(jobId);
+    };
+
+    const jobRunner =
+      options.jobRunner ??
+      (config.queue.type === "redis" && config.queue.redisUrl
+        ? await RedisJobRunner.create(
+            config.queue.redisUrl,
+            config.queue.concurrency,
+            handler,
+            logger,
+          )
+        : new LocalJobRunner(config.queue.concurrency, handler, logger));
+
+    const engine = new OpenScrapeEngine(
+      config,
+      storage,
+      browser,
+      scraper,
+      extractor,
+      search,
+      logger,
+      jobRunner,
+      !options.storage,
+      options.browser === undefined && browser !== null,
+      options.scraper === undefined,
+    );
+    engineRef = engine;
+    return engine;
+  }
+
+  private parseScrape(input: ScrapeRequestInput | ScrapeRequest): ScrapeRequest {
+    return ScrapeRequestSchema.parse(input) as unknown as ScrapeRequest;
+  }
+
+  private async cacheKey(request: ScrapeRequest): Promise<string> {
+    return `scrape:v1:${stableHash({
+      url: request.url,
+      formats: request.formats,
+      mode: request.mode,
+      render: request.render,
+      onlyMainContent: request.onlyMainContent,
+      includeLinks: request.includeLinks,
+      includeImages: request.includeImages,
+      includeMetadata: request.includeMetadata,
+      includeStructuredData: request.includeStructuredData,
+      maxChars: request.maxChars,
+      chunk: request.chunk,
+      mobile: request.mobile,
+      scrollToBottom: request.scrollToBottom,
+      maxScrolls: request.maxScrolls,
+      actions: request.actions,
+      waitForSelector: request.waitForSelector,
+      waitForTimeout: request.waitForTimeout,
+      respectRobotsTxt: request.respectRobotsTxt,
+      headers: request.headers,
+      locale: request.locale,
+      viewport: request.viewport,
+    })}`;
+  }
+
+  async scrape(input: ScrapeRequestInput | ScrapeRequest): Promise<ScrapeResult> {
+    return this.scrapeRequest(this.parseScrape(input));
+  }
+
+  private async scrapeRequest(
+    request: ScrapeRequest,
+    signal?: AbortSignal,
+  ): Promise<ScrapeResult> {
+    const ttl = request.cacheTtlSeconds ?? this.config.request.cacheTtlSeconds;
+    const cacheable = request.cache && !request.screenshot && ttl > 0;
+    let key: string | null = null;
+
+    if (cacheable) {
+      key = await this.cacheKey(request);
+      try {
+        const cached = await this.storage.cacheGet(key);
+        if (cached) {
+          const result = JSON.parse(cached) as ScrapeResult;
+          result.cached = true;
+          result.warnings = [...(result.warnings ?? []), "Served from cache."];
+          return result;
+        }
+      } catch (error) {
+        this.logger.warn("Cache read failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    const result = await this.scraper.scrape(request, signal);
+
+    if (cacheable && key && result.success && !result.screenshot) {
+      try {
+        await this.storage.cacheSet(key, JSON.stringify(result), ttl);
+      } catch (error) {
+        this.logger.warn("Cache write failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    return result;
+  }
+
+  private crawlScrapeRequest(url: string, request: CrawlRequest): ScrapeRequest {
+    return {
+      url,
+      formats: request.formats,
+      mode: request.mode,
+      render: request.render,
+      onlyMainContent: true,
+      includeLinks: request.includeLinks,
+      includeImages: false,
+      includeMetadata: true,
+      includeStructuredData: false,
+      ...(request.maxCharsPerPage ? { maxChars: request.maxCharsPerPage } : {}),
+      timeoutMs: request.timeoutMs,
+      mobile: false,
+      screenshot: false,
+      fullPageScreenshot: false,
+      scrollToBottom: false,
+      maxScrolls: 5,
+      cache: request.useCache,
+      respectRobotsTxt: request.respectRobotsTxt,
+    };
+  }
+
+  async crawl(input: CrawlRequestInput | CrawlRequest): Promise<CrawlJobSummary> {
+    const request = CrawlRequestSchema.parse(input) as unknown as CrawlRequest;
+    const seeds = resolveSeedUrls(request);
+    const now = new Date().toISOString();
+    const job: CrawlJob = {
+      id: generateId("crawl"),
+      status: "queued",
+      startUrl: seeds[0]!,
+      startUrls: seeds,
+      options: request,
+      createdAt: now,
+      updatedAt: now,
+      progress: {
+        discovered: seeds.length,
+        completed: 0,
+        failed: 0,
+        skipped: 0,
+        queued: seeds.length,
+        total: seeds.length,
+      },
+      pages: [],
+      errors: [],
+      warnings: [],
+      cancelRequested: false,
+    };
+
+    await this.storage.createCrawlJob(job);
+    try {
+      await this.jobRunner.enqueue(job.id);
+    } catch (error) {
+      job.status = "failed";
+      job.error = error instanceof Error ? error.message : String(error);
+      job.completedAt = new Date().toISOString();
+      job.updatedAt = job.completedAt;
+      await this.storage.updateCrawlJob(job);
+      throw new OpenScrapeError("INTERNAL", `Could not enqueue crawl job: ${job.error}`, {
+        cause: error,
+      });
+    }
+    this.logger.info("Crawl job queued", { jobId: job.id, seeds: seeds.length });
+    return toSummary(job);
+  }
+
+  private async processCrawlJob(jobId: string): Promise<void> {
+    const job = await this.storage.getCrawlJob(jobId);
+    if (!job) {
+      this.logger.warn("Crawl job not found during execution", { jobId });
+      return;
+    }
+    if (job.status === "cancelled" || job.cancelRequested) {
+      job.status = "cancelled";
+      job.completedAt = job.completedAt ?? new Date().toISOString();
+      job.updatedAt = new Date().toISOString();
+      await this.storage.updateCrawlJob(job);
+      return;
+    }
+    if (job.status !== "queued") {
+      this.logger.warn("Skipping crawl job in unexpected state", { jobId, status: job.status });
+      return;
+    }
+
+    const controller = new AbortController();
+    this.controllers.set(jobId, controller);
+    job.status = "running";
+    job.startedAt = new Date().toISOString();
+    job.updatedAt = job.startedAt;
+
+    let writeChain: Promise<void> = this.storage.updateCrawlJob(job).catch((error) => {
+      this.logger.error("Failed to persist crawl job", {
+        jobId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+    let lastProgressWrite = 0;
+    const save = (): Promise<void> => {
+      job.updatedAt = new Date().toISOString();
+      writeChain = writeChain
+        .then(() => this.storage.updateCrawlJob(job))
+        .catch((error) => {
+          this.logger.error("Failed to persist crawl job", {
+            jobId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+      return writeChain;
+    };
+
+    // Cross-process cancellation: poll persisted state.
+    const cancelPoll = setInterval(() => {
+      void (async () => {
+        try {
+          const latest = await this.storage.getCrawlJob(jobId);
+          if (latest?.cancelRequested && !controller.signal.aborted) {
+            controller.abort(new OpenScrapeError("CANCELLED", "Crawl cancelled by user"));
+          }
+        } catch {
+          // transient storage errors are ignored for cancellation polling
+        }
+      })();
+    }, 1500);
+    cancelPoll.unref?.();
+
+    const fetchDocument: DocumentFetcher = (url, options) =>
+      this.scraper.fetchDocument(url, options);
+
+    try {
+      const outcome = await crawlSite(job.options, {
+        scrapePage: (url, request, signal) =>
+          this.scrapeRequest(this.crawlScrapeRequest(url, request), signal),
+        fetchDocument,
+        signal: controller.signal,
+        perDomainConcurrency: this.config.crawl.perDomainConcurrency,
+        logger: this.logger,
+        onPage: async (page) => {
+          job.pages.push(page);
+          await save();
+        },
+        onProgress: (progress) => {
+          job.progress = progress;
+          const now = Date.now();
+          if (now - lastProgressWrite > 500) {
+            lastProgressWrite = now;
+            void save();
+          }
+        },
+      });
+
+      job.pages = outcome.pages;
+      job.errors = outcome.errors;
+      job.warnings = outcome.warnings;
+      job.progress = outcome.progress;
+      job.status = outcome.status;
+      job.completedAt = new Date().toISOString();
+    } catch (error) {
+      job.status = isOpenScrapeError(error) && error.code === "CANCELLED" ? "cancelled" : "failed";
+      job.error = error instanceof Error ? error.message : String(error);
+      job.completedAt = new Date().toISOString();
+      this.logger.error("Crawl job failed", { jobId, error: job.error });
+    } finally {
+      clearInterval(cancelPoll);
+      this.controllers.delete(jobId);
+      await save();
+      this.logger.info("Crawl job finished", { jobId, status: job.status });
+    }
+  }
+
+  async getCrawlJob(id: string): Promise<CrawlJob> {
+    const job = await this.storage.getCrawlJob(id);
+    if (!job) {
+      throw new OpenScrapeError("CRAWL_NOT_FOUND", `Crawl job not found: ${id}`);
+    }
+    return job;
+  }
+
+  async getCrawlStatus(
+    id: string,
+    options: { page?: number; pageSize?: number; includeContent?: boolean } = {},
+  ): Promise<CrawlStatusResult> {
+    const job = await this.getCrawlJob(id);
+    const pageSize = clamp(options.pageSize ?? 20, 1, 100);
+    const totalPages = Math.max(1, Math.ceil(job.pages.length / pageSize));
+    const page = clamp(options.page ?? 1, 1, totalPages);
+    const start = (page - 1) * pageSize;
+    const includeContent = options.includeContent ?? false;
+    const pages = job.pages.slice(start, start + pageSize).map((item) => {
+      if (includeContent) return item;
+      const { markdown, text, links, ...rest } = item;
+      void markdown;
+      void text;
+      void links;
+      return rest;
+    });
+
+    return {
+      ...toSummary(job),
+      pages,
+      errors: job.errors,
+      ...(job.warnings ? { warnings: job.warnings } : {}),
+      page,
+      pageSize,
+      totalPages,
+    };
+  }
+
+  async listCrawlJobs(limit = 20): Promise<CrawlJobSummary[]> {
+    return this.storage.listCrawlJobs(clamp(limit, 1, 100));
+  }
+
+  async cancelCrawl(id: string): Promise<CrawlJobSummary> {
+    const job = await this.getCrawlJob(id);
+    if (["completed", "failed", "cancelled"].includes(job.status)) {
+      return toSummary(job);
+    }
+    job.cancelRequested = true;
+    job.updatedAt = new Date().toISOString();
+    if (job.status === "queued") {
+      job.status = "cancelled";
+      job.completedAt = job.updatedAt;
+    }
+    await this.storage.updateCrawlJob(job);
+    this.controllers.get(id)?.abort(new OpenScrapeError("CANCELLED", "Crawl cancelled by user"));
+    this.logger.info("Crawl cancellation requested", { jobId: id });
+    return toSummary(job);
+  }
+
+  async map(input: MapRequestInput): Promise<MapResult> {
+    const request = MapRequestSchema.parse(input);
+    const controller = new AbortController();
+
+    return mapSite(request, {
+      fetchLinks: async (url, signal) => {
+        const result = await this.scrapeRequest(
+          {
+            url,
+            formats: ["text"],
+            mode: "clean",
+            render: "auto",
+            onlyMainContent: true,
+            includeLinks: true,
+            includeImages: false,
+            includeMetadata: true,
+            includeStructuredData: false,
+            maxChars: 2000,
+            timeoutMs: request.timeoutMs,
+            mobile: false,
+            screenshot: false,
+            fullPageScreenshot: false,
+            scrollToBottom: false,
+            maxScrolls: 5,
+            cache: true,
+            respectRobotsTxt: this.config.request.respectRobotsTxt,
+          },
+          signal,
+        );
+        return {
+          finalUrl: result.finalUrl,
+          title: result.title,
+          statusCode: result.statusCode,
+          links: result.links ?? [],
+        };
+      },
+      fetchDocument: (url, options) => this.scraper.fetchDocument(url, options),
+      signal: controller.signal,
+      logger: this.logger,
+      concurrency: 5,
+    });
+  }
+
+  async search(input: SearchRequestInput): Promise<SearchResult> {
+    const request = SearchRequestSchema.parse(input);
+    return this.searchService.search(request);
+  }
+
+  async extract(input: ExtractRequestInput): Promise<ExtractResult> {
+    const startedAt = Date.now();
+    const request = ExtractRequestSchema.parse(input);
+    const urls = [...new Set([...(request.url ? [request.url] : []), ...(request.urls ?? [])])];
+    if (urls.length === 0) {
+      throw new OpenScrapeError("VALIDATION_ERROR", "Extraction requires at least one URL");
+    }
+    if (request.mode === "llm" && !this.extractor.llmConfigured) {
+      throw new OpenScrapeError("LLM_ERROR", "LLM extraction requested but no provider is configured");
+    }
+
+    const selected = urls.slice(0, request.maxPages);
+    const limit = createLimiter(3);
+    const collected: Array<{ index: number; result: ExtractPageResult }> = [];
+    const aggregateWarnings: string[] = [];
+    if (selected.length < urls.length) {
+      aggregateWarnings.push(
+        `Only the first ${selected.length} of ${urls.length} URLs were extracted (maxPages=${request.maxPages}).`,
+      );
+    }
+
+    const run = async (url: string, index: number): Promise<void> => {
+      try {
+        const page = await this.scrapeRequest({
+          url,
+          formats: ["markdown", "html"],
+          mode: "clean",
+          render: "auto",
+          onlyMainContent: true,
+          includeLinks: false,
+          includeImages: false,
+          includeMetadata: true,
+          includeStructuredData: true,
+          timeoutMs: request.timeoutMs,
+          mobile: false,
+          screenshot: false,
+          fullPageScreenshot: false,
+          scrollToBottom: false,
+          maxScrolls: 5,
+          cache: true,
+          respectRobotsTxt: this.config.request.respectRobotsTxt,
+        });
+
+        const extraction = await this.extractor.extract({
+          url: page.finalUrl,
+          html: page.html,
+          markdown: page.markdown,
+          text: page.text,
+          title: page.title,
+          description: page.description,
+          metadata: page.metadata as Record<string, unknown>,
+          structuredData: page.structuredData,
+          headings: page.headings,
+          prompt: request.prompt,
+          schema: request.schema,
+          mode: request.mode,
+        });
+        collected.push({
+          index,
+          result: {
+            url: page.finalUrl,
+            success: true,
+            data: extraction.data,
+            method: extraction.method,
+            warnings: extraction.warnings,
+          },
+        });
+        aggregateWarnings.push(...extraction.warnings.map((warning) => `${url}: ${warning}`));
+      } catch (error) {
+        collected.push({
+          index,
+          result: {
+            url,
+            success: false,
+            error: error instanceof Error ? error.message : String(error),
+            method: "none",
+            warnings: [],
+          },
+        });
+      }
+    };
+
+    await Promise.all(selected.map((url, index) => limit(() => run(url, index))));
+    const results = collected.sort((a, b) => a.index - b.index).map((entry) => entry.result);
+
+    const methods = new Set(results.filter((item) => item.success).map((item) => item.method));
+    const method: ExtractMethod =
+      methods.size === 0
+        ? "none"
+        : methods.size === 1
+          ? ([...methods][0] as ExtractMethod)
+          : "hybrid";
+    const llmUsed = results.some((item) => item.success && item.method === "llm");
+
+    return {
+      success: results.some((item) => item.success),
+      results,
+      ...(request.schema ? { schema: request.schema } : {}),
+      ...(request.prompt ? { prompt: request.prompt } : {}),
+      method,
+      llmUsed,
+      tookMs: Date.now() - startedAt,
+      warnings: aggregateWarnings,
+      untrusted: true,
+    };
+  }
+
+  async browserAction(input: BrowserActionRequestInput): Promise<ScrapeResult> {
+    const request = BrowserActionRequestSchema.parse(input);
+    if (!this.browser) {
+      throw new OpenScrapeError(
+        "BROWSER_UNAVAILABLE",
+        "Browser actions require browser rendering to be enabled",
+      );
+    }
+    const scrapeRequest = ScrapeRequestSchema.parse({
+      ...request,
+      render: "browser",
+      onlyMainContent: true,
+      includeLinks: true,
+      includeImages: false,
+      includeMetadata: true,
+      includeStructuredData: false,
+      cache: false,
+      mobile: false,
+      fullPageScreenshot: request.fullPageScreenshot,
+    }) as unknown as ScrapeRequest;
+    return this.scrapeRequest(scrapeRequest);
+  }
+
+  async takeScreenshot(input: ScreenshotRequestInput): Promise<ScreenshotResponse> {
+    const request = ScreenshotRequestSchema.parse(input);
+    if (!this.browser) {
+      throw new OpenScrapeError(
+        "BROWSER_UNAVAILABLE",
+        "Screenshots require browser rendering to be enabled",
+      );
+    }
+    const scrapeRequest = ScrapeRequestSchema.parse({
+      url: request.url,
+      formats: ["text"],
+      mode: "clean",
+      render: "browser",
+      onlyMainContent: true,
+      includeLinks: false,
+      includeImages: false,
+      includeMetadata: true,
+      includeStructuredData: false,
+      timeoutMs: request.timeoutMs,
+      waitForSelector: request.waitForSelector,
+      waitForTimeout: request.waitForTimeout,
+      mobile: false,
+      screenshot: true,
+      fullPageScreenshot: request.fullPage,
+      scrollToBottom: false,
+      maxScrolls: 5,
+      cache: false,
+      respectRobotsTxt: request.respectRobotsTxt,
+      viewport: { width: request.width, height: request.height },
+    }) as unknown as ScrapeRequest;
+
+    const result = await this.scrapeRequest(scrapeRequest);
+    if (!result.screenshot) {
+      throw new OpenScrapeError("RENDER_ERROR", "Screenshot was not produced");
+    }
+    return {
+      success: true,
+      url: result.url,
+      finalUrl: result.finalUrl,
+      statusCode: result.statusCode,
+      screenshot: result.screenshot,
+      tookMs: result.tookMs,
+      warnings: result.warnings,
+      untrusted: true,
+    };
+  }
+
+  async getLinks(input: LinksRequestInput): Promise<LinksResult> {
+    const startedAt = Date.now();
+    const request = LinksRequestSchema.parse(input);
+    const result = await this.scrapeRequest(
+      ScrapeRequestSchema.parse({
+        url: request.url,
+        formats: ["text"],
+        mode: "clean",
+        render: request.render,
+        onlyMainContent: true,
+        includeLinks: true,
+        includeImages: false,
+        includeMetadata: true,
+        includeStructuredData: false,
+        timeoutMs: request.timeoutMs,
+        mobile: false,
+        screenshot: false,
+        fullPageScreenshot: false,
+        scrollToBottom: false,
+        maxScrolls: 5,
+        cache: true,
+        respectRobotsTxt: request.respectRobotsTxt,
+      }) as unknown as ScrapeRequest,
+    );
+    const allLinks = result.links ?? [];
+    const links = request.includeExternal
+      ? allLinks
+      : allLinks.filter((link) => link.internal);
+    return {
+      success: true,
+      url: request.url,
+      finalUrl: result.finalUrl,
+      total: links.length,
+      internal: links.filter((link) => link.internal).length,
+      external: links.filter((link) => !link.internal).length,
+      links,
+      tookMs: Date.now() - startedAt,
+      untrusted: true,
+    };
+  }
+
+  async health(): Promise<HealthResult> {
+    return {
+      status: "ok",
+      version: this.config.version,
+      uptimeSeconds: Math.round((Date.now() - this.startedAt) / 1000),
+      storage: this.storage.name,
+      browser: {
+        available: Boolean(this.browser),
+        ...(this.browser ? { engine: "playwright" } : {}),
+      },
+      features: {
+        httpScraping: true,
+        browserRendering: Boolean(this.browser),
+        crawling: true,
+        mapping: true,
+        search: true,
+        structuredExtraction: true,
+        llmExtraction: this.extractor.llmConfigured,
+        redisQueue: this.jobRunner.name === "redis",
+        caching: true,
+      },
+    };
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    for (const controller of this.controllers.values()) {
+      controller.abort(new OpenScrapeError("CANCELLED", "Server shutting down"));
+    }
+    this.controllers.clear();
+    await this.jobRunner.close().catch(() => undefined);
+    if (this.ownsBrowser && this.browser) await this.browser.close().catch(() => undefined);
+    if (this.ownsScraper) await this.scraper.close().catch(() => undefined);
+    if (this.ownsStorage) await this.storage.close().catch(() => undefined);
+  }
+}
+
+export async function createEngine(
+  options: OpenScrapeEngineOptions = {},
+): Promise<OpenScrapeEngine> {
+  return OpenScrapeEngine.create(options);
+}
+
+export type {
+  BrowserActionRequestInput,
+  CrawlRequestInput,
+  ExtractRequestInput,
+  MapRequestInput,
+  ScrapeRequestInput,
+  ScreenshotRequestInput,
+  SearchRequestInput,
+} from "@openscrape/shared";

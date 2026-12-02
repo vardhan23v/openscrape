@@ -1,0 +1,53 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@openscrape/shared": [
+        "packages/shared/src/index.ts"
+      ],
+      "@openscrape/config": [
+        "packages/config/src/index.ts"
+      ],
+      "@openscrape/scraper": [
+        "packages/scraper/src/index.ts"
+      ],
+      "@openscrape/browser": [
+        "packages/browser/src/index.ts"
+      ],
+      "@openscrape/extractor": [
+        "packages/extractor/src/index.ts"
+      ],
+      "@openscrape/crawler": [
+        "packages/crawler/src/index.ts"
+      ],
+      "@openscrape/storage": [
+        "packages/storage/src/index.ts"
+      ],
+      "@openscrape/core": [
+        "packages/core/src/index.ts"
+      ],
+      "@openscrape/sdk": [
+        "packages/sdk-typescript/src/index.ts"
+      ],
+      "@openscrape/api": [
+        "apps/api/src/index.ts"
+      ],
+      "@openscrape/mcp-server": [
+        "apps/mcp-server/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "packages/*/src/**/*.ts",
+    "apps/*/src/**/*.ts",
+    "tests/**/*.ts",
+    "scripts/**/*.ts",
+    "vitest.config.ts"
+  ],
+  "exclude": [
+    "**/dist/**",
+    "**/node_modules/**"
+  ]
+}

@@ -1,0 +1,108 @@
+name: openscrape
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: openscrape:local
+    command: ["node", "apps/api/dist/index.js"]
+    ports:
+      - "${OPENSCRAPE_PORT:-3000}:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      OPENSCRAPE_HOST: 0.0.0.0
+      OPENSCRAPE_PORT: 3000
+      OPENSCRAPE_DATA_DIR: /data
+      OPENSCRAPE_SQLITE_PATH: /data/openscrape.db
+      OPENSCRAPE_LOG_PRETTY: "false"
+    volumes:
+      - openscrape-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  mcp:
+    image: openscrape:local
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    command: ["node", "apps/mcp-server/dist/index.js"]
+    ports:
+      - "${OPENSCRAPE_MCP_PORT:-3333}:3333"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      OPENSCRAPE_MCP_TRANSPORT: http
+      OPENSCRAPE_MCP_HOST: 0.0.0.0
+      OPENSCRAPE_MCP_PORT: 3333
+      OPENSCRAPE_DATA_DIR: /data
+      OPENSCRAPE_SQLITE_PATH: /data/mcp.db
+      OPENSCRAPE_LOG_PRETTY: "false"
+    volumes:
+      - openscrape-data:/data
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3333/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: openscrape
+      POSTGRES_PASSWORD: openscrape
+      POSTGRES_DB: openscrape
+    ports:
+      - "5432:5432"
+    volumes:
+      - openscrape-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openscrape -d openscrape"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - openscrape-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  openscrape-data:
+  openscrape-postgres:
+  openscrape-redis:

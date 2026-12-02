@@ -1,0 +1,25 @@
+{
+  "name": "@openscrape/cli",
+  "version": "0.1.0",
+  "description": "OpenScrape command-line interface",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "openscrape": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean --target node20 --tsconfig tsconfig.build.json --sourcemap && chmod +x dist/index.js",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@openscrape/sdk": "workspace:*",
+    "commander": "^15.1.0",
+    "@openscrape/api": "workspace:*",
+    "@openscrape/mcp-server": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}

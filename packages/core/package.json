@@ -1,0 +1,33 @@
+{
+  "name": "@openscrape/core",
+  "version": "0.1.0",
+  "description": "OpenScrape orchestration engine: scrape, crawl, map, search and extract",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean --target node20 --tsconfig tsconfig.build.json --sourcemap"
+  },
+  "dependencies": {
+    "@openscrape/browser": "workspace:*",
+    "@openscrape/config": "workspace:*",
+    "@openscrape/crawler": "workspace:*",
+    "@openscrape/extractor": "workspace:*",
+    "@openscrape/scraper": "workspace:*",
+    "@openscrape/shared": "workspace:*",
+    "@openscrape/storage": "workspace:*",
+    "bullmq": "^6.7.10",
+    "cheerio": "^1.2.0",
+    "ioredis": "^6.1.1"
+  }
+}

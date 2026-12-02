@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openscrape"
+version = "0.1.0"
+description = "Dependency-free Python client for the OpenScrape REST API"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "OpenScrape contributors" }]
+keywords = ["scraping", "crawler", "mcp", "agents", "llm"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Internet :: WWW/HTTP",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/openscrape/openscrape"
+Documentation = "https://github.com/openscrape/openscrape/tree/main/docs"
+Issues = "https://github.com/openscrape/openscrape/issues"
+
+[tool.setuptools]
+packages = ["openscrape"]
+
+[tool.setuptools.package-data]
+openscrape = ["py.typed"]

@@ -1,0 +1,51 @@
+---
+name: Bug report
+about: Report a reproducible bug in OpenScrape
+title: "[bug] "
+labels: ["bug", "triage"]
+assignees: []
+---
+
+## What happened?
+
+<!-- A clear description of the bug. -->
+
+## Steps to reproduce
+
+1.
+2.
+3.
+
+## Expected behavior
+
+## Actual behavior
+
+<!-- Include the error response, code or stack trace. Redact secrets. -->
+
+## Environment
+
+- OpenScrape version/commit:
+- Node version:
+- pnpm version:
+- OS:
+- Storage (`sqlite`, `memory`, `postgres`):
+- Queue (`local`, `redis`):
+- Transport (`REST`, `MCP stdio`, `MCP HTTP`, `CLI`, `SDK`):
+
+## Configuration
+
+Relevant `OPENSCRAPE_*` variables (redact keys):
+
+```env
+
+```
+
+## Request / code
+
+```bash
+
+```
+
+## Additional context
+
+<!-- Logs, screenshots, related issues. Do not report security issues here; see SECURITY.md. -->
