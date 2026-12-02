@@ -24,6 +24,7 @@ import {
   type HtmlExtraction,
 } from "./html.js";
 import { RobotsManager } from "./robots.js";
+import { extractPdfText } from "./pdf.js";
 
 export interface ScraperServiceOptions {
   userAgent: string;
@@ -36,6 +37,16 @@ export interface ScraperServiceOptions {
   browser?: BrowserManager;
   logger?: Logger;
   minContentChars?: number;
+  pdfMaxPages?: number;
+  pdfMaxChars?: number;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 
@@ -61,6 +72,8 @@ export class ScraperService {
   private readonly logger: Logger;
   private readonly security: UrlSecurityOptions;
   private readonly minContentChars: number;
+  private readonly pdfMaxPages: number;
+  private readonly pdfMaxChars: number;
 
   constructor(private readonly options: ScraperServiceOptions) {
     this.logger = options.logger?.child({ component: "scraper" }) ?? noopLogger;
@@ -85,6 +98,8 @@ export class ScraperService {
       logger: this.logger,
     });
     this.minContentChars = options.minContentChars ?? 250;
+    this.pdfMaxPages = options.pdfMaxPages ?? 200;
+    this.pdfMaxChars = options.pdfMaxChars ?? 2_000_000;
   }
 
   async fetchDocument(
@@ -158,6 +173,104 @@ export class ScraperService {
 
     if (httpResult) {
       const normalizedType = httpResult.contentType.split(";")[0]!.trim().toLowerCase();
+      const isPdf =
+        normalizedType === "application/pdf" ||
+        httpResult.bodyBuffer.subarray(0, 5).toString("latin1") === "%PDF-";
+      if (isPdf) {
+        const pdf = await extractPdfText(httpResult.bodyBuffer, {
+          maxPages: this.pdfMaxPages,
+          maxChars: this.pdfMaxChars,
+        });
+        warnings.push(...pdf.warnings);
+        let markdown = pdf.text;
+        let text = pdf.text;
+        const originalContentLength = markdown.length;
+        let truncated = false;
+        let truncatedAt: number | undefined;
+        if (request.maxChars) {
+          const truncatedMarkdown = truncateContent(markdown, request.maxChars);
+          markdown = truncatedMarkdown.text;
+          text = truncateContent(text, request.maxChars).text;
+          truncated = truncatedMarkdown.truncated;
+          if (truncated) {
+            truncatedAt = request.maxChars;
+            warnings.push(
+              `Content was truncated to ${request.maxChars} characters; originalContentLength reports the full size.`,
+            );
+          }
+        }
+        const html = `<pre>${escapeHtml(text)}</pre>`;
+        const metadata: Record<string, unknown> = {
+          ...pdf.metadata,
+          statusCode: httpResult.statusCode,
+          contentType: httpResult.contentType,
+        };
+        const title =
+          typeof pdf.metadata.title === "string" ? pdf.metadata.title : undefined;
+        const author =
+          typeof pdf.metadata.author === "string" ? pdf.metadata.author : undefined;
+        const description =
+          typeof pdf.metadata.description === "string"
+            ? pdf.metadata.description
+            : undefined;
+        const jsonOutput: Record<string, unknown> = {
+          url: httpResult.finalUrl,
+          requestedUrl: request.url,
+          contentType: httpResult.contentType,
+          title,
+          author,
+          description,
+          pages: pdf.pages,
+          extractedPages: pdf.extractedPages,
+          metadata: pdf.metadata,
+          content: markdown,
+          text,
+        };
+        const result: ScrapeResult = {
+          success: false,
+          url: request.url,
+          finalUrl: httpResult.finalUrl,
+          statusCode: httpResult.statusCode,
+          contentType: httpResult.contentType,
+          engine: "http",
+          requestedRender: request.render,
+          mode: request.mode,
+          ...(request.includeMetadata !== false
+            ? {
+                ...(title ? { title } : {}),
+                ...(description ? { description } : {}),
+                ...(author ? { author } : {}),
+              }
+            : {}),
+          metadata,
+          ...(formats.has("markdown") ? { markdown } : {}),
+          ...(formats.has("text") ? { text } : {}),
+          ...(formats.has("html") ? { html } : {}),
+          ...(formats.has("json") || request.mode === "structured"
+            ? { json: jsonOutput }
+            : {}),
+          truncated,
+          ...(truncatedAt ? { truncatedAt } : {}),
+          originalContentLength,
+          contentLength: markdown.length,
+          tokenEstimate: estimateTokens(markdown),
+          tookMs: Date.now() - startedAt,
+          cached: false,
+          warnings,
+          untrusted: true,
+        };
+        if (request.chunk) {
+          result.chunks = chunkContent(markdown, request.chunk.maxChars, request.chunk.overlap);
+        }
+        this.ensureSuccessForStatus(result, warnings);
+        this.logger.debug("PDF scrape complete", {
+          url: request.url,
+          pages: pdf.pages,
+          tookMs: result.tookMs,
+        });
+        return result;
+      }
+
       const isHtml =
         normalizedType === "text/html" ||
         normalizedType === "application/xhtml+xml" ||
@@ -466,3 +579,5 @@ export type { HttpFetchOptions, HttpFetchResult } from "./http.js";
 export type { HtmlExtraction } from "./html.js";
 export { RobotsManager } from "./robots.js";
 export { extractHtml, needsBrowserRendering, compactMarkdown } from "./html.js";
+export { extractPdfText } from "./pdf.js";
+export type { PdfTextOptions, PdfTextResult } from "./pdf.js";

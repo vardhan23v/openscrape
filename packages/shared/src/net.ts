@@ -259,7 +259,10 @@ export async function validateUrlForFetch(
   if (BLOCKED_PORTS.has(port)) {
     throw new OpenScrapeError("BLOCKED_PORT", `Port ${port} is not allowed`);
   }
-  if (!bypass && !allowedPorts.includes(port)) {
+  // Port restrictions apply even when private networking or a host allowlist
+  // is enabled. Otherwise a self-hosted deployment could be pointed at any
+  // service on an allowlisted host.
+  if (!allowedPorts.includes(port)) {
     throw new OpenScrapeError(
       "BLOCKED_PORT",
       `Port ${port} is not allowed. Allowed ports: ${allowedPorts.join(", ")}`,

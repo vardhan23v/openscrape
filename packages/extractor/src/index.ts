@@ -20,6 +20,7 @@ export interface LlmOptions {
   model: string;
   maxContentChars: number;
   timeoutMs: number;
+  maxRetries?: number;
 }
 
 export interface ExtractionInput {
@@ -76,9 +77,8 @@ function flattenJsonLd(
     if (typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
       if (!output.has(normalized)) output.set(normalized, item);
     } else if (Array.isArray(item)) {
-      if (item.every((entry) => typeof entry !== "object")) {
-        if (!output.has(normalized)) output.set(normalized, item);
-      } else {
+      if (!output.has(normalized)) output.set(normalized, item);
+      if (item.some((entry) => entry && typeof entry === "object")) {
         flattenJsonLd(item, output, depth + 1);
       }
     } else if (typeof item === "object") {
@@ -206,7 +206,10 @@ function coerceValue(value: unknown, schema: JsonSchema | undefined): unknown {
   }
 
   if (type === "object") {
-    if (value && typeof value === "object" && !Array.isArray(value)) return value;
+    if (Array.isArray(value)) {
+      return value.length === 1 ? coerceValue(value[0], schema) : value;
+    }
+    if (value && typeof value === "object") return value;
     if (typeof value === "string") {
       try {
         const parsed: unknown = JSON.parse(value);
@@ -309,37 +312,37 @@ function deterministicExtract(input: ExtractionInput): ExtractionOutput {
 
   const $ = input.html ? cheerio.load(input.html) : null;
   const jsonLd = flattenStructuredData(input.structuredData ?? []);
-  const data: Record<string, unknown> = {};
   const warnings: string[] = [];
   let fromJsonLd = 0;
   let fromHeuristics = 0;
 
-  for (const [property, propertySchema] of Object.entries(schema.properties)) {
-    const normalized = normalizeKey(property);
-    let raw: unknown;
-    if (jsonLd.has(normalized)) {
-      raw = jsonLd.get(normalized);
-      fromJsonLd += 1;
-    } else if ($) {
-      raw = findInDocument($, property);
-      if (raw !== undefined) fromHeuristics += 1;
-    }
-
-    if (raw === undefined && propertySchema.type === "object" && propertySchema.properties) {
-      const nested: Record<string, unknown> = {};
-      for (const [nestedKey, nestedSchema] of Object.entries(propertySchema.properties)) {
-        const nestedValue =
-          jsonLd.get(normalizeKey(nestedKey)) ??
-          ($ ? findInDocument($, nestedKey) : undefined);
-        const coerced = coerceValue(nestedValue, nestedSchema);
-        if (coerced !== undefined) nested[nestedKey] = coerced;
+  const extractObject = (
+    properties: Record<string, JsonSchema>,
+  ): Record<string, unknown> => {
+    const output: Record<string, unknown> = {};
+    for (const [property, propertySchema] of Object.entries(properties)) {
+      const normalized = normalizeKey(property);
+      let raw: unknown;
+      if (jsonLd.has(normalized)) {
+        raw = jsonLd.get(normalized);
+        fromJsonLd += 1;
+      } else if ($) {
+        raw = findInDocument($, property);
+        if (raw !== undefined) fromHeuristics += 1;
       }
-      if (Object.keys(nested).length > 0) raw = nested;
-    }
 
-    const coerced = coerceValue(raw, propertySchema);
-    if (coerced !== undefined) data[property] = coerced;
-  }
+      if (raw === undefined && propertySchema.type === "object" && propertySchema.properties) {
+        const nested = extractObject(propertySchema.properties);
+        if (Object.keys(nested).length > 0) raw = nested;
+      }
+
+      const coerced = coerceValue(raw, propertySchema);
+      if (coerced !== undefined) output[property] = coerced;
+    }
+    return output;
+  };
+
+  const data = extractObject(schema.properties);
 
   for (const required of schema.required ?? []) {
     if (data[required] === undefined) {
@@ -400,7 +403,7 @@ function parseJsonResponse(raw: string): unknown {
   }
 }
 
-async function callLlm(
+async function callLlmOnce(
   options: LlmOptions,
   system: string,
   user: string,
@@ -487,6 +490,13 @@ async function callLlm(
     return parseJsonResponse(content);
   } catch (error) {
     if (error instanceof OpenScrapeError) throw error;
+    if (controller.signal.aborted) {
+      throw new OpenScrapeError(
+        "TIMEOUT",
+        `LLM request timed out after ${options.timeoutMs}ms`,
+        { cause: error, retryable: true },
+      );
+    }
     logger.warn("LLM extraction failed", {
       error: error instanceof Error ? error.message : String(error),
     });
@@ -498,6 +508,45 @@ async function callLlm(
   } finally {
     clearTimeout(timer);
   }
+}
+
+function isRetryableLlmError(error: unknown): boolean {
+  if (!(error instanceof OpenScrapeError)) return true;
+  if (error.code === "TIMEOUT" || error.retryable) return true;
+  return /HTTP (?:429|5\d\d)\b/i.test(error.message);
+}
+
+async function callLlm(
+  options: LlmOptions,
+  system: string,
+  user: string,
+  schema: JsonSchema | undefined,
+  logger: Logger,
+): Promise<unknown> {
+  const retries = Math.max(0, Math.min(options.maxRetries ?? 2, 5));
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      return await callLlmOnce(options, system, user, schema, logger);
+    } catch (error) {
+      lastError = error;
+      if (attempt === retries || !isRetryableLlmError(error)) throw error;
+      const delay = Math.min(500 * 2 ** attempt, 5_000);
+      logger.warn("Retrying LLM extraction", {
+        attempt: attempt + 1,
+        maxRetries: retries,
+        delayMs: delay,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, delay);
+        timer.unref?.();
+      });
+    }
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new OpenScrapeError("LLM_ERROR", String(lastError));
 }
 
 export interface ExtractorServiceOptions {
@@ -548,10 +597,7 @@ export class ExtractorService {
       const prompt = buildLlmPrompt(input, content);
       try {
         const raw = await callLlm(this.llm, prompt.system, prompt.user, input.schema, this.logger);
-        const data =
-          raw && typeof raw === "object" && !Array.isArray(raw) && input.schema
-            ? raw
-            : raw;
+        const data = raw;
         const warnings = validateAgainstSchema(data, input.schema).map(
           (error) => `Schema validation: ${error}`,
         );

@@ -415,6 +415,9 @@ export function extractHtml(
   let readabilityExcerpt: string | undefined;
 
   try {
+    if (html.length > 5_000_000) {
+      throw new Error("document exceeds the 5 MB Readability limit");
+    }
     const virtualConsole = new VirtualConsole();
     const dom = new JSDOM(html, { url: baseUrl, virtualConsole });
     const reader = new Readability(dom.window.document, { charThreshold: 120 });

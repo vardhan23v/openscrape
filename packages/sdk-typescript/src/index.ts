@@ -276,9 +276,21 @@ export class OpenScrapeClient {
         });
       }
       await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(resolve, interval);
-        const onAbort = () => {
+        let settled = false;
+        const cleanup = (): void => {
           clearTimeout(timer);
+          options.signal?.removeEventListener("abort", onAbort);
+        };
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve();
+        }, interval);
+        const onAbort = (): void => {
+          if (settled) return;
+          settled = true;
+          cleanup();
           reject(
             new OpenScrapeApiError("Request cancelled", { code: "CANCELLED", status: 0 }),
           );

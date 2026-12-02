@@ -14,6 +14,12 @@ importers:
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
+      bullmq:
+        specifier: ^6.7.10
+        version: 6.7.10(ioredis@6.1.1)(pg@8.23.1)
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1
       oxlint:
         specifier: ^1.96.0
         version: 1.96.0
@@ -218,6 +224,9 @@ importers:
       undici:
         specifier: ^8.14.0
         version: 8.14.0
+      unpdf:
+        specifier: ^2.2.3
+        version: 2.2.3
     devDependencies:
       '@types/jsdom':
         specifier: ^30.0.0
@@ -2095,6 +2104,17 @@ packages:
     resolution: {integrity: sha512-MqM6wqORYo0jb1WFUwFKZTFWFz6VeBMPj9op5Hq+RvlrQjISQCyLEfx5+/iqOLWC/LL1HliJ5t0NP1BgYpXeVQ==}
     engines: {node: '>=22.19.0'}
 
+  unpdf@2.2.3:
+    resolution: {integrity: sha512-fDdQW4Wh+fYow4W0/Cid+Hh4ql1hw3RxhpwXCVHrDzwOpcptqww5QejjssClz7l/srO1S8ObdYswXQbtg+bjbg==}
+    peerDependencies:
+      '@napi-rs/canvas': ^0.1.69 || ^1.0.0
+      pdfjs-dist: '*'
+    peerDependenciesMeta:
+      '@napi-rs/canvas':
+        optional: true
+      pdfjs-dist:
+        optional: true
+
   unpipe@1.0.0:
     resolution: {integrity: sha512-pjy2bYhSsufwWlKwPc+l3cN7+wuJlK6uz0YdJEOlQDbl6jo/YlPi4mb8agUkVC8BF7V8NuzeyPNqRksA3hztKQ==}
     engines: {node: '>= 0.8'}
@@ -3924,6 +3944,8 @@ snapshots:
   undici@7.30.3: {}
 
   undici@8.14.0: {}
+
+  unpdf@2.2.3: {}
 
   unpipe@1.0.0: {}
 

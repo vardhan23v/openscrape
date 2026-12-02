@@ -28,5 +28,8 @@ export function testConfig(
     crawl: { ...config.crawl, ...overrides.crawl },
     storage: { ...config.storage, ...overrides.storage },
     search: { ...config.search, ...overrides.search },
+    llm: { ...config.llm, ...overrides.llm },
+    mcp: { ...config.mcp, ...overrides.mcp },
+    queue: { ...config.queue, ...overrides.queue },
   };
 }

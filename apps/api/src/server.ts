@@ -525,9 +525,19 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
 
 export async function startServer(options: ApiServerOptions = {}): Promise<ApiServer> {
   const server = await buildServer(options);
-  await server.app.listen({
-    host: server.config.server.host,
-    port: server.config.server.port,
+  try {
+    await server.app.listen({
+      host: server.config.server.host,
+      port: server.config.server.port,
+    });
+  } catch (error) {
+    await server.close().catch(() => undefined);
+    throw error;
+  }
+  await server.engine.recoverCrawls().catch((error: unknown) => {
+    server.engine.logger.warn("Could not recover persisted crawl jobs", {
+      error: error instanceof Error ? error.message : String(error),
+    });
   });
   server.engine.logger.info("OpenScrape API listening", {
     host: server.config.server.host,

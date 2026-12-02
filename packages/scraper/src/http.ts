@@ -20,6 +20,7 @@ const TEXT_CONTENT_TYPES = [
   "application/rss+xml",
   "application/atom+xml",
   "text/csv",
+  "application/pdf",
 ];
 
 export interface HttpFetchOptions {
@@ -42,6 +43,8 @@ export interface HttpFetchResult {
   headers: Record<string, string>;
   contentType: string;
   body: string;
+  /** Raw response bytes. Always populated so binary formats such as PDF can be parsed. */
+  bodyBuffer: Buffer;
   redirects: string[];
 }
 
@@ -52,8 +55,13 @@ function looksLikeText(buffer: Buffer): boolean {
     sample.startsWith("<html") ||
     sample.startsWith("<?xml") ||
     sample.startsWith("{") ||
-    sample.startsWith("[")
+    sample.startsWith("[") ||
+    sample.startsWith("%pdf-")
   );
+}
+
+function isPdfContentType(contentType: string): boolean {
+  return contentType.split(";")[0]!.trim().toLowerCase() === "application/pdf";
 }
 
 function isTextContentType(contentType: string): boolean {
@@ -283,7 +291,15 @@ export class SafeHttpClient {
         if (!isTextContentType(contentType) && !looksLikeText(buffer)) {
           throw new OpenScrapeError(
             "UNSUPPORTED_CONTENT",
-            `Unsupported content type: ${contentType || "unknown"}. Only text, HTML, XML and JSON are supported.`,
+            `Unsupported content type: ${contentType || "unknown"}. Supported formats are HTML, text, XML, JSON and PDF.`,
+            { details: { contentType } },
+          );
+        }
+
+        if (isPdfContentType(contentType) && !buffer.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+          throw new OpenScrapeError(
+            "UNSUPPORTED_CONTENT",
+            "Response declared application/pdf but the body does not start with %PDF-.",
             { details: { contentType } },
           );
         }
@@ -298,7 +314,8 @@ export class SafeHttpClient {
           finalUrl: currentUrl,
           headers: headersObject,
           contentType,
-          body: sanitizeText(decodeBody(buffer, contentType)),
+          body: isPdfContentType(contentType) ? "" : sanitizeText(decodeBody(buffer, contentType)),
+          bodyBuffer: buffer,
           redirects,
         };
       } finally {

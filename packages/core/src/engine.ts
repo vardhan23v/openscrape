@@ -92,6 +92,7 @@ export class OpenScrapeEngine {
       type: config.storage.type,
       sqlitePath: config.storage.sqlitePath,
       databaseUrl: config.storage.databaseUrl,
+      cacheMaxEntries: config.request.cacheMaxEntries,
     }));
 
     const browser =
@@ -123,6 +124,8 @@ export class OpenScrapeEngine {
         allowedHosts: config.request.allowedHosts,
         browser: browser ?? undefined,
         logger,
+        pdfMaxPages: config.request.pdfMaxPages,
+        pdfMaxChars: config.request.pdfMaxChars,
       });
 
     const extractor =
@@ -135,6 +138,7 @@ export class OpenScrapeEngine {
           model: config.llm.model,
           maxContentChars: config.llm.maxContentChars,
           timeoutMs: config.llm.timeoutMs,
+          maxRetries: config.llm.maxRetries,
         },
         logger,
       });
@@ -767,6 +771,55 @@ export class OpenScrapeEngine {
         caching: true,
       },
     };
+  }
+
+  /**
+   * Reconciles persisted crawl jobs at startup for the in-process queue.
+   * `running` jobs belonged to a process that died and cannot be resumed
+   * safely, so they are marked failed. `queued` jobs are enqueued again.
+   * Redis-backed queues persist their own jobs and are left untouched.
+   */
+  async recoverCrawls(): Promise<{
+    requeued: number;
+    failed: number;
+    skipped: boolean;
+  }> {
+    if (this.jobRunner.name !== "local") {
+      return { requeued: 0, failed: 0, skipped: true };
+    }
+    const summaries = await this.storage.listCrawlJobs(1000);
+    let requeued = 0;
+    let failed = 0;
+    for (const summary of summaries) {
+      if (summary.status === "queued") {
+        try {
+          await this.jobRunner.enqueue(summary.id);
+          requeued += 1;
+        } catch (error) {
+          this.logger.warn("Could not requeue crawl job after restart", {
+            jobId: summary.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+        continue;
+      }
+      if (summary.status === "running") {
+        const job = await this.storage.getCrawlJob(summary.id);
+        if (!job || job.status !== "running") continue;
+        job.status = "failed";
+        job.error =
+          "Crawl was interrupted by a server restart. Start a new crawl to retry.";
+        job.completedAt = new Date().toISOString();
+        job.updatedAt = job.completedAt;
+        job.cancelRequested = false;
+        await this.storage.updateCrawlJob(job);
+        failed += 1;
+      }
+    }
+    if (requeued > 0 || failed > 0) {
+      this.logger.info("Recovered persisted crawl jobs", { requeued, failed });
+    }
+    return { requeued, failed, skipped: false };
   }
 
   async close(): Promise<void> {

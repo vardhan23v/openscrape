@@ -5,11 +5,13 @@ import { ScrapeRequestSchema } from "@openscrape/shared";
 import { startFixtureServer, type FixtureServer } from "../fixtures/server.js";
 
 let fixture: FixtureServer;
+let secondFixture: FixtureServer;
 let browser: BrowserManager;
 let scraper: ScraperService;
 
 beforeAll(async () => {
   fixture = await startFixtureServer();
+  secondFixture = await startFixtureServer();
   browser = createBrowserManager({
     headless: true,
     timeoutMs: 30_000,
@@ -34,6 +36,7 @@ afterAll(async () => {
   await scraper?.close();
   await browser?.close();
   await fixture?.close();
+  await secondFixture?.close();
 });
 
 describe("browser rendering", () => {
@@ -70,6 +73,17 @@ describe("browser rendering", () => {
     expect(rendered.screenshot?.base64.length).toBeGreaterThan(1000);
     expect(rendered.screenshot?.base64.startsWith("iVBORw0KGgo")).toBe(true);
     expect(rendered.screenshot?.width).toBe(800);
+  });
+
+  it("blocks subresource requests to disallowed ports", async () => {
+    const rendered = await browser.render({
+      url: `${fixture.baseUrl}/resource?target=${encodeURIComponent(secondFixture.baseUrl)}`,
+      waitForTimeout: 500,
+    });
+    expect(rendered.html).toContain("Resource Fixture");
+    expect(rendered.html).toContain("blocked");
+    expect(secondFixture.requests.some((path) => path === "/image.png")).toBe(false);
+    expect(secondFixture.requests.some((path) => path === "/fetch")).toBe(false);
   });
 
   it("scrapes a JavaScript page through automatic browser fallback", async () => {

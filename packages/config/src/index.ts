@@ -53,6 +53,8 @@ export interface OpenScrapeConfig {
     cacheMaxEntries: number;
     respectRobotsTxt: boolean;
     perDomainConcurrency: number;
+    pdfMaxPages: number;
+    pdfMaxChars: number;
   };
   browser: {
     enabled: boolean;
@@ -82,12 +84,15 @@ export interface OpenScrapeConfig {
     model: string;
     maxContentChars: number;
     timeoutMs: number;
+    maxRetries: number;
   };
   mcp: {
     transport: "stdio" | "http";
     host: string;
     port: number;
     sessionMode: "stateful" | "stateless";
+    sessionIdleTimeoutMs: number;
+    maxSessions: number;
   };
 }
 
@@ -192,6 +197,8 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
       cacheMaxEntries: integer(env.OPENSCRAPE_CACHE_MAX_ENTRIES, 500, 1, 100_000),
       respectRobotsTxt: bool(env.OPENSCRAPE_RESPECT_ROBOTS, true),
       perDomainConcurrency: integer(env.OPENSCRAPE_PER_DOMAIN_CONCURRENCY, 2, 1, 50),
+      pdfMaxPages: integer(env.OPENSCRAPE_PDF_MAX_PAGES, 200, 1, 5000),
+      pdfMaxChars: integer(env.OPENSCRAPE_PDF_MAX_CHARS, 2_000_000, 1000, 20_000_000),
     },
     browser: {
       enabled: bool(env.OPENSCRAPE_BROWSER_ENABLED, true),
@@ -224,12 +231,20 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
       model: env.OPENSCRAPE_LLM_MODEL ?? (llmProvider === "ollama" ? "llama3.1" : "gpt-4o-mini"),
       maxContentChars: integer(env.OPENSCRAPE_LLM_MAX_CHARS, 16_000, 1000, 200_000),
       timeoutMs: integer(env.OPENSCRAPE_LLM_TIMEOUT_MS, 60_000, 1000, 300_000),
+      maxRetries: integer(env.OPENSCRAPE_LLM_RETRIES, 2, 0, 5),
     },
     mcp: {
       transport: (env.OPENSCRAPE_MCP_TRANSPORT ?? "stdio") as "stdio" | "http",
       host: env.OPENSCRAPE_MCP_HOST ?? "0.0.0.0",
       port: integer(env.OPENSCRAPE_MCP_PORT, 3333, 1, 65535),
       sessionMode: (env.OPENSCRAPE_MCP_SESSION_MODE ?? "stateful") as "stateful" | "stateless",
+      sessionIdleTimeoutMs: integer(
+        env.OPENSCRAPE_MCP_SESSION_IDLE_MS,
+        30 * 60_000,
+        10_000,
+        24 * 60 * 60_000,
+      ),
+      maxSessions: integer(env.OPENSCRAPE_MCP_MAX_SESSIONS, 100, 1, 10_000),
     },
   };
 

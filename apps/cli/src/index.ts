@@ -12,7 +12,18 @@ const program = new Command();
 
 const apiUrl = process.env.OPENSCRAPE_API_URL ?? "http://localhost:3000";
 const apiKey = process.env.OPENSCRAPE_API_KEY;
-const client = new OpenScrapeClient({ baseUrl: apiUrl, apiKey });
+let cachedClient: OpenScrapeClient | undefined;
+let cachedClientUrl: string | undefined;
+
+function getClient(): OpenScrapeClient {
+  const configuredUrl = (program.opts().apiUrl as string | undefined) ?? apiUrl;
+  const baseUrl = configuredUrl.replace(/\/+$/, "");
+  if (!cachedClient || cachedClientUrl !== baseUrl) {
+    cachedClient = new OpenScrapeClient({ baseUrl, apiKey });
+    cachedClientUrl = baseUrl;
+  }
+  return cachedClient;
+}
 
 function printJson(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
@@ -73,7 +84,7 @@ program
   .option("--json-output", "shortcut for --json")
   .action(async (url: string, options, command: Command) => {
     try {
-      const result = await client.scrape({
+      const result = await getClient().scrape({
         url,
         formats: [options.format === "html" ? "html" : options.format === "text" ? "text" : "markdown"],
         mode: options.mode,
@@ -100,7 +111,7 @@ program
   .option("--json-output", "shortcut for --json")
   .action(async (url: string, options, command: Command) => {
     try {
-      const job = await client.crawl({
+      const job = await getClient().crawl({
         url,
         limit: options.limit,
         maxDepth: options.maxDepth,
@@ -115,11 +126,11 @@ program
         return;
       }
       process.stderr.write(`Crawl ${job.id} running...\n`);
-      let result: CrawlStatusResult = await client.waitForCrawl(job.id, {
+      let result: CrawlStatusResult = await getClient().waitForCrawl(job.id, {
         pollIntervalMs: 1000,
       });
       if (options.content) {
-        result = await client.getCrawlStatus(job.id, {
+        result = await getClient().getCrawlStatus(job.id, {
           pageSize: 100,
           includeContent: true,
         });
@@ -152,7 +163,7 @@ program
   .option("--json-output", "shortcut for --json")
   .action(async (id: string, options, command: Command) => {
     try {
-      const result = await client.getCrawlStatus(id, {
+      const result = await getClient().getCrawlStatus(id, {
         pageSize: 100,
         includeContent: Boolean(options.content),
       });
@@ -179,7 +190,7 @@ program
   .argument("<id>", "Crawl job id")
   .action(async (id: string) => {
     try {
-      const job = await client.cancelCrawl(id);
+      const job = await getClient().cancelCrawl(id);
       printJson(job);
     } catch (error) {
       fail(error);
@@ -195,7 +206,7 @@ program
   .option("--json-output", "shortcut for --json")
   .action(async (url: string, options, command: Command) => {
     try {
-      const result = await client.map({
+      const result = await getClient().map({
         url,
         limit: options.limit,
         ...(options.search ? { search: options.search } : {}),
@@ -223,7 +234,7 @@ program
   .option("--json-output", "shortcut for --json")
   .action(async (query: string, options, command: Command) => {
     try {
-      const result = await client.search({
+      const result = await getClient().search({
         query,
         limit: options.limit,
         ...(options.provider ? { provider: options.provider } : {}),
@@ -254,7 +265,7 @@ program
       const schema = options.schema
         ? (JSON.parse(readFileSync(options.schema, "utf8")) as Record<string, unknown>)
         : undefined;
-      const result = await client.extract({
+      const result = await getClient().extract({
         url,
         mode: options.mode,
         ...(options.prompt ? { prompt: options.prompt } : {}),
@@ -281,7 +292,7 @@ program
   .option("--json-output", "shortcut for --json")
   .action(async (url: string, options, command: Command) => {
     try {
-      const result = await client.getLinks({
+      const result = await getClient().getLinks({
         url,
         includeExternal: !options.internalOnly,
       });
@@ -308,7 +319,7 @@ program
   .option("--height <n>", "viewport height", (value) => Number.parseInt(value, 10), 720)
   .action(async (url: string, options) => {
     try {
-      const result = await client.screenshot({
+      const result = await getClient().screenshot({
         url,
         fullPage: Boolean(options.fullPage),
         width: options.width,
@@ -327,7 +338,7 @@ program
   .description("Check API health and capabilities")
   .action(async () => {
     try {
-      printJson(await client.health());
+      printJson(await getClient().health());
     } catch (error) {
       fail(error);
     }
@@ -343,11 +354,18 @@ program
     process.env.OPENSCRAPE_MCP_TRANSPORT = options.mcp ? "http" : "stdio";
     const { startServer } = (await import("@openscrape/api")) as typeof import("@openscrape/api");
     const server = await startServer();
-    if (options.mcp) {
-      const { startHttpMcpServer } = (await import("@openscrape/mcp-server")) as typeof import("@openscrape/mcp-server");
-      await startHttpMcpServer(server.config, server.engine, server.engine.logger);
+    let mcpServer: { close(): Promise<void> } | undefined;
+    try {
+      if (options.mcp) {
+        const { startHttpMcpServer } = (await import("@openscrape/mcp-server")) as typeof import("@openscrape/mcp-server");
+        mcpServer = await startHttpMcpServer(server.config, server.engine, server.engine.logger);
+      }
+    } catch (error) {
+      await server.close().catch(() => undefined);
+      throw error;
     }
     const shutdown = async (): Promise<void> => {
+      await mcpServer?.close().catch(() => undefined);
       await server.close();
       process.exit(0);
     };

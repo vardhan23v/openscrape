@@ -47,8 +47,32 @@ describe("structured extraction", () => {
     });
   });
 
-  it("returns generic page data when no schema is supplied", async () => {
+  it("extracts nested object fields from JSON-LD", async () => {
     const result = await engine.extract({
+      url: `${fixture.baseUrl}/jsonld`,
+      mode: "deterministic",
+      schema: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          offers: {
+            type: "object",
+            properties: {
+              price: { type: "string" },
+              priceCurrency: { type: "string" },
+            },
+          },
+        },
+      },
+    });
+    expect(result.results[0]?.success).toBe(true);
+    expect(result.results[0]?.data).toMatchObject({
+      name: "Acme Widget Pro",
+      offers: { price: "49.99", priceCurrency: "USD" },
+    });
+  });
+
+  it("returns generic page data when no schema is supplied", async () => {    const result = await engine.extract({
       url: `${fixture.baseUrl}/about`,
       mode: "auto",
       prompt: "Extract the page title and headings",

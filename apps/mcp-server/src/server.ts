@@ -279,18 +279,29 @@ function safeCompare(a: string, b: string): boolean {
 function readBody(req: IncomingMessage, maxBytes = 4 * 1024 * 1024): Promise<string> {
   return new Promise((resolve, reject) => {
     let size = 0;
+    let settled = false;
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => {
+      if (settled) return;
       size += chunk.length;
       if (size > maxBytes) {
+        settled = true;
+        req.pause();
         reject(new OpenScrapeError("TOO_LARGE", "Request body is too large"));
-        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", reject);
+    req.on("end", () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks).toString("utf8"));
+    });
+    req.on("error", (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    });
   });
 }
 
@@ -317,15 +328,56 @@ export async function startHttpMcpServer(
   engine: OpenScrapeEngine,
   logger: Logger,
 ): Promise<HttpMcpServer> {
-  const transports = new Map<string, { transport: StreamableHTTPServerTransport; server: McpServer }>();
+  interface SessionEntry {
+    transport: StreamableHTTPServerTransport;
+    server: McpServer;
+    createdAt: number;
+    lastUsed: number;
+  }
+  const transports = new Map<string, SessionEntry>();
   const stateful = config.mcp.sessionMode !== "stateless";
   const requireAuth = config.auth.apiKeys.length > 0;
+  const idleTimeoutMs = config.mcp.sessionIdleTimeoutMs;
+  const maxSessions = config.mcp.maxSessions;
 
   if (!requireAuth) {
     logger.warn(
       "MCP HTTP server has no API keys configured. Set OPENSCRAPE_API_KEYS to require authentication.",
     );
   }
+
+  const closeSession = async (key: string): Promise<void> => {
+    const entry = transports.get(key);
+    if (!entry) return;
+    transports.delete(key);
+    await entry.transport.close().catch(() => undefined);
+    await entry.server.close().catch(() => undefined);
+    logger.debug("MCP session closed", { sessionId: key });
+  };
+
+  const evictOldest = async (): Promise<boolean> => {
+    let oldestKey: string | undefined;
+    let oldest = Number.POSITIVE_INFINITY;
+    for (const [key, entry] of transports) {
+      if (entry.lastUsed < oldest) {
+        oldest = entry.lastUsed;
+        oldestKey = key;
+      }
+    }
+    if (!oldestKey) return false;
+    await closeSession(oldestKey);
+    return true;
+  };
+
+  const sweep = setInterval(() => {
+    const cutoff = Date.now() - idleTimeoutMs;
+    for (const [key, entry] of transports) {
+      if (entry.lastUsed < cutoff) {
+        void closeSession(key);
+      }
+    }
+  }, Math.max(10_000, Math.min(60_000, Math.floor(idleTimeoutMs / 2))));
+  sweep.unref?.();
 
   const authorized = (req: IncomingMessage): boolean => {
     if (!requireAuth) return true;
@@ -386,14 +438,14 @@ export async function startHttpMcpServer(
           return;
         }
         const existing = sessionKey ? transports.get(sessionKey) : undefined;
-        if (!existing) {
+        if (!existing || !sessionKey) {
           rpcError(res, 404, -32001, "Session not found");
           return;
         }
+        existing.lastUsed = Date.now();
         await existing.transport.handleRequest(req, res);
         if (req.method === "DELETE") {
-          transports.delete(sessionKey!);
-          await existing.server.close().catch(() => undefined);
+          await closeSession(sessionKey);
         }
         return;
       }
@@ -419,7 +471,9 @@ export async function startHttpMcpServer(
       }
 
       if (stateful && sessionKey && transports.has(sessionKey)) {
-        await transports.get(sessionKey)!.transport.handleRequest(req, res, body);
+        const existing = transports.get(sessionKey)!;
+        existing.lastUsed = Date.now();
+        await existing.transport.handleRequest(req, res, body);
         return;
       }
 
@@ -428,13 +482,27 @@ export async function startHttpMcpServer(
         return;
       }
 
+      if (stateful && transports.size >= maxSessions) {
+        const evicted = await evictOldest();
+        if (!evicted) {
+          rpcError(res, 503, -32000, "Server is at the MCP session limit; retry shortly");
+          return;
+        }
+      }
+
       const bundle = createMcpServer({ engine, logger });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: stateful ? () => randomUUID() : undefined,
         ...(stateful
           ? {
               onsessioninitialized: (id: string) => {
-                transports.set(id, { transport, server: bundle.server });
+                const now = Date.now();
+                transports.set(id, {
+                  transport,
+                  server: bundle.server,
+                  createdAt: now,
+                  lastUsed: now,
+                });
                 logger.debug("MCP session initialized", { sessionId: id });
               },
             }
@@ -443,18 +511,33 @@ export async function startHttpMcpServer(
 
       transport.onclose = () => {
         if (transport.sessionId) transports.delete(transport.sessionId);
+        void bundle.server.close().catch(() => undefined);
       };
       transport.onerror = (error) => {
         logger.error("MCP transport error", { error: error.message });
       };
 
-      await bundle.server.connect(transport);
-      await transport.handleRequest(req, res, body);
+      try {
+        await bundle.server.connect(transport);
+        await transport.handleRequest(req, res, body);
+      } catch (error) {
+        await transport.close().catch(() => undefined);
+        await bundle.server.close().catch(() => undefined);
+        throw error;
+      }
 
       if (!stateful) {
         await bundle.server.close().catch(() => undefined);
       }
     } catch (error) {
+      if (isOpenScrapeError(error)) {
+        if (!res.headersSent) {
+          rpcError(res, error.statusCode, -32000, error.message);
+        } else {
+          res.end();
+        }
+        return;
+      }
       logger.error("MCP HTTP request failed", {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -482,9 +565,9 @@ export async function startHttpMcpServer(
   return {
     url: `http://localhost:${config.mcp.port}/mcp`,
     async close(): Promise<void> {
-      for (const { server, transport } of transports.values()) {
-        await transport.close().catch(() => undefined);
-        await server.close().catch(() => undefined);
+      clearInterval(sweep);
+      for (const key of transports.keys()) {
+        await closeSession(key);
       }
       transports.clear();
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
@@ -496,6 +579,11 @@ export async function runMcpServer(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config);
   const engine = await createEngine({ config, logger });
+  await engine.recoverCrawls().catch((error: unknown) => {
+    logger.warn("Could not recover persisted crawl jobs", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
 
   if (config.mcp.transport === "http") {
     const http = await startHttpMcpServer(config, engine, logger);

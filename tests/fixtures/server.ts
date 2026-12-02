@@ -11,6 +11,32 @@ export interface FixtureServer {
   requests: string[];
 }
 
+/** Builds a minimal single-page PDF for document-extraction tests. */
+export function makePdf(text: string): Buffer {
+  const escape = (value: string): string => value.replace(/[()\\]/g, (match) => `\\${match}`);
+  const stream = `BT /F1 12 Tf 72 720 Td (${escape(text)}) Tj ET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((body, index) => {
+    offsets.push(pdf.length);
+    pdf += `${index + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets) {
+    pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf, "latin1");
+}
+
 function page(title: string, body: string, head = ""): string {
   return `<!doctype html>
 <html lang="en">
@@ -172,6 +198,33 @@ export async function startFixtureServer(): Promise<FixtureServer> {
       case "/json":
         html(200, JSON.stringify({ hello: "world", count: 3 }), "application/json");
         return;
+      case "/pdf": {
+        const pdf = makePdf("OpenScrape PDF fixture text with extractable content.");
+        res.writeHead(200, {
+          "content-type": "application/pdf",
+          "content-length": pdf.length,
+        });
+        res.end(pdf);
+        return;
+      }
+      case "/resource": {
+        const target = url.searchParams.get("target") ?? "";
+        html(
+          200,
+          `<!doctype html><html><head><title>Resource Fixture</title></head><body>
+            <main><article><h1>Resource Fixture</h1><p>${LONG_TEXT}</p>
+            <img src="${target}/image.png" alt="subresource">
+            <p id="out">pending</p>
+            <script>
+              fetch(${JSON.stringify(`${target}/fetch`)}).then(r => r.text()).then(t => {
+                document.getElementById('out').textContent = 'loaded ' + t.length;
+              }).catch(() => { document.getElementById('out').textContent = 'blocked'; });
+            </script>
+            </article></main>
+          </body></html>`,
+        );
+        return;
+      }
       case "/slow":
         setTimeout(() => html(200, page("Slow Page", `<p>${LONG_TEXT}</p>`)), 100);
         return;

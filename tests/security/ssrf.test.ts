@@ -69,8 +69,12 @@ describe("URL security", () => {
   });
 
   it("allows private network only when explicitly opted in", async () => {
+    await expect(
+      validateUrlForFetch("http://127.0.0.1:8080/", { allowPrivateNetwork: true }),
+    ).rejects.toMatchObject({ code: "BLOCKED_PORT" });
     const result = await validateUrlForFetch("http://127.0.0.1:8080/", {
       allowPrivateNetwork: true,
+      allowedPorts: [8080],
     });
     expect(result.url.hostname).toBe("127.0.0.1");
   });
@@ -79,8 +83,12 @@ describe("URL security", () => {
     expect(isHostnameAllowed("api.internal.test", ["*.internal.test"])).toBe(true);
     expect(isHostnameAllowed("internal.test", ["*.internal.test"])).toBe(false);
     expect(isHostnameAllowed("example.com", ["example.com"])).toBe(true);
+    await expect(
+      validateUrlForFetch("http://127.0.0.1:8080/", { allowedHosts: ["127.0.0.1"] }),
+    ).rejects.toMatchObject({ code: "BLOCKED_PORT" });
     const result = await validateUrlForFetch("http://127.0.0.1:8080/", {
       allowedHosts: ["127.0.0.1"],
+      allowedPorts: [8080],
     });
     expect(result.url.port).toBe("8080");
   });

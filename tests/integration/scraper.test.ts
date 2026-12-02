@@ -103,6 +103,18 @@ describe("HTTP scraping", () => {
     expect(result.chunks?.every((chunk) => chunk.content.length <= 500)).toBe(true);
   });
 
+  it("extracts text from PDF documents", async () => {
+    const result = await scraper.scrape(
+      request(`${fixture.baseUrl}/pdf`, { formats: ["markdown", "text", "json"] }),
+    );
+    expect(result.success).toBe(true);
+    expect(result.engine).toBe("http");
+    expect(result.contentType).toContain("application/pdf");
+    expect(result.markdown).toContain("OpenScrape PDF fixture");
+    expect(result.json?.pages).toBe(1);
+    expect(result.metadata.pages).toBe(1);
+  });
+
   it("rejects non-http URLs during validation", async () => {
     expect(() => request("file:///etc/passwd")).toThrow();
   });

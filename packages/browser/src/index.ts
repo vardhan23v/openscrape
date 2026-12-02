@@ -133,12 +133,17 @@ export class BrowserManager {
         );
       }
 
-      const args = ["--disable-dev-shm-usage", "--disable-gpu", "--mute-audio"];
+      const args = [
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+        "--mute-audio",
+        "--disable-extensions",
+        "--disable-sync",
+        "--no-first-run",
+        "--disable-background-networking",
+      ];
       if (typeof process.getuid === "function" && process.getuid() === 0) {
         args.push("--no-sandbox", "--disable-setuid-sandbox");
-      }
-      if (this.options.blockAds) {
-        args.push("--disable-background-networking");
       }
 
       try {
@@ -152,7 +157,7 @@ export class BrowserManager {
         this.lastError = null;
         browser.on("disconnected", () => {
           this.logger.warn("Browser disconnected");
-          this.browser = null;
+          if (this.browser === browser) this.browser = null;
         });
         this.logger.info("Browser launched");
         return browser;
@@ -176,22 +181,71 @@ export class BrowserManager {
   }
 
   private async hostAllowed(url: string): Promise<boolean> {
-    let hostname: string;
+    let parsed: URL;
     try {
-      hostname = new URL(url).hostname;
+      parsed = new URL(url);
     } catch {
       return false;
     }
-    const cached = this.hostCache.get(hostname);
+    const hostname = parsed.hostname;
+    const port = parsed.port || (parsed.protocol === "https:" ? "443" : "80");
+    // Cache by origin, not hostname: a host that is allowed on :443 must not
+    // make the same host allowed on an unlisted port.
+    const cacheKey = `${parsed.protocol}//${hostname}:${port}`;
+    const cached = this.hostCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) return cached.allowed;
     try {
       await validateUrlForFetch(url, this.securityOptions());
-      this.hostCache.set(hostname, { allowed: true, expiresAt: Date.now() + 300_000 });
+      this.hostCache.set(cacheKey, { allowed: true, expiresAt: Date.now() + 300_000 });
       return true;
     } catch {
-      this.hostCache.set(hostname, { allowed: false, expiresAt: Date.now() + 300_000 });
+      this.hostCache.set(cacheKey, { allowed: false, expiresAt: Date.now() + 300_000 });
       return false;
     }
+  }
+
+  private blockWebSockets(context: BrowserContext): void {
+    const routeWebSocket = (
+      context as unknown as {
+        routeWebSocket?: (
+          url: string,
+          handler: (socket: {
+            url(): string;
+            connectToServer(): Promise<void> | void;
+            close(options?: { code?: number; reason?: string }): Promise<void> | void;
+          }) => Promise<void> | void,
+        ) => Promise<void>;
+      }
+    ).routeWebSocket;
+    if (typeof routeWebSocket !== "function") return;
+    void routeWebSocket.call(context, "**/*", async (socket) => {
+      const url = socket.url();
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        await socket.close({ code: 1008, reason: "Blocked WebSocket URL" });
+        return;
+      }
+      if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") {
+        await socket.close({ code: 1008, reason: "Blocked WebSocket protocol" });
+        return;
+      }
+      if (this.options.blockAds && this.isAdHost(parsed.hostname)) {
+        await socket.close({ code: 1008, reason: "Blocked WebSocket host" });
+        return;
+      }
+      if (!(await this.hostAllowed(url.replace(/^ws/, "http")))) {
+        this.logger.warn("Blocked browser WebSocket", { url });
+        await socket.close({ code: 1008, reason: "Blocked WebSocket host" });
+        return;
+      }
+      await socket.connectToServer();
+    }).catch((error) => {
+      this.logger.warn("Could not install WebSocket route guard", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
   }
 
   private async installGuards(context: BrowserContext): Promise<void> {
@@ -310,11 +364,13 @@ export class BrowserManager {
           ignoreHTTPSErrors: false,
           serviceWorkers: "block",
           acceptDownloads: false,
+          permissions: [],
           isMobile: mobile,
         });
         context.setDefaultTimeout(timeout);
         context.setDefaultNavigationTimeout(timeout);
         await this.installGuards(context);
+        this.blockWebSockets(context);
 
         const page = await context.newPage();
         page.on("dialog", (dialog) => {
@@ -413,9 +469,14 @@ export class BrowserManager {
 
   async close(): Promise<void> {
     this.closed = true;
-    if (this.browser) {
-      await this.browser.close().catch(() => undefined);
-      this.browser = null;
+    if (this.launching) {
+      await this.launching.catch(() => undefined);
+    }
+    const browser = this.browser;
+    this.browser = null;
+    this.hostCache.clear();
+    if (browser) {
+      await browser.close().catch(() => undefined);
     }
   }
 }

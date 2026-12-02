@@ -26,6 +26,8 @@ export interface StorageOptions {
   type: "memory" | "sqlite" | "postgres";
   sqlitePath?: string;
   databaseUrl?: string;
+  /** Maximum number of cached responses retained (LRU-ish eviction). */
+  cacheMaxEntries?: number;
 }
 
 function emptyProgress(): CrawlProgress {
@@ -52,6 +54,11 @@ export class MemoryStorage implements StorageAdapter {
   readonly name = "memory";
   private readonly jobs = new Map<string, CrawlJob>();
   private readonly cache = new Map<string, { value: string; expiresAt: number }>();
+  private readonly cacheMaxEntries: number;
+
+  constructor(options: { cacheMaxEntries?: number } = {}) {
+    this.cacheMaxEntries = Math.max(1, options.cacheMaxEntries ?? 500);
+  }
 
   async init(): Promise<void> {
     // no-op
@@ -88,12 +95,27 @@ export class MemoryStorage implements StorageAdapter {
       this.cache.delete(key);
       return null;
     }
+    // Refresh insertion order so eviction approximates LRU.
+    this.cache.delete(key);
+    this.cache.set(key, entry);
     return entry.value;
   }
 
   async cacheSet(key: string, value: string, ttlSeconds: number): Promise<void> {
     if (ttlSeconds <= 0) return;
+    this.cache.delete(key);
     this.cache.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
+    if (this.cache.size <= this.cacheMaxEntries) return;
+    const now = Date.now();
+    for (const [candidate, entry] of this.cache) {
+      if (this.cache.size <= this.cacheMaxEntries) break;
+      if (entry.expiresAt <= now) this.cache.delete(candidate);
+    }
+    while (this.cache.size > this.cacheMaxEntries) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest === undefined) break;
+      this.cache.delete(oldest);
+    }
   }
 
   async cacheDelete(key: string): Promise<void> {
@@ -127,8 +149,14 @@ CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache_entries(expires_at);
 export class SqliteStorage implements StorageAdapter {
   readonly name = "sqlite";
   private db: DatabaseSync | null = null;
+  private readonly cacheMaxEntries: number;
 
-  constructor(private readonly path: string) {}
+  constructor(
+    private readonly path: string,
+    options: { cacheMaxEntries?: number } = {},
+  ) {
+    this.cacheMaxEntries = Math.max(1, options.cacheMaxEntries ?? 500);
+  }
 
   async init(): Promise<void> {
     mkdirSync(dirname(this.path), { recursive: true });
@@ -196,11 +224,20 @@ export class SqliteStorage implements StorageAdapter {
 
   async cacheSet(key: string, value: string, ttlSeconds: number): Promise<void> {
     if (ttlSeconds <= 0) return;
-    this.database
-      .prepare(
-        "INSERT INTO cache_entries (key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, expires_at=excluded.expires_at",
-      )
-      .run(key, value, Date.now() + ttlSeconds * 1000);
+    const db = this.database;
+    db.prepare(
+      "INSERT INTO cache_entries (key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, expires_at=excluded.expires_at",
+    ).run(key, value, Date.now() + ttlSeconds * 1000);
+    db.prepare("DELETE FROM cache_entries WHERE expires_at <= ?").run(Date.now());
+    const row = db.prepare("SELECT COUNT(*) AS count FROM cache_entries").get() as
+      | { count: number }
+      | undefined;
+    const excess = Number(row?.count ?? 0) - this.cacheMaxEntries;
+    if (excess > 0) {
+      db.prepare(
+        "DELETE FROM cache_entries WHERE key IN (SELECT key FROM cache_entries ORDER BY expires_at ASC LIMIT ?)",
+      ).run(excess);
+    }
   }
 
   async cacheDelete(key: string): Promise<void> {
@@ -234,8 +271,14 @@ CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache_entries(expires_at);
 export class PostgresStorage implements StorageAdapter {
   readonly name = "postgres";
   private pool: pg.Pool | null = null;
+  private readonly cacheMaxEntries: number;
 
-  constructor(private readonly connectionString: string) {}
+  constructor(
+    private readonly connectionString: string,
+    options: { cacheMaxEntries?: number } = {},
+  ) {
+    this.cacheMaxEntries = Math.max(1, options.cacheMaxEntries ?? 500);
+  }
 
   async init(): Promise<void> {
     const pool = new pg.Pool({
@@ -244,8 +287,13 @@ export class PostgresStorage implements StorageAdapter {
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
     });
-    await pool.query(POSTGRES_SCHEMA);
-    this.pool = pool;
+    try {
+      await pool.query(POSTGRES_SCHEMA);
+      this.pool = pool;
+    } catch (error) {
+      await pool.end().catch(() => undefined);
+      throw error;
+    }
   }
 
   private get database(): pg.Pool {
@@ -314,6 +362,19 @@ export class PostgresStorage implements StorageAdapter {
        ON CONFLICT (key) DO UPDATE SET value=excluded.value, expires_at=excluded.expires_at`,
       [key, value, Date.now() + ttlSeconds * 1000],
     );
+    await this.database.query("DELETE FROM cache_entries WHERE expires_at <= $1", [Date.now()]);
+    const count = await this.database.query<{ count: string }>(
+      "SELECT COUNT(*)::text AS count FROM cache_entries",
+    );
+    const excess = Number(count.rows[0]?.count ?? 0) - this.cacheMaxEntries;
+    if (excess > 0) {
+      await this.database.query(
+        `DELETE FROM cache_entries WHERE key IN (
+           SELECT key FROM cache_entries ORDER BY expires_at ASC LIMIT $1
+         )`,
+        [excess],
+      );
+    }
   }
 
   async cacheDelete(key: string): Promise<void> {
@@ -330,16 +391,20 @@ export async function createStorage(options: StorageOptions): Promise<StorageAda
   let storage: StorageAdapter;
   switch (options.type) {
     case "memory":
-      storage = new MemoryStorage();
+      storage = new MemoryStorage({ cacheMaxEntries: options.cacheMaxEntries });
       break;
     case "sqlite":
-      storage = new SqliteStorage(options.sqlitePath ?? ".openscrape/openscrape.db");
+      storage = new SqliteStorage(options.sqlitePath ?? ".openscrape/openscrape.db", {
+        cacheMaxEntries: options.cacheMaxEntries,
+      });
       break;
     case "postgres":
       if (!options.databaseUrl) {
         throw new Error("Postgres storage requires a database URL");
       }
-      storage = new PostgresStorage(options.databaseUrl);
+      storage = new PostgresStorage(options.databaseUrl, {
+        cacheMaxEntries: options.cacheMaxEntries,
+      });
       break;
     default:
       throw new Error(`Unknown storage type: ${String(options.type)}`);

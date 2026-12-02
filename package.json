@@ -34,13 +34,15 @@
     "lint:strict": "oxlint --deny-warnings packages apps tests scripts"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^26.6.11",
+    "bullmq": "^6.7.10",
+    "ioredis": "^6.1.1",
     "oxlint": "^1.96.0",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
-    "vitest": "^5.1.2",
-    "@modelcontextprotocol/sdk": "^1.32.2"
+    "vitest": "^5.1.2"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

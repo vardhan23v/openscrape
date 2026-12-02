@@ -9,6 +9,8 @@ export interface JobRunner {
 export class LocalJobRunner implements JobRunner {
   readonly name = "local";
   private readonly semaphore: Semaphore;
+  private readonly active = new Set<Promise<void>>();
+  private closed = false;
 
   constructor(
     concurrency: number,
@@ -19,18 +21,36 @@ export class LocalJobRunner implements JobRunner {
   }
 
   async enqueue(jobId: string): Promise<void> {
-    void this.semaphore
+    if (this.closed) throw new Error("Job runner is closed");
+    let promise: Promise<void>;
+    promise = this.semaphore
       .run(() => this.handler(jobId))
       .catch((error) => {
         this.logger.error("Crawl job runner error", {
           jobId,
           error: error instanceof Error ? error.message : String(error),
         });
+      })
+      .finally(() => {
+        this.active.delete(promise);
       });
+    this.active.add(promise);
+    void promise;
   }
 
   async close(): Promise<void> {
-    // In-process jobs are tied to the process lifetime.
+    this.closed = true;
+    if (this.active.size === 0) return;
+    // The engine aborts in-flight controllers before closing the runner, so
+    // jobs should settle quickly. Do not hang shutdown forever on storage or a
+    // provider that ignores cancellation.
+    await Promise.race([
+      Promise.allSettled(this.active),
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 10_000);
+        timer.unref?.();
+      }),
+    ]);
   }
 }
 
