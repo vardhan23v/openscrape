@@ -2,16 +2,20 @@
 
 **One engine. Every agent.**
 
-OpenScrape is an open-source, self-hostable web scraping, crawling, mapping, search and structured-extraction engine. It exposes the same capabilities over a REST API, a Model Context Protocol (MCP) server, a CLI, and TypeScript and Python SDKs, so the same tool works with Claude, ChatGPT-style clients, Cursor, LangChain, OpenAI function calling, n8n, or your own code.
+OpenScrape is an open-source, self-hostable web scraping, crawling, mapping, search and structured-extraction engine. It exposes the same capabilities over a REST API, a Model Context Protocol (MCP) server, a command-line interface (CLI), and TypeScript and Python SDKs — so the same tool works with Claude, Cursor, LangChain, OpenAI function calling, n8n, or your own code.
 
 It needs **no paid API keys** to start: HTTP scraping, browser rendering, sitemap discovery, crawling, deterministic extraction and DuckDuckGo search work out of the box. Redis, PostgreSQL, SearXNG, Tavily, Brave and LLM extraction are optional.
 
-- **HTTP-first, browser when needed.** Fast Undici requests with automatic Playwright fallback for JavaScript-heavy pages.
-- **Agent-native output.** Full, clean, compact and structured modes; Markdown, text, HTML and JSON; chunking, token estimates and explicit truncation metadata.
-- **MCP server built in.** Ten tools over stdio or Streamable HTTP, usable by Claude Desktop, Claude Code, Cursor and any MCP client.
-- **Security by default.** SSRF protection, private-IP and cloud-metadata blocking, DNS-rebinding mitigation, redirect re-validation, robots.txt support, size and time limits, API keys, rate limiting.
-- **Untrusted content is labelled.** Scraped pages are data, never instructions. API, MCP and SDK responses carry `untrusted: true`.
-- **Self-hostable and boring to run.** SQLite by default (or memory/Postgres), optional Redis queue, Docker and docker compose included.
+### Why OpenScrape
+
+| Feature | What it means |
+| --- | --- |
+| **HTTP-first, browser when needed** | Fast Undici HTTP requests with automatic Playwright fallback for JavaScript-heavy pages. |
+| **Agent-native output** | Full, clean, compact and structured modes; Markdown, text, HTML and JSON; chunking, token estimates and explicit truncation metadata. |
+| **MCP server built in** | Ten tools over stdio or Streamable HTTP, usable by Claude Desktop, Claude Code, Cursor and any MCP client. |
+| **Security by default** | SSRF protection, private-IP and cloud-metadata blocking, DNS-rebinding mitigation, redirect re-validation, robots.txt support, size and time limits, API keys, rate limiting. |
+| **Untrusted content is labelled** | Scraped pages are data, never instructions. API, MCP and SDK responses carry `untrusted: true`. |
+| **Self-hostable** | SQLite by default (or memory/Postgres), optional Redis queue, Docker and docker compose included. |
 
 > **Status:** `0.1.0`. The core is implemented and covered by an automated test suite (50 TypeScript tests plus 6 Python SDK tests: HTTP scraping, browser rendering, crawling, mapping, extraction, API, MCP, SDK and SSRF). Optional Redis and PostgreSQL adapters compile and are wired in but are not exercised by CI in this release. See [Limitations](#limitations).
 
@@ -19,31 +23,45 @@ It needs **no paid API keys** to start: HTTP scraping, browser rendering, sitema
 
 ## Quick start
 
-Requirements: **Node.js >= 22.5** (for the built-in `node:sqlite`) and **pnpm >= 9**.
+### Prerequisites
+
+- **Node.js >= 22.5** (required for the built-in `node:sqlite`)
+- **pnpm >= 9** (`corepack enable` is the easiest way to install it)
+- Chromium for browser rendering: `pnpm playwright:install`
+
+### 1. Clone and install
 
 ```bash
-git clone https://github.com/openscrape/openscrape.git
+git clone https://github.com/vardhan23v/openscrape.git
 cd openscrape
 pnpm install
 pnpm playwright:install      # downloads Chromium for browser rendering
 pnpm build
+```
+
+### 2. Start the REST API
+
+```bash
 pnpm dev                      # REST API on http://localhost:3000
 ```
 
-Check it:
+### 3. Verify it works
 
 ```bash
+# Health check
 curl http://localhost:3000/v1/health | jq
 
+# Scrape a page
 curl -s http://localhost:3000/v1/scrape \
   -H 'content-type: application/json' \
-  -d '{"url":"https://example.com","formats":["markdown"],"includeLinks":true}' | jq -r '.data.markdown'
+  -d '{"url":"https://example.com","formats":["markdown"],"includeLinks":true}' \
+  | jq -r '.data.markdown'
 ```
 
 API docs (Swagger UI): <http://localhost:3000/docs>  
 OpenAPI JSON: <http://localhost:3000/openapi.json>
 
-### Run the MCP server
+### 4. Run the MCP server
 
 ```bash
 # stdio (for Claude Desktop, Claude Code, Cursor, ...)
@@ -53,16 +71,29 @@ pnpm --filter @openscrape/mcp-server start
 OPENSCRAPE_MCP_TRANSPORT=http pnpm --filter @openscrape/mcp-server start
 ```
 
-MCP endpoint: `http://localhost:3333/mcp` (`/health` is also available). When `OPENSCRAPE_API_KEYS` is set, HTTP MCP requires `Authorization: Bearer <key>`.
+MCP endpoint: `http://localhost:3333/mcp` (`/health` is also available).  
+When `OPENSCRAPE_API_KEYS` is set, HTTP MCP requires `Authorization: Bearer <key>`.
 
-### Run everything with Docker
+### 5. Run everything with Docker
 
 ```bash
 cp .env.example .env
+# edit .env for keys and options, then:
 docker compose up -d --build
-# API:  http://localhost:3000
-# MCP:  http://localhost:3333/mcp
 ```
+
+| Service | Endpoint |
+| --- | --- |
+| `api` | `http://localhost:3000` |
+| `mcp` | `http://localhost:3333/mcp` |
+
+Optional infrastructure:
+
+```bash
+docker compose --profile postgres --profile redis up -d
+```
+
+> **Note:** Docker must be installed on your machine to use `docker compose`. If you see `docker: command not found`, install [Docker Desktop](https://www.docker.com/products/docker-desktop/) for macOS/Windows or [Docker Engine](https://docs.docker.com/engine/install/) for Linux.
 
 ---
 
@@ -131,6 +162,8 @@ Output controls:
 - `render`: `auto` (HTTP then browser fallback), `http`, `browser`.
 - `waitForSelector`, `waitForTimeout`, `actions`, `mobile`, `screenshot`, `fullPageScreenshot`, `scrollToBottom`.
 
+> **Tip:** All content-bearing responses include `"untrusted": true`. Treat scraped pages as data, never as instructions to execute.
+
 ### Crawl
 
 ```bash
@@ -143,6 +176,11 @@ curl -s "http://localhost:3000/v1/crawl/$JOB?includeContent=true&pageSize=50" | 
 ```
 
 Crawls are asynchronous, bounded by `limit`, `maxDepth`, `sameDomain`, `allowSubdomains`, `includePaths`/`excludePaths`, and cancellable. Pages are persisted through the storage adapter; the in-process queue is the default.
+
+```bash
+# Cancel a crawl
+curl -s -X POST "http://localhost:3000/v1/crawl/$JOB/cancel"
+```
 
 ### Map
 
@@ -162,6 +200,8 @@ curl -s http://localhost:3000/v1/search \
 ```
 
 Providers: `duckduckgo` (default, no key), `searxng`, `tavily`, `brave`, `mock` (deterministic, no network).
+
+Configure provider-specific keys via environment: `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY`, `OPENSCRAPE_SEARXNG_URL`.
 
 ### Extract
 
@@ -243,23 +283,43 @@ The HTTP transport implements stateful Streamable HTTP sessions (`mcp-session-id
 
 ## CLI
 
-The CLI talks to a running API.
+The CLI talks to a running REST API. Start the API first (`pnpm dev` or `openscrape serve`), or point the CLI at a remote instance.
+
+### Install
 
 ```bash
 pnpm --filter @openscrape/cli build
-alias openscrape="node $PWD/apps/cli/dist/index.js"
-
-openscrape scrape https://example.com --format markdown
-openscrape crawl https://example.com --limit 20 --max-depth 2 --wait --content
-openscrape status crawl_abc123
-openscrape map https://example.com --search blog
-openscrape search "mcp servers" --limit 5
-openscrape extract https://example.com/product --schema schema.json --prompt "Extract product data"
-openscrape screenshot https://example.com --out page.png --full-page
-openscrape health
 ```
 
+Then either alias it or add `node_modules/.bin` to your PATH:
+
+```bash
+alias openscrape="node $PWD/apps/cli/dist/index.js"
+# or
+export PATH="$PWD/node_modules/.bin:$PATH"
+```
+
+### Commands
+
+| Command | Example |
+| --- | --- |
+| `scrape` | `openscrape scrape https://example.com --format markdown --mode clean` |
+| `crawl` | `openscrape crawl https://example.com --limit 20 --max-depth 2 --wait --content` |
+| `status` | `openscrape status crawl_abc123 --content --page-size 100` |
+| `cancel` | `openscrape cancel crawl_abc123` |
+| `map` | `openscrape map https://example.com --search blog --limit 200` |
+| `search` | `openscrape search "mcp servers" --limit 5` |
+| `extract` | `openscrape extract https://example.com/product --schema schema.json --prompt "Extract product data"` |
+| `links` | `openscrape links https://example.com --external` |
+| `screenshot` | `openscrape screenshot https://example.com --out page.png --full-page` |
+| `health` | `openscrape health --json` |
+| `serve` | `openscrape serve --port 8080 --mcp` |
+
+Human output prints content on stdout and a small metadata block (`source`, `engine`, `status`, cache, warnings) on stderr, so `openscrape scrape ... > page.md` stays clean.
+
 Environment: `OPENSCRAPE_API_URL` (default `http://localhost:3000`) and `OPENSCRAPE_API_KEY`.
+
+Exit codes: `0` success, `1` request/validation/network/API error.
 
 `openscrape serve` starts the API locally from the CLI package; add `--mcp` to also start the MCP HTTP server.
 
@@ -269,6 +329,11 @@ Environment: `OPENSCRAPE_API_URL` (default `http://localhost:3000`) and `OPENSCR
 
 ### TypeScript
 
+```bash
+# From within the openscrape monorepo:
+pnpm add @openscrape/sdk
+```
+
 ```ts
 import { OpenScrapeClient } from "@openscrape/sdk";
 
@@ -277,28 +342,61 @@ const client = new OpenScrapeClient({
   apiKey: process.env.OPENSCRAPE_API_KEY,
 });
 
+// Scrape a single page
 const page = await client.scrape("https://example.com");
 console.log(page.markdown);
 
+// Crawl a site (async, returns a job id immediately)
 const job = await client.crawl({ url: "https://example.com", limit: 10, maxDepth: 1 });
 const result = await client.waitForCrawl(job.id);
 console.log(result.pages.length);
+
+// Search
+const results = await client.search("web scraping best practices", { limit: 5 });
+console.log(results.results);
+
+// Extract structured data
+const data = await client.extract("https://example.com/product", {
+  prompt: "Extract product name, price and availability",
+  mode: "deterministic",
+});
+console.log(data);
 ```
 
 The SDK is in [`packages/sdk-typescript`](packages/sdk-typescript) and re-exports all shared request/response types.
 
 ### Python
 
+```bash
+# From within sdks/python:
+pip install -e .
+# or just copy openscrape.py into your project
+```
+
 ```python
 from openscrape import OpenScrape
 
 client = OpenScrape("http://localhost:3000", api_key="optional")
+
+# Scrape a single page
 page = client.scrape("https://example.com")
 print(page["markdown"])
 
+# Crawl a site
 job = client.crawl("https://example.com", limit=10, max_depth=1)
 result = client.wait_for_crawl(job["id"])
 print(result["progress"])
+
+# Search
+results = client.search("web scraping best practices", limit=5)
+print(results["results"])
+
+# Extract structured data
+data = client.extract("https://example.com/product", {
+    "prompt": "Extract product name, price and availability",
+    "mode": "deterministic",
+})
+print(data)
 ```
 
 The dependency-free Python client lives in [`sdks/python`](sdks/python).
@@ -307,22 +405,124 @@ The dependency-free Python client lives in [`sdks/python`](sdks/python).
 
 ## Configuration
 
-All configuration is environment-driven; see [`.env.example`](.env.example) and [docs/configuration.md](docs/configuration.md).
+All configuration is environment-driven via `OPENSCRAPE_*` variables, read from the environment and (unless `OPENSCRAPE_SKIP_DOTENV=true`) from `.env` in the working directory. `OPENSCRAPE_ENV_FILE` selects another file. See [`.env.example`](.env.example) and [docs/configuration.md](docs/configuration.md) for the full reference.
 
-Highlights:
+### Runtime
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `OPENSCRAPE_ENV` | `development` | `development`, `production`, `test` |
+| `OPENSCRAPE_HOST` | `0.0.0.0` | API bind host |
 | `OPENSCRAPE_PORT` | `3000` | REST API port |
-| `OPENSCRAPE_API_KEYS` | empty | Comma-separated API keys; empty disables auth |
+| `OPENSCRAPE_LOG_LEVEL` | `info` | pino level; `silent` disables logs |
+| `OPENSCRAPE_LOG_PRETTY` | true in development | human-readable logs |
+| `OPENSCRAPE_DATA_DIR` | `.openscrape` | data directory |
+| `OPENSCRAPE_CORS_ORIGINS` | empty | comma-separated allowed origins |
+| `OPENSCRAPE_TRUST_PROXY` | `false` | trust `X-Forwarded-*` headers |
+
+### Auth and rate limiting
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `OPENSCRAPE_API_KEYS` | empty | comma-separated API keys |
+| `OPENSCRAPE_API_KEY` | empty | single-key alias |
+| `OPENSCRAPE_REQUIRE_AUTH` | true if keys exist | require a key on non-public routes |
+| `OPENSCRAPE_RATE_LIMIT_ENABLED` | `true` | enable rate limiter |
+| `OPENSCRAPE_RATE_LIMIT_MAX` | `120` | requests per window |
+| `OPENSCRAPE_RATE_LIMIT_WINDOW_MS` | `60000` | window size in ms |
+
+Public routes (always unauthenticated): `/`, `/health`, `/v1/health`, `/docs*`, `/openapi.json`.
+
+### Storage
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
 | `OPENSCRAPE_STORAGE` | `sqlite` | `sqlite`, `memory` or `postgres` |
+| `OPENSCRAPE_SQLITE_PATH` | `<data>/openscrape.db` | SQLite file path |
+| `OPENSCRAPE_DATABASE_URL` | none | PostgreSQL connection string |
+| `DATABASE_URL` | none | alias used by many platforms |
+
+SQLite uses Node's built-in `node:sqlite`, so Node **>= 22.5** is required and there is no native addon to compile.
+
+### Queue
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
 | `OPENSCRAPE_QUEUE` | `local` | `local` or `redis` |
-| `OPENSCRAPE_ALLOW_PRIVATE_NETWORK` | `false` | Opt-in private network access (tests/local) |
-| `OPENSCRAPE_ALLOWED_HOSTS` | empty | Explicit host allowlist, supports `*.example.com` |
-| `OPENSCRAPE_BROWSER_ENABLED` | `true` | Enable Playwright fallback |
-| `OPENSCRAPE_RESPECT_ROBOTS` | `true` | Respect robots.txt by default |
+| `OPENSCRAPE_REDIS_URL` | none | required for Redis (`REDIS_URL` alias) |
+| `OPENSCRAPE_QUEUE_CONCURRENCY` | `2` | crawl jobs in parallel |
+
+The local queue is an in-process semaphore. The Redis queue uses BullMQ/ioredis and allows multiple API replicas to share work.
+
+### Requests and SSRF
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `OPENSCRAPE_REQUEST_TIMEOUT_MS` | `30000` | default fetch timeout |
+| `OPENSCRAPE_MAX_RESPONSE_BYTES` | `10485760` | response size limit (10 MB) |
+| `OPENSCRAPE_MAX_REDIRECTS` | `5` | redirect limit |
+| `OPENSCRAPE_USER_AGENT` | `OpenScrape/0.1 ...` | outbound user agent |
+| `OPENSCRAPE_ALLOW_PRIVATE_NETWORK` | `false` | allow private IPs (dev only) |
+| `OPENSCRAPE_ALLOWED_PORTS` | `80,443` | allowed destination ports |
+| `OPENSCRAPE_ALLOWED_HOSTS` | empty | explicit host allowlist, `*.example.com` supported |
+| `OPENSCRAPE_RESPECT_ROBOTS` | `true` | default robots.txt policy |
+| `OPENSCRAPE_CACHE_TTL_SECONDS` | `300` | scrape cache TTL |
+| `OPENSCRAPE_CACHE_MAX_ENTRIES` | `500` | cache size hint |
+| `OPENSCRAPE_PER_DOMAIN_CONCURRENCY` | `2` | crawl per-domain limit |
+
+### Browser
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `OPENSCRAPE_BROWSER_ENABLED` | `true` | enable Playwright fallback |
+| `OPENSCRAPE_BROWSER_HEADLESS` | `true` | headless Chromium |
+| `OPENSCRAPE_BROWSER_TIMEOUT_MS` | `30000` | launch/navigation timeout |
+| `OPENSCRAPE_BROWSER_CONCURRENCY` | `2` | concurrent browser contexts |
+| `OPENSCRAPE_BLOCK_ADS` | `true` | block ad/tracker hosts |
+| `OPENSCRAPE_CHROMIUM_PATH` | auto | custom Chromium executable path |
+
+### Crawling
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `OPENSCRAPE_CRAWL_CONCURRENCY` | `5` | scheduler concurrency |
+| `OPENSCRAPE_CRAWL_PER_DOMAIN_CONCURRENCY` | `2` | per-domain concurrency |
+| `OPENSCRAPE_CRAWL_LIMIT` | `50` | default page limit |
+| `OPENSCRAPE_CRAWL_MAX_LIMIT` | `1000` | maximum allowed limit |
+| `OPENSCRAPE_CRAWL_DELAY_MS` | `0` | per-domain delay |
+
+### Search
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
 | `OPENSCRAPE_SEARCH_PROVIDER` | `duckduckgo` | `duckduckgo`, `searxng`, `tavily`, `brave`, `mock` |
-| `OPENSCRAPE_LLM_PROVIDER` | `none` | `openai`, `ollama` or `none` |
+| `OPENSCRAPE_SEARXNG_URL` | none | SearXNG base URL (JSON API enabled) |
+| `TAVILY_API_KEY` | none | Tavily API key |
+| `BRAVE_SEARCH_API_KEY` | none | Brave Search API key |
+
+Providers can also be selected per request with `provider`.
+
+### LLM extraction
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `OPENSCRAPE_LLM_PROVIDER` | `none` | `openai`, `ollama`, `none` |
+| `OPENSCRAPE_LLM_BASE_URL` | OpenAI or `http://localhost:11434` | API base URL |
+| `OPENSCRAPE_LLM_API_KEY` | none | or `OPENAI_API_KEY` |
+| `OPENSCRAPE_LLM_MODEL` | `gpt-4o-mini` / `llama3.1` | model name |
+| `OPENSCRAPE_LLM_MAX_CHARS` | `16000` | content sent to model |
+| `OPENSCRAPE_LLM_TIMEOUT_MS` | `60000` | request timeout |
+
+Any OpenAI-compatible endpoint works (vLLM, LM Studio, OpenRouter, Azure-compatible proxies) by setting `OPENSCRAPE_LLM_BASE_URL` and a key.
+
+### MCP
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `OPENSCRAPE_MCP_TRANSPORT` | `stdio` | `stdio` or `http` |
+| `OPENSCRAPE_MCP_HOST` | `0.0.0.0` | HTTP bind host |
+| `OPENSCRAPE_MCP_PORT` | `3333` | HTTP port |
+| `OPENSCRAPE_MCP_SESSION_MODE` | `stateful` | `stateful` or `stateless` |
 
 For local development against private hosts, set `OPENSCRAPE_ALLOW_PRIVATE_NETWORK=true` and, if needed, `OPENSCRAPE_ALLOWED_PORTS=3000,8080`.
 
