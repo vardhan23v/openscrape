@@ -1,6 +1,8 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import type { DatabaseSync } from "node:sqlite";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { DatabaseSync } = require("node:sqlite");
 import pg from "pg";
 import type {
   CrawlJob,
@@ -160,7 +162,6 @@ export class SqliteStorage implements StorageAdapter {
 
   async init(): Promise<void> {
     mkdirSync(dirname(this.path), { recursive: true });
-    const { DatabaseSync } = await import("node:sqlite");
     const db = new DatabaseSync(this.path);
     db.exec("PRAGMA journal_mode = WAL;");
     db.exec("PRAGMA busy_timeout = 5000;");
