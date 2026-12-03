@@ -17,7 +17,7 @@ It needs **no paid API keys** to start: HTTP scraping, browser rendering, sitema
 | **Untrusted content is labelled** | Scraped pages are data, never instructions. API, MCP and SDK responses carry `untrusted: true`. |
 | **Self-hostable** | SQLite by default (or memory/Postgres), optional Redis queue, Docker and docker compose included. |
 
-> **Status:** `0.1.0`. The core is implemented and covered by an automated test suite (50 TypeScript tests plus 6 Python SDK tests: HTTP scraping, browser rendering, crawling, mapping, extraction, API, MCP, SDK and SSRF). Optional Redis and PostgreSQL adapters compile and are wired in but are not exercised by CI in this release. See [Limitations](#limitations).
+> **Status:** `0.1.0`. The core is implemented and covered by an automated test suite (76 TypeScript tests plus 6 Python SDK tests: HTTP scraping, browser rendering, PDF text, crawling, mapping, extraction, LLM retry/timeout, API, MCP stdio + Streamable HTTP, CLI, storage, restart recovery and SSRF). Redis and PostgreSQL adapters are wired in and were verified against real local servers during the production-readiness audit, but CI only runs the SQLite/in-memory paths. See [Limitations](#limitations).
 
 ---
 
@@ -467,8 +467,11 @@ The local queue is an in-process semaphore. The Redis queue uses BullMQ/ioredis 
 | `OPENSCRAPE_ALLOWED_HOSTS` | empty | explicit host allowlist, `*.example.com` supported |
 | `OPENSCRAPE_RESPECT_ROBOTS` | `true` | default robots.txt policy |
 | `OPENSCRAPE_CACHE_TTL_SECONDS` | `300` | scrape cache TTL |
-| `OPENSCRAPE_CACHE_MAX_ENTRIES` | `500` | cache size hint |
+| `OPENSCRAPE_CACHE_MAX_ENTRIES` | `500` | maximum cached responses (LRU eviction) |
 | `OPENSCRAPE_PER_DOMAIN_CONCURRENCY` | `2` | crawl per-domain limit |
+| `OPENSCRAPE_PDF_MAX_PAGES` | `200` | maximum pages parsed from a PDF |
+| `OPENSCRAPE_PDF_MAX_CHARS` | `2000000` | maximum extracted PDF characters |
+| `OPENSCRAPE_PDF_TIMEOUT_MS` | `15000` | PDF parsing time limit |
 
 ### Browser
 
@@ -512,6 +515,7 @@ Providers can also be selected per request with `provider`.
 | `OPENSCRAPE_LLM_MODEL` | `gpt-4o-mini` / `llama3.1` | model name |
 | `OPENSCRAPE_LLM_MAX_CHARS` | `16000` | content sent to model |
 | `OPENSCRAPE_LLM_TIMEOUT_MS` | `60000` | request timeout |
+| `OPENSCRAPE_LLM_RETRIES` | `2` | retries for timeouts, 429 and 5xx |
 
 Any OpenAI-compatible endpoint works (vLLM, LM Studio, OpenRouter, Azure-compatible proxies) by setting `OPENSCRAPE_LLM_BASE_URL` and a key.
 
@@ -523,6 +527,8 @@ Any OpenAI-compatible endpoint works (vLLM, LM Studio, OpenRouter, Azure-compati
 | `OPENSCRAPE_MCP_HOST` | `0.0.0.0` | HTTP bind host |
 | `OPENSCRAPE_MCP_PORT` | `3333` | HTTP port |
 | `OPENSCRAPE_MCP_SESSION_MODE` | `stateful` | `stateful` or `stateless` |
+| `OPENSCRAPE_MCP_SESSION_IDLE_MS` | `1800000` | idle HTTP session expiry (30 min) |
+| `OPENSCRAPE_MCP_MAX_SESSIONS` | `100` | maximum concurrent HTTP sessions |
 
 For local development against private hosts, set `OPENSCRAPE_ALLOW_PRIVATE_NETWORK=true` and, if needed, `OPENSCRAPE_ALLOWED_PORTS=3000,8080`.
 
@@ -595,14 +601,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Honest notes for `0.1.0`:
 
-- **Redis queue and PostgreSQL storage are implemented but not covered by CI.** SQLite and in-memory are the tested paths.
-- **MCP HTTP OAuth is not implemented.** Static Bearer keys only; use a reverse proxy/gateway for multi-user OAuth.
+- **Redis queue and PostgreSQL storage are implemented and were verified against real local Redis/PostgreSQL servers, but CI only exercises SQLite and in-memory adapters.** Use the `OPENSCRAPE_TEST_REDIS_URL` and `OPENSCRAPE_TEST_POSTGRES_URL` test hooks to run them yourself.
+- **MCP HTTP OAuth is not implemented.** Static Bearer keys only; use a reverse proxy/gateway for multi-user OAuth. See the ChatGPT remote-MCP notes in [docs/mcp.md](docs/mcp.md).
 - **Search is best-effort.** DuckDuckGo HTML can rate-limit or change markup. Configure SearXNG/Tavily/Brave for reliability. Search results are metadata, not page content.
 - **LLM extraction is optional and provider-dependent.** Deterministic extraction does not understand arbitrary prose; a prompt without an LLM falls back to generic page data.
 - **Browser rendering is not a sandbox.** Playwright blocks private hosts, dangerous protocols and ads, but pages still execute JavaScript. Run untrusted workloads in isolated containers.
 - **No distributed crawl coordination beyond the Redis queue.** Multiple API replicas with a local queue do not share work.
 - **Screenshots are returned as base64 JSON**, which is large. Keep `fullPage` off for very tall pages.
-- **PDF and binary document parsing are not included.** Only text-like content is supported.
+- **PDF text extraction is supported** (bounded by pages and characters). Scanned/image-only PDFs return no text; OCR and Office/binary formats are not included.
 
 ---
 

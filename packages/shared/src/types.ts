@@ -186,6 +186,8 @@ export interface ScrapeResult {
   headings?: HeadingInfo[];
   structuredData?: StructuredDataEntry[];
   chunks?: PageChunk[];
+  /** Redirect targets followed while fetching, in order. */
+  redirects?: string[];
   truncated: boolean;
   truncatedAt?: number;
   originalContentLength?: number;

@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { createRequire } from "node:module";
+import type { DatabaseSync as DatabaseSyncType } from "node:sqlite";
 const require = createRequire(import.meta.url);
 const { DatabaseSync } = require("node:sqlite");
 import pg from "pg";
@@ -150,7 +151,7 @@ CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache_entries(expires_at);
 
 export class SqliteStorage implements StorageAdapter {
   readonly name = "sqlite";
-  private db: DatabaseSync | null = null;
+  private db: DatabaseSyncType | null = null;
   private readonly cacheMaxEntries: number;
 
   constructor(
@@ -170,7 +171,7 @@ export class SqliteStorage implements StorageAdapter {
     this.db = db;
   }
 
-  private get database(): DatabaseSync {
+  private get database(): DatabaseSyncType {
     if (!this.db) throw new Error("SQLite storage has not been initialized");
     return this.db;
   }

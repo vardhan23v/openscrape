@@ -63,8 +63,11 @@ The local queue is an in-process semaphore. The Redis queue uses BullMQ/ioredis 
 | `OPENSCRAPE_ALLOWED_HOSTS` | empty | explicit host allowlist, `*.example.com` supported |
 | `OPENSCRAPE_RESPECT_ROBOTS` | `true` | default robots policy |
 | `OPENSCRAPE_CACHE_TTL_SECONDS` | `300` | scrape cache TTL |
-| `OPENSCRAPE_CACHE_MAX_ENTRIES` | `500` | cache size hint |
+| `OPENSCRAPE_CACHE_MAX_ENTRIES` | `500` | maximum cached responses (LRU eviction) |
 | `OPENSCRAPE_PER_DOMAIN_CONCURRENCY` | `2` | crawl per-domain limit |
+| `OPENSCRAPE_PDF_MAX_PAGES` | `200` | maximum pages parsed from a PDF |
+| `OPENSCRAPE_PDF_MAX_CHARS` | `2000000` | maximum extracted PDF characters |
+| `OPENSCRAPE_PDF_TIMEOUT_MS` | `15000` | PDF parsing time limit |
 
 `OPENSCRAPE_ALLOW_PRIVATE_NETWORK=true` bypasses private-IP checks for HTTP and browser, but ports and protocols are still validated. Use it only for trusted local development.
 
@@ -110,6 +113,7 @@ Providers can also be selected per request with `provider`.
 | `OPENSCRAPE_LLM_MODEL` | `gpt-4o-mini` / `llama3.1` | model |
 | `OPENSCRAPE_LLM_MAX_CHARS` | `16000` | content sent to model |
 | `OPENSCRAPE_LLM_TIMEOUT_MS` | `60000` | request timeout |
+| `OPENSCRAPE_LLM_RETRIES` | `2` | retries for timeouts, 429 and 5xx |
 
 Any OpenAI-compatible endpoint works (vLLM, LM Studio, OpenRouter, Azure-compatible proxies) by setting `OPENSCRAPE_LLM_BASE_URL` and a key.
 
@@ -121,6 +125,8 @@ Any OpenAI-compatible endpoint works (vLLM, LM Studio, OpenRouter, Azure-compati
 | `OPENSCRAPE_MCP_HOST` | `0.0.0.0` | HTTP bind host |
 | `OPENSCRAPE_MCP_PORT` | `3333` | HTTP port |
 | `OPENSCRAPE_MCP_SESSION_MODE` | `stateful` | `stateful` or `stateless` |
+| `OPENSCRAPE_MCP_SESSION_IDLE_MS` | `1800000` | idle HTTP session expiry (30 min) |
+| `OPENSCRAPE_MCP_MAX_SESSIONS` | `100` | maximum concurrent HTTP sessions |
 
 ## Validation
 

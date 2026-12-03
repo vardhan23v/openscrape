@@ -72,7 +72,53 @@ describe("structured extraction", () => {
     });
   });
 
-  it("returns generic page data when no schema is supplied", async () => {    const result = await engine.extract({
+  it("extracts arrays of objects from JSON-LD", async () => {
+    const result = await engine.extract({
+      url: `${fixture.baseUrl}/jsonld-array`,
+      mode: "deterministic",
+      schema: {
+        type: "object",
+        properties: {
+          headline: { type: "string" },
+          authors: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { name: { type: "string" } },
+            },
+          },
+          keywords: { type: "array", items: { type: "string" } },
+        },
+      },
+    });
+    const data = result.results[0]?.data as {
+      headline?: string;
+      authors?: Array<{ name: string }>;
+      keywords?: string[];
+    };
+    expect(data.headline).toBe("Multi Author Article");
+    expect(data.authors).toHaveLength(2);
+    expect(data.authors?.map((author) => author.name)).toEqual(["Ada Lovelace", "Grace Hopper"]);
+    expect(data.keywords).toEqual(["scraping", "crawling", "extraction"]);
+  });
+
+  it("warns about missing required fields and schema violations", async () => {
+    const result = await engine.extract({
+      url: `${fixture.baseUrl}/about`,
+      mode: "deterministic",
+      schema: {
+        type: "object",
+        properties: { price: { type: "number" } },
+        required: ["price"],
+      },
+    });
+    const warnings = result.results[0]?.warnings.join(" ") ?? "";
+    expect(warnings).toContain('Required field "price"');
+    expect(warnings).toContain("Schema validation");
+  });
+
+  it("returns generic page data when no schema is supplied", async () => {
+    const result = await engine.extract({
       url: `${fixture.baseUrl}/about`,
       mode: "auto",
       prompt: "Extract the page title and headings",

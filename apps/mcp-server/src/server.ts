@@ -470,6 +470,13 @@ export async function startHttpMcpServer(
         return;
       }
 
+      if (stateful && sessionKey && !transports.has(sessionKey)) {
+        // An unknown or expired session must not silently create a new one:
+        // that would leak an untracked transport and break protocol semantics.
+        rpcError(res, 404, -32001, "Session not found");
+        return;
+      }
+
       if (stateful && sessionKey && transports.has(sessionKey)) {
         const existing = transports.get(sessionKey)!;
         existing.lastUsed = Date.now();
@@ -527,6 +534,12 @@ export async function startHttpMcpServer(
       }
 
       if (!stateful) {
+        await transport.close().catch(() => undefined);
+        await bundle.server.close().catch(() => undefined);
+      } else if (!transport.sessionId) {
+        // No session was initialized (for example an initialize that was
+        // rejected): do not leave an untracked transport behind.
+        await transport.close().catch(() => undefined);
         await bundle.server.close().catch(() => undefined);
       }
     } catch (error) {

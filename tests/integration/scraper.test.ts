@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createScraperService,
+  extractPdfText,
   type ScraperService,
 } from "@openscrape/scraper";
 import { ScrapeRequestSchema } from "@openscrape/shared";
-import { startFixtureServer, type FixtureServer } from "../fixtures/server.js";
+import { makePdf, startFixtureServer, type FixtureServer } from "../fixtures/server.js";
 
 let fixture: FixtureServer;
 let scraper: ScraperService;
@@ -113,6 +114,16 @@ describe("HTTP scraping", () => {
     expect(result.markdown).toContain("OpenScrape PDF fixture");
     expect(result.json?.pages).toBe(1);
     expect(result.metadata.pages).toBe(1);
+  });
+
+  it("enforces PDF page and character limits", async () => {
+    const pdf = makePdf("A".repeat(200));
+    await expect(
+      extractPdfText(pdf, { maxPages: 0, maxChars: 1000 }),
+    ).rejects.toMatchObject({ code: "TOO_LARGE" });
+    const limited = await extractPdfText(pdf, { maxPages: 10, maxChars: 50 });
+    expect(limited.text.length).toBeLessThanOrEqual(50);
+    expect(limited.warnings.join(" ")).toContain("truncated");
   });
 
   it("rejects non-http URLs during validation", async () => {

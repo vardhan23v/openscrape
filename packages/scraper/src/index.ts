@@ -19,6 +19,7 @@ import {
 import { SafeHttpClient, type HttpFetchOptions, type HttpFetchResult } from "./http.js";
 import {
   compactMarkdown,
+  ensureTitleInMarkdown,
   extractHtml,
   needsBrowserRendering,
   type HtmlExtraction,
@@ -39,6 +40,7 @@ export interface ScraperServiceOptions {
   minContentChars?: number;
   pdfMaxPages?: number;
   pdfMaxChars?: number;
+  pdfTimeoutMs?: number;
 }
 
 function escapeHtml(value: string): string {
@@ -74,6 +76,7 @@ export class ScraperService {
   private readonly minContentChars: number;
   private readonly pdfMaxPages: number;
   private readonly pdfMaxChars: number;
+  private readonly pdfTimeoutMs: number;
 
   constructor(private readonly options: ScraperServiceOptions) {
     this.logger = options.logger?.child({ component: "scraper" }) ?? noopLogger;
@@ -100,6 +103,7 @@ export class ScraperService {
     this.minContentChars = options.minContentChars ?? 250;
     this.pdfMaxPages = options.pdfMaxPages ?? 200;
     this.pdfMaxChars = options.pdfMaxChars ?? 2_000_000;
+    this.pdfTimeoutMs = options.pdfTimeoutMs ?? 15_000;
   }
 
   async fetchDocument(
@@ -180,6 +184,7 @@ export class ScraperService {
         const pdf = await extractPdfText(httpResult.bodyBuffer, {
           maxPages: this.pdfMaxPages,
           maxChars: this.pdfMaxChars,
+          maxParseMs: this.pdfTimeoutMs,
         });
         warnings.push(...pdf.warnings);
         let markdown = pdf.text;
@@ -232,6 +237,7 @@ export class ScraperService {
           finalUrl: httpResult.finalUrl,
           statusCode: httpResult.statusCode,
           contentType: httpResult.contentType,
+          ...(httpResult.redirects.length > 0 ? { redirects: httpResult.redirects } : {}),
           engine: "http",
           requestedRender: request.render,
           mode: request.mode,
@@ -392,6 +398,7 @@ export class ScraperService {
         finalUrl: httpResult.finalUrl,
         statusCode: httpResult.statusCode,
         contentType: httpResult.contentType,
+        ...(httpResult.redirects.length > 0 ? { redirects: httpResult.redirects } : {}),
         engine: "http",
         requestedRender: request.render,
         mode: request.mode,
@@ -426,15 +433,21 @@ export class ScraperService {
       return result;
     }
 
+    const useFull = request.mode === "full" || request.onlyMainContent === false;
     const extraction = extractHtml(html, finalUrl, {
       includeImages: request.includeImages,
+      computeFull: useFull,
     });
     warnings.push(...extraction.warnings);
 
-    const useFull = request.mode === "full" || request.onlyMainContent === false;
     let markdown = useFull ? extraction.fullMarkdown : extraction.cleanMarkdown;
     let text = useFull ? extraction.fullText : extraction.cleanText;
     let contentHtml = useFull ? extraction.fullHtml : extraction.cleanHtml;
+
+    markdown = ensureTitleInMarkdown(markdown, extraction.title);
+    if (extraction.title && !text.trim().toLowerCase().includes(extraction.title.toLowerCase())) {
+      text = `${extraction.title}\n\n${text}`;
+    }
 
     if (request.mode === "compact") {
       markdown = compactMarkdown(markdown);
@@ -506,6 +519,9 @@ export class ScraperService {
       finalUrl,
       statusCode,
       contentType,
+      ...(engine === "http" && httpResult && httpResult.redirects.length > 0
+        ? { redirects: httpResult.redirects }
+        : {}),
       engine,
       requestedRender: request.render,
       mode: request.mode,

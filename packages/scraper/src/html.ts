@@ -343,9 +343,10 @@ export interface HtmlExtraction {
 export function extractHtml(
   html: string,
   baseUrl: string,
-  options: { includeImages?: boolean } = {},
+  options: { includeImages?: boolean; computeFull?: boolean } = {},
 ): HtmlExtraction {
   const includeImages = options.includeImages ?? false;
+  const computeFull = options.computeFull ?? true;
   const warnings: string[] = [];
   const $ = cheerio.load(html);
   const structuredData = parseJsonLd($);
@@ -458,14 +459,16 @@ export function extractHtml(
     warnings.push("Main-content heuristics used instead of Readability.");
   }
 
-  const fullText = htmlToPlainText(fullHtml);
+  const fullText = computeFull ? htmlToPlainText(fullHtml) : "";
   const turndown = createTurndown(includeImages);
   let fullMarkdown = "";
   let cleanMarkdown = "";
-  try {
-    fullMarkdown = turndown.turndown(fullHtml).trim();
-  } catch {
-    fullMarkdown = fullText;
+  if (computeFull) {
+    try {
+      fullMarkdown = turndown.turndown(fullHtml).trim();
+    } catch {
+      fullMarkdown = fullText;
+    }
   }
   try {
     cleanMarkdown = turndown.turndown(cleanHtml).trim();
@@ -548,6 +551,22 @@ export function needsBrowserRendering(
   if (frameworkMarkers && bestLength < 200 && extraction.scriptCount >= 2) return true;
   if (bestLength < 40 && extraction.scriptCount >= 3) return true;
   return false;
+}
+
+/**
+ * Readability removes the page's H1 when it duplicates the document title.
+ * Agents benefit from seeing the title in the Markdown body, so restore it when
+ * it is missing from the start of the extracted content.
+ */
+export function ensureTitleInMarkdown(markdown: string, title?: string): string {
+  const trimmed = markdown.trim();
+  if (!title) return trimmed;
+  const heading = `# ${title}`;
+  const head = trimmed.slice(0, 400).toLowerCase();
+  if (head.includes(heading.toLowerCase()) || head.includes(title.toLowerCase())) {
+    return trimmed;
+  }
+  return trimmed ? `${heading}\n\n${trimmed}` : heading;
 }
 
 export function compactMarkdown(markdown: string): string {

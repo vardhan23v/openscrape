@@ -139,6 +139,19 @@ describe("MCP Streamable HTTP", () => {
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
     });
+    expect(response.status).toBe(404);
+  });
+
+  it("rejects non-initialize requests that omit the session id", async () => {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list" }),
+    });
     expect(response.status).toBe(400);
   });
 });

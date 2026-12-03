@@ -126,6 +126,7 @@ try {
       formats: ["markdown"],
       render: "browser",
       waitForTimeout: 100,
+      cache: false,
     });
     if (result.engine !== "browser") throw new Error("expected browser render");
   });

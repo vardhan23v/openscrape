@@ -160,6 +160,25 @@ export async function startFixtureServer(): Promise<FixtureServer> {
           ),
         );
         return;
+      case "/jsonld-array":
+        html(
+          200,
+          page(
+            "Multi Author Article",
+            `<p>${LONG_TEXT}</p>`,
+            `<script type="application/ld+json">${JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "Article",
+              headline: "Multi Author Article",
+              authors: [
+                { "@type": "Person", name: "Ada Lovelace" },
+                { "@type": "Person", name: "Grace Hopper" },
+              ],
+              keywords: ["scraping", "crawling", "extraction"],
+            })}</script>`,
+          ),
+        );
+        return;
       case "/spa":
         html(
           200,
@@ -191,6 +210,126 @@ export async function startFixtureServer(): Promise<FixtureServer> {
       case "/redirect":
         res.writeHead(302, { location: "/about" });
         res.end();
+        return;
+      case "/redirect-chain":
+        res.writeHead(301, { location: "/redirect-chain/2" });
+        res.end();
+        return;
+      case "/redirect-chain/2":
+        res.writeHead(302, { location: "/redirect-chain/3" });
+        res.end();
+        return;
+      case "/redirect-chain/3":
+        res.writeHead(307, { location: "/about" });
+        res.end();
+        return;
+      case "/pagination": {
+        const current = Number(url.searchParams.get("page") ?? "1");
+        const next = current < 3 ? `<a rel="next" href="/pagination?page=${current + 1}">Next page</a>` : "";
+        const prev = current > 1 ? `<a rel="prev" href="/pagination?page=${current - 1}">Previous page</a>` : "";
+        html(
+          200,
+          page(
+            `Pagination Page ${current}`,
+            `<p>${LONG_TEXT}</p><p>This is pagination page number ${current} of three with unique marker PAGE-${current}-MARKER.</p>
+             <nav>${prev} ${next}</nav>`,
+          ),
+        );
+        return;
+      }
+      case "/table":
+        html(
+          200,
+          page(
+            "Table Fixture",
+            `<p>${LONG_TEXT}</p>
+             <table>
+               <thead><tr><th>Plan</th><th>Price</th><th>Requests</th></tr></thead>
+               <tbody>
+                 <tr><td>Free</td><td>$0</td><td>1,000</td></tr>
+                 <tr><td>Pro</td><td>$49</td><td>100,000</td></tr>
+                 <tr><td>Enterprise</td><td>Contact</td><td>Unlimited</td></tr>
+               </tbody>
+             </table>`,
+          ),
+        );
+        return;
+      case "/nav-heavy": {
+        const links = Array.from({ length: 60 }, (_, index) => `<a href="/nav/${index}">Navigation item ${index}</a>`).join(" ");
+        html(
+          200,
+          page(
+            "Navigation Heavy",
+            `<p>${LONG_TEXT}</p><p>Main article marker NAV-MAIN-CONTENT.</p>
+             <aside><nav>${links}</nav></aside>`,
+          ),
+        );
+        return;
+      }
+      case "/nested":
+        html(
+          200,
+          page(
+            "Nested Root",
+            `<p>${LONG_TEXT}</p>
+             <a href="/nested/level-1">Level 1</a>
+             <a href="/nested/level-1#duplicate-fragment">Level 1 duplicate</a>
+             <a href="/nested/level-1?utm_source=fixture">Level 1 duplicate query</a>`,
+          ),
+        );
+        return;
+      case "/nested/level-1":
+        html(
+          200,
+          page(
+            "Nested Level 1",
+            `<p>${LONG_TEXT}</p><p>Nested level one marker.</p>
+             <a href="/nested/level-1/level-2">Level 2</a>`,
+          ),
+        );
+        return;
+      case "/nested/level-1/level-2":
+        html(
+          200,
+          page(
+            "Nested Level 2",
+            `<p>${LONG_TEXT}</p><p>Nested level two marker.</p>`,
+          ),
+        );
+        return;
+      case "/empty":
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        res.end("");
+        return;
+      case "/malformed":
+        html(
+          200,
+          `<!doctype html><html><head><title>Malformed Fixture</title>
+           <body><main><article><h1>Malformed Fixture</h1><p>${LONG_TEXT}<p>Unclosed paragraph and <b>bold text
+           <div><a href="/about">about</a><script>var broken = "<div>";
+           </article></main></body>`,
+        );
+        return;
+      case "/infinite-scroll":
+        html(
+          200,
+          `<!doctype html><html><head><title>Infinite Scroll</title></head><body>
+            <main><article><h1>Infinite Scroll</h1><p>${LONG_TEXT}</p>
+            <div id="items"><p>Initial item 1</p></div>
+            <div style="height:200vh"></div></article></main>
+            <script>
+              let count = 1;
+              window.addEventListener('scroll', function () {
+                if (count >= 3) return;
+                if (window.innerHeight + window.scrollY < document.body.scrollHeight - 50) return;
+                count += 1;
+                const item = document.createElement('p');
+                item.textContent = 'Loaded item ' + count;
+                document.getElementById('items').appendChild(item);
+              });
+            </script>
+          </body></html>`,
+        );
         return;
       case "/error":
         html(500, page("Server Error", "<p>Intentional failure.</p>"));

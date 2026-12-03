@@ -111,11 +111,32 @@ Use the returned `mcp-session-id` on subsequent requests. Clients that support M
 
 ## Security notes
 
-- **No OAuth in 0.1.0.** Use static keys or put the server behind an OAuth-aware gateway/reverse proxy.
+- **No OAuth in 0.1.0.** Authentication is static Bearer keys (`Authorization: Bearer ...` or `x-api-key`). Use static keys on a private network, or put the server behind an OAuth-aware gateway/reverse proxy.
 - Bind to `127.0.0.1` or a private network when exposing MCP without auth.
 - The MCP server shares the same config/security defaults as the REST API: SSRF protection, private-network blocking, robots.txt and browser route guards.
 - Screenshots can be large. Use viewport screenshots unless full-page output is needed.
+- HTTP sessions are bounded: `OPENSCRAPE_MCP_SESSION_IDLE_MS` (default 30 minutes) expires idle sessions and `OPENSCRAPE_MCP_MAX_SESSIONS` (default 100) caps concurrent sessions, evicting the least recently used.
+
+## ChatGPT remote MCP requirements (as of 2026)
+
+ChatGPT connects to **remote** MCP servers only. It cannot launch a local stdio command and it cannot send a custom API key. A custom MCP server added under ChatGPT Plugins → **Add custom MCP server** must meet these requirements:
+
+- A public **HTTPS** URL ending in the MCP endpoint (typically `/mcp`) or an OpenAI Secure MCP Tunnel. `localhost` and private addresses are not reachable.
+- **Streamable HTTP** transport (older SSE is also accepted).
+- Authentication chosen in ChatGPT: **OAuth**, **No authentication**, or **OAuth or no authentication**.
+- For OAuth, OpenAI expects the MCP authorization spec: OAuth 2.1 authorization-code flow with **PKCE S256**, protected-resource metadata (RFC 9728) at `/.well-known/oauth-protected-resource` or advertised through a `401` `WWW-Authenticate` header, authorization-server metadata at `/.well-known/oauth-authorization-server` or `/.well-known/openid-configuration`, and a client-identification path (Client ID Metadata Document preferred, Dynamic Client Registration or a fixed client ID otherwise). `offline_access`/refresh tokens should be supported.
+- Tool names, descriptions, input schemas and annotations must be present.
+
+**OpenScrape 0.1.0 implements static Bearer authentication, not OAuth.** Therefore:
+
+- A ChatGPT connection that requires OAuth cannot talk to OpenScrape directly; terminate OAuth at a gateway/reverse proxy (or add OAuth to the MCP server) and forward a Bearer key upstream.
+- ChatGPT's **No authentication** option works only when the endpoint is reachable but otherwise protected (for example a Secure MCP Tunnel or a network-restricted proxy), because OpenScrape also accepts requests when `OPENSCRAPE_API_KEYS` is empty. Do not expose an unauthenticated public endpoint.
+- Streamable HTTP, sessions, tool schemas, structured content and error responses are implemented and covered by protocol-level tests, so the remaining gap for a full ChatGPT remote integration is the OAuth authorization server, not the MCP transport.
 
 ## Client compatibility
 
-Tested in-repo with the official `@modelcontextprotocol/sdk` client over an in-memory transport (tool listing, scrape, map, search, crawl status and error handling). The HTTP transport uses the SDK's `StreamableHTTPServerTransport`.
+Tested in-repo with the official `@modelcontextprotocol/sdk` client over:
+
+- A real **stdio** subprocess (`StdioClientTransport`): initialize, `tools/list`, `tools/call`, structured content and invalid-argument errors.
+- **Streamable HTTP** (`StreamableHTTPClientTransport`): Bearer auth rejection, initialize, `tools/list`, `tools/call`, unknown-session errors and multiple concurrent clients with independent sessions.
+- An in-memory transport for the shared tool set (listing, scrape, map, search, crawl status and error handling).

@@ -126,6 +126,7 @@ export class OpenScrapeEngine {
         logger,
         pdfMaxPages: config.request.pdfMaxPages,
         pdfMaxChars: config.request.pdfMaxChars,
+        pdfTimeoutMs: config.request.pdfTimeoutMs,
       });
 
     const extractor =

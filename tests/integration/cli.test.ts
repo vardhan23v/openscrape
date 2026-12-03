@@ -51,6 +51,7 @@ beforeAll(async () => {
   const port = await freePort();
   const config = testConfig(fixture.port, {
     server: {
+      ...testConfig(fixture.port).server,
       host: "127.0.0.1",
       port,
     },

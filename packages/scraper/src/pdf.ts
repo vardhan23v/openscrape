@@ -14,6 +14,8 @@ export interface PdfTextOptions {
   maxPages: number;
   /** Hard cap on characters returned. */
   maxChars: number;
+  /** Hard cap on parsing time in milliseconds. Defaults to 15000. */
+  maxParseMs?: number;
 }
 
 /**
@@ -30,6 +32,8 @@ export async function extractPdfText(
 
   const warnings: string[] = [];
   let pdf: Awaited<ReturnType<typeof getDocumentProxy>> | undefined;
+  let timedOut = false;
+  let timer: NodeJS.Timeout | undefined;
   try {
     pdf = await getDocumentProxy(new Uint8Array(buffer));
     const pages = pdf.numPages;
@@ -40,6 +44,14 @@ export async function extractPdfText(
         { details: { pages, maxPages: options.maxPages } },
       );
     }
+
+    const maxParseMs = Math.max(1000, options.maxParseMs ?? 15_000);
+    timer = setTimeout(() => {
+      timedOut = true;
+      const destroy = (pdf as unknown as { destroy?: () => Promise<void> } | undefined)?.destroy;
+      if (destroy) void destroy.call(pdf).catch(() => undefined);
+    }, maxParseMs);
+    timer.unref?.();
 
     const parts: string[] = [];
     let chars = 0;
@@ -109,6 +121,13 @@ export async function extractPdfText(
     }
     return { text, pages, extractedPages, warnings, metadata };
   } catch (error) {
+    if (timedOut) {
+      throw new OpenScrapeError(
+        "TIMEOUT",
+        `PDF parsing exceeded the ${options.maxParseMs ?? 15_000}ms limit`,
+        { cause: error, retryable: false },
+      );
+    }
     if (error instanceof OpenScrapeError) throw error;
     throw new OpenScrapeError(
       "UNSUPPORTED_CONTENT",
@@ -116,6 +135,7 @@ export async function extractPdfText(
       { cause: error },
     );
   } finally {
+    if (timer) clearTimeout(timer);
     const destroy = (pdf as unknown as { destroy?: () => Promise<void> } | undefined)?.destroy;
     if (destroy) await destroy.call(pdf).catch(() => undefined);
   }

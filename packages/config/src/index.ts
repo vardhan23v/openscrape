@@ -55,6 +55,7 @@ export interface OpenScrapeConfig {
     perDomainConcurrency: number;
     pdfMaxPages: number;
     pdfMaxChars: number;
+    pdfTimeoutMs: number;
   };
   browser: {
     enabled: boolean;
@@ -199,6 +200,7 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
       perDomainConcurrency: integer(env.OPENSCRAPE_PER_DOMAIN_CONCURRENCY, 2, 1, 50),
       pdfMaxPages: integer(env.OPENSCRAPE_PDF_MAX_PAGES, 200, 1, 5000),
       pdfMaxChars: integer(env.OPENSCRAPE_PDF_MAX_CHARS, 2_000_000, 1000, 20_000_000),
+      pdfTimeoutMs: integer(env.OPENSCRAPE_PDF_TIMEOUT_MS, 15_000, 1000, 300_000),
     },
     browser: {
       enabled: bool(env.OPENSCRAPE_BROWSER_ENABLED, true),

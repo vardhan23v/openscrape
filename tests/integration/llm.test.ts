@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { once } from "node:events";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { createExtractorService, type LlmOptions } from "@openscrape/extractor";
 import { createLogger } from "@openscrape/config";
 import { testConfig } from "../helpers/config.js";
@@ -84,7 +84,7 @@ describe("LLM extraction", () => {
     });
     expect(result.method).toBe("llm");
     expect(result.data).toMatchObject({ title: "Retried" });
-    expect(provider.requests).toBe(4);
+    expect(provider.requests).toBe(3);
   });
 
   it("does not retry non-retryable client errors", async () => {
@@ -103,6 +103,23 @@ describe("LLM extraction", () => {
       }),
     ).rejects.toMatchObject({ code: "LLM_ERROR" });
     expect(provider.requests).toBe(1);
+  });
+
+  it("rejects malformed JSON from the provider", async () => {
+    const provider = await startProvider((_index, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(completion("this is not json"));
+    });
+    providers.push(provider);
+    const extractor = createExtractorService({ llm: llm(provider.baseUrl), logger });
+    await expect(
+      extractor.extract({
+        url: "https://example.com/",
+        text: "Example page.",
+        schema,
+        mode: "llm",
+      }),
+    ).rejects.toMatchObject({ code: "LLM_ERROR" });
   });
 
   it("times out slow providers and surfaces TIMEOUT", async () => {
