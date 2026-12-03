@@ -17,7 +17,7 @@ It needs **no paid API keys** to start: HTTP scraping, browser rendering, sitema
 | **Untrusted content is labelled** | Scraped pages are data, never instructions. API, MCP and SDK responses carry `untrusted: true`. |
 | **Self-hostable** | SQLite by default (or memory/Postgres), optional Redis queue, Docker and docker compose included. |
 
-> **Status:** `0.1.0`. The core is implemented and covered by an automated test suite (76 TypeScript tests plus 6 Python SDK tests: HTTP scraping, browser rendering, PDF text, crawling, mapping, extraction, LLM retry/timeout, API, MCP stdio + Streamable HTTP, CLI, storage, restart recovery and SSRF). Redis and PostgreSQL adapters are wired in and were verified against real local servers during the production-readiness audit, but CI only runs the SQLite/in-memory paths. See [Limitations](#limitations).
+> **Status:** `0.1.0`. The core is implemented and covered by an automated test suite (86 TypeScript tests plus 6 Python SDK tests; 3 TypeScript tests are opt-in database/queue tests that skip without external services). Coverage includes HTTP scraping, browser rendering, PDF text, crawling, mapping, extraction, LLM retry/timeout, API, MCP stdio + Streamable HTTP, CLI, storage, restart recovery and SSRF. Redis and PostgreSQL adapters are wired in and were verified against real local servers during the production-readiness audit, but CI only runs the SQLite/in-memory paths. See [Limitations](#limitations).
 
 ---
 
@@ -581,7 +581,7 @@ pnpm install
 pnpm typecheck
 pnpm lint
 pnpm build
-pnpm test                 # 50 TypeScript tests
+pnpm test                 # 86 TypeScript tests (3 opt-in tests skip without external services)
 pnpm test:unit
 pnpm test:integration
 pnpm test:security
