@@ -123,11 +123,12 @@ Work items:
 - [ ] Document exact compatibility boundaries and non-parity explicitly
       (partly covered in `FIRECRAWL_PARITY_MATRIX.md`).
 
-**Progress (commit `15a1704`):** system endpoints, crawl error/status/delete
-aliases, batch scrape across REST/MCP/CLI/SDKs, readiness checks storage and
-queue. Firecrawl-shaped `/v2` scrape/crawl/map/search routes land with tests.
-Verified with `pnpm typecheck`, `pnpm lint`, `pnpm test` (149 passed,
-3 skipped) and `pnpm test:python` (8 passed).
+**Progress (latest `rebuild/production-v2` commit `a97a16d`):** system
+endpoints, crawl error/status/delete aliases, batch scrape across REST/MCP/CLI/
+SDKs, readiness checks, Firecrawl-shaped `/v2` adapter, MCP aliases,
+crawl webhooks, change tracking, real unit suite. Verified with
+`pnpm typecheck`, `pnpm lint`, `pnpm test` (149 passed, 3 skipped) and
+`pnpm test:python` (8 passed).
 
 **Exit criteria:** a Firecrawl-shaped request works through `/v2` for supported
 fields; unknown/unsupported fields return a clear, documented response rather
@@ -172,7 +173,7 @@ Work items:
 - [ ] Load/soak tests: queue backpressure, memory under repeated crawls.
 - [ ] Security regression suite expanded for `/v2`, batch, webhooks.
 - [ ] OpenTelemetry traces and Prometheus metrics.
-- [ ] `/v1/ready` checks storage + queue, not just process liveness.
+- [x] `/v1/ready` checks storage and queue, not just process liveness.
 - [ ] Benchmark harness: local fixtures, reproducible, documents method and
       hardware; **no comparison claims without a run**.
 - [ ] Optional Firecrawl comparison harness, gated behind an explicit API key
