@@ -40,7 +40,7 @@ parity scoped honestly. **Met.**
 
 ---
 
-## Phase 2 — Foundation and provider seams ⏳
+## Phase 2 — Foundation and provider seams 🚧
 
 **Goal:** make the system extensible without touching transport code.
 
@@ -51,8 +51,8 @@ Work items:
 - [ ] Add a normalized `Document` projection used by scrape/crawl/search.
 - [ ] Add a `TaskOrchestrator` seam around engine operations (thin wrapper; no
       behavior change).
-- [ ] Fix `test:unit` layout: either add real unit tests or point the script at
-      the suites that exist. **No empty/false test command.**
+- [x] Fix `test:unit` layout: `tests/unit` now covers schema defaults, URL
+      normalization and stable hashing. The script is meaningful.
 - [ ] Add contract tests asserting REST, MCP and SDKs expose the same capability
       set.
 - [ ] Add config validation tests for every new provider key.
