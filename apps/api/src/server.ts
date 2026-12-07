@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import swagger from "@fastify/swagger";
@@ -53,10 +53,14 @@ function isPublicPath(url: string): boolean {
 }
 
 function safeCompare(a: string, b: string): boolean {
-  const bufferA = Buffer.from(a);
-  const bufferB = Buffer.from(b);
-  if (bufferA.length !== bufferB.length) return false;
-  return timingSafeEqual(bufferA, bufferB);
+  // Hash first so the comparison never leaks key length through timing.
+  const hashA = createHash("sha256").update(a).digest();
+  const hashB = createHash("sha256").update(b).digest();
+  return timingSafeEqual(hashA, hashB);
+}
+
+function isLoopbackHost(host: string): boolean {
+  return host === "127.0.0.1" || host === "::1" || host === "localhost";
 }
 
 function extractKey(request: FastifyRequest): string | undefined {
@@ -114,7 +118,9 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
   });
 
   await app.register(cors, {
-    origin: config.server.corsOrigins.length > 0 ? config.server.corsOrigins : true,
+    // Reflect an allowlist only. With no allowlist, omit CORS headers entirely
+    // rather than reflecting every origin (which lets any website read responses).
+    origin: config.server.corsOrigins.length > 0 ? config.server.corsOrigins : false,
     methods: ["GET", "POST", "OPTIONS"],
     allowedHeaders: ["content-type", "authorization", "x-api-key"],
     exposedHeaders: ["location", "x-request-id"],
@@ -178,7 +184,7 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
     if (request.method === "OPTIONS") return;
     if (!request.url.startsWith("/v1/")) return;
     if (isPublicPath(request.url)) return;
-    if (config.auth.apiKeys.length === 0) return;
+    if (!config.auth.required) return;
 
     const key = extractKey(request);
     if (!key || !config.auth.apiKeys.some((candidate) => safeCompare(candidate, key))) {
@@ -213,6 +219,25 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
           code: "VALIDATION_ERROR",
           message: "Request validation failed",
           details: zodIssues(error),
+          retryable: false,
+        },
+        requestId: request.id,
+      });
+      return;
+    }
+    const fastifyValidation = error as {
+      validation?: unknown;
+      code?: string;
+      message?: string;
+    };
+    if (fastifyValidation.validation || fastifyValidation.code === "FST_ERR_VALIDATION") {
+      reply.status(400).send({
+        success: false,
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Request validation failed",
+          details: fastifyValidation.validation ?? fastifyValidation.message,
+          retryable: false,
         },
         requestId: request.id,
       });
@@ -227,24 +252,6 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
         url: request.url,
         error: normalized.message,
       });
-    }
-    if (normalized.code === "INTERNAL" && status !== 500) {
-      reply.status(status === 429 ? 429 : status).send({
-        success: false,
-        error: {
-          code: status === 429 ? "RATE_LIMITED" : normalized.code,
-          message:
-            status === 429
-              ? "Rate limit exceeded"
-              : normalized.expose
-                ? normalized.message
-                : "Internal server error",
-          ...(normalized.details !== undefined ? { details: normalized.details } : {}),
-          retryable: normalized.retryable,
-        },
-        requestId: request.id,
-      });
-      return;
     }
     reply.status(status).send({
       ...normalized.toJSON(),
@@ -525,6 +532,18 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
 
 export async function startServer(options: ApiServerOptions = {}): Promise<ApiServer> {
   const server = await buildServer(options);
+  const host = server.config.server.host;
+  if (
+    !server.config.auth.required &&
+    !server.config.auth.allowUnauthenticated &&
+    !isLoopbackHost(host)
+  ) {
+    await server.close().catch(() => undefined);
+    throw new Error(
+      `Refusing to listen on ${host} without authentication. Set OPENSCRAPE_API_KEYS, ` +
+        "or set OPENSCRAPE_ALLOW_UNAUTHENTICATED=true to explicitly opt in.",
+    );
+  }
   try {
     await server.app.listen({
       host: server.config.server.host,

@@ -90,8 +90,8 @@ export class OpenScrapeError extends Error {
       success: false,
       error: {
         code: this.code,
-        message: this.message,
-        ...(this.details !== undefined ? { details: this.details } : {}),
+        message: this.expose ? this.message : "Internal server error",
+        ...(this.expose && this.details !== undefined ? { details: this.details } : {}),
         retryable: this.retryable,
       },
     };

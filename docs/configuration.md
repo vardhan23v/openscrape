@@ -7,12 +7,12 @@ OpenScrape reads `OPENSCRAPE_*` variables from the environment and, unless `OPEN
 | Variable | Default | Description |
 | --- | --- | --- |
 | `OPENSCRAPE_ENV` | `development` | `development`, `production`, `test` |
-| `OPENSCRAPE_HOST` | `0.0.0.0` | API bind host |
+| `OPENSCRAPE_HOST` | `127.0.0.1` | API bind host |
 | `OPENSCRAPE_PORT` | `3000` | API port |
 | `OPENSCRAPE_LOG_LEVEL` | `info` | pino level; `silent` disables logs |
 | `OPENSCRAPE_LOG_PRETTY` | true in development | human-readable logs |
 | `OPENSCRAPE_DATA_DIR` | `.openscrape` | data directory |
-| `OPENSCRAPE_CORS_ORIGINS` | empty (reflect any) | comma-separated origins |
+| `OPENSCRAPE_CORS_ORIGINS` | empty (no CORS header) | comma-separated allowed origins |
 | `OPENSCRAPE_TRUST_PROXY` | `false` | trust `X-Forwarded-*` |
 
 ## Auth and rate limiting
@@ -22,6 +22,7 @@ OpenScrape reads `OPENSCRAPE_*` variables from the environment and, unless `OPEN
 | `OPENSCRAPE_API_KEYS` | empty | comma-separated keys |
 | `OPENSCRAPE_API_KEY` | empty | single-key alias |
 | `OPENSCRAPE_REQUIRE_AUTH` | true if keys exist | require a key |
+| `OPENSCRAPE_ALLOW_UNAUTHENTICATED` | `false` | explicitly allow an unauthenticated non-loopback listener |
 | `OPENSCRAPE_RATE_LIMIT_ENABLED` | `true` | enable limiter |
 | `OPENSCRAPE_RATE_LIMIT_MAX` | `120` | requests per window |
 | `OPENSCRAPE_RATE_LIMIT_WINDOW_MS` | `60000` | window size |
@@ -122,11 +123,13 @@ Any OpenAI-compatible endpoint works (vLLM, LM Studio, OpenRouter, Azure-compati
 | Variable | Default | Description |
 | --- | --- | --- |
 | `OPENSCRAPE_MCP_TRANSPORT` | `stdio` | `stdio` or `http` |
-| `OPENSCRAPE_MCP_HOST` | `0.0.0.0` | HTTP bind host |
+| `OPENSCRAPE_MCP_HOST` | `127.0.0.1` | HTTP bind host; non-loopback requires auth |
 | `OPENSCRAPE_MCP_PORT` | `3333` | HTTP port |
 | `OPENSCRAPE_MCP_SESSION_MODE` | `stateful` | `stateful` or `stateless` |
 | `OPENSCRAPE_MCP_SESSION_IDLE_MS` | `1800000` | idle HTTP session expiry (30 min) |
 | `OPENSCRAPE_MCP_MAX_SESSIONS` | `100` | maximum concurrent HTTP sessions |
+| `OPENSCRAPE_MCP_ALLOWED_HOSTS` | empty | extra accepted `Host` values |
+| `OPENSCRAPE_MCP_ALLOWED_ORIGINS` | empty | extra accepted `Origin` values |
 
 ## Validation
 

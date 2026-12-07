@@ -6,12 +6,16 @@ import {
   isObviouslyBlockedUrl,
   noopLogger,
   sleep,
+  throwIfAborted,
   validateUrlForFetch,
   type BrowserAction,
   type Logger,
   type ScreenshotResult,
   type UrlSecurityOptions,
 } from "@openscrape/shared";
+import { SafeBrowserProxy } from "./proxy.js";
+
+export { SafeBrowserProxy } from "./proxy.js";
 
 const AD_HOSTS = [
   "doubleclick.net",
@@ -48,6 +52,8 @@ export interface BrowserManagerOptions {
   allowedPorts?: number[];
   allowedHosts?: string[];
   logger?: Logger;
+  /** Allow launching Chromium as root (which requires disabling the sandbox). */
+  allowRoot?: boolean;
 }
 
 export interface BrowserRenderOptions {
@@ -64,6 +70,7 @@ export interface BrowserRenderOptions {
   fullPageScreenshot?: boolean;
   viewport?: { width: number; height: number };
   userAgent?: string;
+  signal?: AbortSignal;
 }
 
 export interface BrowserRenderResult {
@@ -86,8 +93,11 @@ export class BrowserManager {
   private readonly semaphore: Semaphore;
   private readonly logger: Logger;
   private readonly hostCache = new Map<string, { allowed: boolean; expiresAt: number }>();
+  private static readonly HOST_CACHE_TTL_MS = 5_000;
+  private static readonly HOST_CACHE_MAX = 512;
   private closed = false;
   private lastError: string | null = null;
+  private proxy: SafeBrowserProxy | null = null;
 
   constructor(private readonly options: BrowserManagerOptions) {
     this.semaphore = new Semaphore(options.maxConcurrency);
@@ -141,8 +151,26 @@ export class BrowserManager {
         "--disable-sync",
         "--no-first-run",
         "--disable-background-networking",
+        // Prevent WebRTC/STUN/TURN UDP from bypassing the HTTP/WS host guard.
+        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
       ];
+      // All browser traffic goes through a local proxy that pins the vetted
+      // DNS address, closing the Chromium DNS-rebinding TOCTOU window.
+      const proxy = this.proxy ?? new SafeBrowserProxy(this.securityOptions());
+      if (!this.proxy) {
+        await proxy.start();
+        this.proxy = proxy;
+      }
+      args.push(`--proxy-server=http://127.0.0.1:${proxy.listeningPort}`);
+      args.push("--proxy-bypass-list=<-loopback>");
       if (typeof process.getuid === "function" && process.getuid() === 0) {
+        if (!this.options.allowRoot) {
+          throw new OpenScrapeError(
+            "BROWSER_UNAVAILABLE",
+            "Refusing to launch Chromium as root, which requires disabling the sandbox. " +
+              "Run the process as a non-root user, or set OPENSCRAPE_BROWSER_ALLOW_ROOT=true to opt in.",
+          );
+        }
         args.push("--no-sandbox", "--disable-setuid-sandbox");
       }
 
@@ -196,10 +224,18 @@ export class BrowserManager {
     if (cached && cached.expiresAt > Date.now()) return cached.allowed;
     try {
       await validateUrlForFetch(url, this.securityOptions());
-      this.hostCache.set(cacheKey, { allowed: true, expiresAt: Date.now() + 300_000 });
+      if (this.hostCache.size >= BrowserManager.HOST_CACHE_MAX) this.hostCache.clear();
+      this.hostCache.set(cacheKey, {
+        allowed: true,
+        expiresAt: Date.now() + BrowserManager.HOST_CACHE_TTL_MS,
+      });
       return true;
     } catch {
-      this.hostCache.set(cacheKey, { allowed: false, expiresAt: Date.now() + 300_000 });
+      if (this.hostCache.size >= BrowserManager.HOST_CACHE_MAX) this.hostCache.clear();
+      this.hostCache.set(cacheKey, {
+        allowed: false,
+        expiresAt: Date.now() + BrowserManager.HOST_CACHE_TTL_MS,
+      });
       return false;
     }
   }
@@ -349,10 +385,14 @@ export class BrowserManager {
 
   async render(options: BrowserRenderOptions): Promise<BrowserRenderResult> {
     const timeout = options.timeoutMs ?? this.options.timeoutMs;
+    const signal = options.signal;
+    throwIfAborted(signal);
     return this.semaphore.run(async () => {
+      throwIfAborted(signal);
       const browser = await this.getBrowser();
       let context: BrowserContext | null = null;
       const actionLog: string[] = [];
+      let onAbort: (() => void) | undefined;
       try {
         const mobile = options.mobile ?? false;
         context = await browser.newContext({
@@ -372,17 +412,30 @@ export class BrowserManager {
         await this.installGuards(context);
         this.blockWebSockets(context);
 
+        // Abort an in-flight navigation when the caller cancels or the server
+        // shuts down; closing the context rejects pending Playwright calls.
+        const activeContext = context;
+        onAbort = () => {
+          void activeContext.close().catch(() => undefined);
+        };
+        if (signal) {
+          if (signal.aborted) onAbort();
+          else signal.addEventListener("abort", onAbort, { once: true });
+        }
+
         const page = await context.newPage();
         page.on("dialog", (dialog) => {
           void dialog.dismiss().catch(() => undefined);
         });
 
         let statusCode = 0;
+        throwIfAborted(signal);
         const response = await page.goto(options.url, {
           waitUntil: "domcontentloaded",
           timeout,
         });
         statusCode = response?.status() ?? 0;
+        throwIfAborted(signal);
 
         if (options.waitForSelector) {
           try {
@@ -421,6 +474,15 @@ export class BrowserManager {
         const html = await page.content();
         const finalUrl = page.url();
         const title = await page.title().catch(() => undefined);
+        throwIfAborted(signal);
+
+        // Re-validate the final destination after all redirects.
+        if (!(await this.hostAllowed(finalUrl))) {
+          throw new OpenScrapeError(
+            "BLOCKED_HOST",
+            `Browser navigation ended on a disallowed host: ${finalUrl}`,
+          );
+        }
 
         let screenshot: ScreenshotResult | undefined;
         if (options.screenshot) {
@@ -448,6 +510,11 @@ export class BrowserManager {
           screenshot,
         };
       } catch (error) {
+        if (signal?.aborted) {
+          throw new OpenScrapeError("CANCELLED", "Browser rendering cancelled", {
+            cause: error,
+          });
+        }
         if (error instanceof OpenScrapeError) throw error;
         const message = error instanceof Error ? error.message : String(error);
         if (/timeout/i.test(message)) {
@@ -460,6 +527,7 @@ export class BrowserManager {
           cause: error,
         });
       } finally {
+        if (onAbort) signal?.removeEventListener("abort", onAbort);
         if (context) {
           await context.close().catch(() => undefined);
         }
@@ -477,6 +545,11 @@ export class BrowserManager {
     this.hostCache.clear();
     if (browser) {
       await browser.close().catch(() => undefined);
+    }
+    const proxy = this.proxy;
+    this.proxy = null;
+    if (proxy) {
+      await proxy.close().catch(() => undefined);
     }
   }
 }

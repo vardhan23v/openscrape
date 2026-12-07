@@ -93,6 +93,7 @@ export class OpenScrapeEngine {
       sqlitePath: config.storage.sqlitePath,
       databaseUrl: config.storage.databaseUrl,
       cacheMaxEntries: config.request.cacheMaxEntries,
+      maxCrawlJobs: config.storage.maxCrawlJobs,
     }));
 
     const browser =
@@ -108,6 +109,7 @@ export class OpenScrapeEngine {
               allowPrivateNetwork: config.request.allowPrivateNetwork,
               allowedPorts: config.request.allowedPorts,
               allowedHosts: config.request.allowedHosts,
+              allowRoot: config.browser.allowRoot,
               logger,
             })
           : null;
@@ -162,6 +164,7 @@ export class OpenScrapeEngine {
             config.queue.concurrency,
             handler,
             logger,
+            (jobId, message) => engineRef?.markCrawlJobFailed(jobId, message),
           )
         : new LocalJobRunner(config.queue.concurrency, handler, logger));
 
@@ -323,35 +326,17 @@ export class OpenScrapeEngine {
   }
 
   private async processCrawlJob(jobId: string): Promise<void> {
-    const job = await this.storage.getCrawlJob(jobId);
+    // Atomically claim the job so concurrent workers cannot process it twice.
+    const job = await this.storage.claimCrawlJob(jobId);
     if (!job) {
-      this.logger.warn("Crawl job not found during execution", { jobId });
-      return;
-    }
-    if (job.status === "cancelled" || job.cancelRequested) {
-      job.status = "cancelled";
-      job.completedAt = job.completedAt ?? new Date().toISOString();
-      job.updatedAt = new Date().toISOString();
-      await this.storage.updateCrawlJob(job);
-      return;
-    }
-    if (job.status !== "queued") {
-      this.logger.warn("Skipping crawl job in unexpected state", { jobId, status: job.status });
+      this.logger.debug("Crawl job was already claimed, cancelled or finished", { jobId });
       return;
     }
 
     const controller = new AbortController();
     this.controllers.set(jobId, controller);
-    job.status = "running";
-    job.startedAt = new Date().toISOString();
-    job.updatedAt = job.startedAt;
 
-    let writeChain: Promise<void> = this.storage.updateCrawlJob(job).catch((error) => {
-      this.logger.error("Failed to persist crawl job", {
-        jobId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
+    let writeChain: Promise<void> = Promise.resolve();
     let lastProgressWrite = 0;
     const save = (): Promise<void> => {
       job.updatedAt = new Date().toISOString();
@@ -366,13 +351,17 @@ export class OpenScrapeEngine {
       return writeChain;
     };
 
-    // Cross-process cancellation: poll persisted state.
+    // Cross-process cancellation: poll persisted state and mirror the flag into
+    // the local job before aborting, so the next full-job save cannot clear it.
     const cancelPoll = setInterval(() => {
       void (async () => {
         try {
           const latest = await this.storage.getCrawlJob(jobId);
-          if (latest?.cancelRequested && !controller.signal.aborted) {
-            controller.abort(new OpenScrapeError("CANCELLED", "Crawl cancelled by user"));
+          if (latest?.cancelRequested) {
+            job.cancelRequested = true;
+            if (!controller.signal.aborted) {
+              controller.abort(new OpenScrapeError("CANCELLED", "Crawl cancelled by user"));
+            }
           }
         } catch {
           // transient storage errors are ignored for cancellation polling
@@ -413,13 +402,31 @@ export class OpenScrapeEngine {
       job.status = outcome.status;
       job.completedAt = new Date().toISOString();
     } catch (error) {
-      job.status = isOpenScrapeError(error) && error.code === "CANCELLED" ? "cancelled" : "failed";
+      const cancelled =
+        (isOpenScrapeError(error) && error.code === "CANCELLED") ||
+        controller.signal.aborted;
+      if (cancelled) job.cancelRequested = true;
+      job.status = cancelled ? "cancelled" : "failed";
       job.error = error instanceof Error ? error.message : String(error);
       job.completedAt = new Date().toISOString();
       this.logger.error("Crawl job failed", { jobId, error: job.error });
     } finally {
       clearInterval(cancelPoll);
       this.controllers.delete(jobId);
+      // Re-read once before the final write: a cancellation may have landed
+      // after the last poll, and it must win over stale in-memory state.
+      try {
+        const latest = await this.storage.getCrawlJob(jobId);
+        if (latest?.cancelRequested) {
+          job.cancelRequested = true;
+          if (job.status === "running" || job.status === "queued") {
+            job.status = "cancelled";
+            job.completedAt = job.completedAt ?? new Date().toISOString();
+          }
+        }
+      } catch {
+        // best-effort merge; proceed with the local state
+      }
       await save();
       this.logger.info("Crawl job finished", { jobId, status: job.status });
     }
@@ -431,6 +438,19 @@ export class OpenScrapeEngine {
       throw new OpenScrapeError("CRAWL_NOT_FOUND", `Crawl job not found: ${id}`);
     }
     return job;
+  }
+
+  /** Marks a non-terminal job failed, e.g. after a queue-level worker failure. */
+  async markCrawlJobFailed(id: string, message: string): Promise<void> {
+    const job = await this.storage.getCrawlJob(id);
+    if (!job) return;
+    if (["completed", "failed", "cancelled"].includes(job.status)) return;
+    job.status = "failed";
+    job.error = message;
+    job.completedAt = new Date().toISOString();
+    job.updatedAt = job.completedAt;
+    await this.storage.updateCrawlJob(job);
+    this.logger.error("Crawl job marked failed by queue", { jobId: id, error: message });
   }
 
   async getCrawlStatus(
@@ -487,44 +507,51 @@ export class OpenScrapeEngine {
   async map(input: MapRequestInput): Promise<MapResult> {
     const request = MapRequestSchema.parse(input);
     const controller = new AbortController();
+    const controllerKey = generateId("map");
+    this.controllers.set(controllerKey, controller);
 
-    return mapSite(request, {
-      fetchLinks: async (url, signal) => {
-        const result = await this.scrapeRequest(
-          {
-            url,
-            formats: ["text"],
-            mode: "clean",
-            render: "auto",
-            onlyMainContent: true,
-            includeLinks: true,
-            includeImages: false,
-            includeMetadata: true,
-            includeStructuredData: false,
-            maxChars: 2000,
-            timeoutMs: request.timeoutMs,
-            mobile: false,
-            screenshot: false,
-            fullPageScreenshot: false,
-            scrollToBottom: false,
-            maxScrolls: 5,
-            cache: true,
-            respectRobotsTxt: this.config.request.respectRobotsTxt,
-          },
-          signal,
-        );
-        return {
-          finalUrl: result.finalUrl,
-          title: result.title,
-          statusCode: result.statusCode,
-          links: result.links ?? [],
-        };
-      },
-      fetchDocument: (url, options) => this.scraper.fetchDocument(url, options),
-      signal: controller.signal,
-      logger: this.logger,
-      concurrency: 5,
-    });
+    try {
+      return await mapSite(request, {
+        fetchLinks: async (url, signal) => {
+          const result = await this.scrapeRequest(
+            {
+              url,
+              formats: ["text"],
+              mode: "clean",
+              render: "auto",
+              onlyMainContent: true,
+              includeLinks: true,
+              includeImages: false,
+              includeMetadata: true,
+              includeStructuredData: false,
+              maxChars: 2000,
+              timeoutMs: request.timeoutMs,
+              mobile: false,
+              screenshot: false,
+              fullPageScreenshot: false,
+              scrollToBottom: false,
+              maxScrolls: 5,
+              cache: true,
+              respectRobotsTxt: this.config.request.respectRobotsTxt,
+            },
+            signal,
+          );
+          return {
+            finalUrl: result.finalUrl,
+            title: result.title,
+            statusCode: result.statusCode,
+            success: result.success,
+            links: result.links ?? [],
+          };
+        },
+        fetchDocument: (url, options) => this.scraper.fetchDocument(url, options),
+        signal: controller.signal,
+        logger: this.logger,
+        concurrency: 5,
+      });
+    } finally {
+      this.controllers.delete(controllerKey);
+    }
   }
 
   async search(input: SearchRequestInput): Promise<SearchResult> {
@@ -593,7 +620,7 @@ export class OpenScrapeEngine {
           index,
           result: {
             url: page.finalUrl,
-            success: true,
+            success: page.success,
             data: extraction.data,
             method: extraction.method,
             warnings: extraction.warnings,
@@ -738,7 +765,7 @@ export class OpenScrapeEngine {
       ? allLinks
       : allLinks.filter((link) => link.internal);
     return {
-      success: true,
+      success: result.success,
       url: request.url,
       finalUrl: result.finalUrl,
       total: links.length,
@@ -775,19 +802,23 @@ export class OpenScrapeEngine {
   }
 
   /**
-   * Reconciles persisted crawl jobs at startup for the in-process queue.
-   * `running` jobs belonged to a process that died and cannot be resumed
-   * safely, so they are marked failed. `queued` jobs are enqueued again.
-   * Redis-backed queues persist their own jobs and are left untouched.
+   * Reconciles persisted crawl jobs at startup.
+   *
+   * `queued` jobs are enqueued again (idempotent for Redis because BullMQ
+   * de-duplicates by job id). For the in-process queue, every `running` job
+   * belonged to a process that died, so it cannot be resumed and is marked
+   * failed. With Redis, another instance may still own a running job, so only
+   * jobs that have not been updated for `staleRunningMs` are failed.
    */
-  async recoverCrawls(): Promise<{
+  async recoverCrawls(options: { staleRunningMs?: number } = {}): Promise<{
     requeued: number;
     failed: number;
     skipped: boolean;
   }> {
-    if (this.jobRunner.name !== "local") {
-      return { requeued: 0, failed: 0, skipped: true };
-    }
+    const staleRunningMs = Math.max(
+      60_000,
+      options.staleRunningMs ?? (this.jobRunner.name === "local" ? 0 : 2 * 60 * 60 * 1000),
+    );
     const summaries = await this.storage.listCrawlJobs(1000);
     let requeued = 0;
     let failed = 0;
@@ -805,6 +836,10 @@ export class OpenScrapeEngine {
         continue;
       }
       if (summary.status === "running") {
+        if (this.jobRunner.name !== "local") {
+          const updated = Date.parse(summary.updatedAt);
+          if (Number.isFinite(updated) && Date.now() - updated < staleRunningMs) continue;
+        }
         const job = await this.storage.getCrawlJob(summary.id);
         if (!job || job.status !== "running") continue;
         job.status = "failed";
@@ -812,7 +847,6 @@ export class OpenScrapeEngine {
           "Crawl was interrupted by a server restart. Start a new crawl to retry.";
         job.completedAt = new Date().toISOString();
         job.updatedAt = job.completedAt;
-        job.cancelRequested = false;
         await this.storage.updateCrawlJob(job);
         failed += 1;
       }

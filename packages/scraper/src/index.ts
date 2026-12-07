@@ -16,7 +16,7 @@ import {
   type StructuredDataEntry,
   type UrlSecurityOptions,
 } from "@openscrape/shared";
-import { SafeHttpClient, type HttpFetchOptions, type HttpFetchResult } from "./http.js";
+import { SafeHttpClient, looksLikeHtml, type HttpFetchOptions, type HttpFetchResult } from "./http.js";
 import {
   compactMarkdown,
   ensureTitleInMarkdown,
@@ -176,6 +176,11 @@ export class ScraperService {
     let httpExtraction: HtmlExtraction | null = null;
 
     if (httpResult) {
+      // Robots.txt is evaluated for the requested URL before the fetch, but a
+      // redirect can land on a disallowed path. Re-check the final URL.
+      if (respectRobots) {
+        await this.robots.assertAllowed(httpResult.finalUrl);
+      }
       const normalizedType = httpResult.contentType.split(";")[0]!.trim().toLowerCase();
       const isPdf =
         normalizedType === "application/pdf" ||
@@ -281,7 +286,8 @@ export class ScraperService {
         normalizedType === "text/html" ||
         normalizedType === "application/xhtml+xml" ||
         normalizedType === "" ||
-        (normalizedType === "text/plain" && /<html|<!doctype html/i.test(httpResult.body));
+        (["text/plain", "text/markdown", "application/octet-stream"].includes(normalizedType) &&
+          looksLikeHtml(httpResult.bodyBuffer));
       if (isHtml) {
         html = httpResult.body;
         try {
@@ -325,11 +331,15 @@ export class ScraperService {
           screenshot: request.screenshot,
           fullPageScreenshot: request.fullPageScreenshot,
           viewport: request.viewport,
+          signal,
         });
         html = rendered.html;
         finalUrl = rendered.finalUrl;
         statusCode = rendered.statusCode;
         contentType = "text/html; charset=utf-8";
+        if (respectRobots) {
+          await this.robots.assertAllowed(rendered.finalUrl);
+        }
         engine = "browser";
         screenshot = rendered.screenshot;
         if (rendered.actionLog.length > 0) {

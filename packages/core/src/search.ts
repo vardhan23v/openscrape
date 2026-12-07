@@ -16,11 +16,19 @@ function unwrapDuckDuckGoUrl(href: string): string {
   try {
     const url = new URL(href, "https://duckduckgo.com");
     const uddg = url.searchParams.get("uddg");
-    if (uddg) return decodeURIComponent(uddg);
+    // URLSearchParams already percent-decodes; decoding again corrupts
+    // literal percent sequences and can throw URIError.
+    if (uddg) return uddg;
     return url.toString();
   } catch {
     return href;
   }
+}
+
+function looksLikeSearchChallenge(body: string): boolean {
+  return /unfortunately,\s*bots use duckduckgo|anomaly|captcha|are you a robot|challenge-form/i.test(
+    body,
+  );
 }
 
 function domainOf(url: string): string | undefined {
@@ -41,16 +49,25 @@ function normalizeResults(
     if (results.length >= limit) break;
     const url = typeof item.url === "string" ? item.url : "";
     const title = typeof item.title === "string" ? item.title.trim() : "";
-    if (!url || !/^https?:/i.test(url) || seen.has(url)) continue;
-    seen.add(url);
+    if (!url || !/^https?:/i.test(url)) continue;
+    let canonical: string;
+    try {
+      const parsed = new URL(url);
+      parsed.hash = "";
+      canonical = parsed.toString();
+    } catch {
+      continue;
+    }
+    if (seen.has(canonical)) continue;
+    seen.add(canonical);
     const snippetRaw = item.snippet ?? item.description ?? item.content ?? "";
     const snippet = typeof snippetRaw === "string" ? snippetRaw.replace(/\s+/g, " ").trim() : "";
     results.push({
-      title: title || url,
-      url,
+      title: title || canonical,
+      url: canonical,
       snippet,
       position: results.length + 1,
-      ...(domainOf(url) ? { sourceDomain: domainOf(url) } : {}),
+      ...(domainOf(canonical) ? { sourceDomain: domainOf(canonical) } : {}),
     });
   }
   return results;
@@ -88,11 +105,12 @@ export class SearchService {
     }
     if (request.safeSearch) params.set("kp", "1");
     const response = await this.fetch(`https://html.duckduckgo.com/html/?${params.toString()}`);
-    if (response.statusCode >= 400) {
+    if (response.statusCode >= 400 || looksLikeSearchChallenge(response.body)) {
       throw new OpenScrapeError(
         "SEARCH_ERROR",
-        `DuckDuckGo returned HTTP ${response.statusCode}`,
-        { statusCode: 502 },
+        `DuckDuckGo returned HTTP ${response.statusCode} or a bot challenge. ` +
+          "Configure SearXNG, Tavily, or Brave for reliable search.",
+        { statusCode: 502, retryable: response.statusCode === 429 },
       );
     }
     const $ = cheerio.load(response.body);
@@ -279,12 +297,34 @@ export class SearchService {
         provider,
         error: error instanceof Error ? error.message : String(error),
       });
-      if (error instanceof OpenScrapeError) throw error;
-      throw new OpenScrapeError(
-        "SEARCH_ERROR",
-        `Search provider ${provider} failed: ${error instanceof Error ? error.message : String(error)}`,
-        { cause: error, statusCode: 502 },
-      );
+      if (provider === "duckduckgo" || provider === "mock") {
+        if (error instanceof OpenScrapeError) throw error;
+        throw new OpenScrapeError(
+          "SEARCH_ERROR",
+          `Search provider ${provider} failed: ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error, statusCode: 502 },
+        );
+      }
+      // A configured API provider can be down, rate-limited, or misconfigured.
+      // DuckDuckGo's HTML endpoint is a best-effort fallback.
+      try {
+        results = await this.duckduckgo(request, warnings);
+        warnings.unshift(
+          `${provider} search failed, so DuckDuckGo HTML results were used instead: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      } catch (fallbackError) {
+        throw new OpenScrapeError(
+          "SEARCH_ERROR",
+          `Search provider ${provider} failed (${
+            error instanceof Error ? error.message : String(error)
+          }) and the DuckDuckGo fallback also failed (${
+            fallbackError instanceof Error ? fallbackError.message : String(fallbackError)
+          }).`,
+          { cause: error, statusCode: 502 },
+        );
+      }
     }
 
     return {

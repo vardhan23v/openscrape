@@ -173,6 +173,12 @@ export function isPrivateIPv6(ip: string): boolean {
   const mapped = clean.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
   if (mapped) return isPrivateIPv4(mapped[1]!);
 
+  // IPv4-compatible (deprecated) and IPv4-translated literals in dotted form.
+  const compatible = clean.match(/^::(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (compatible) return isPrivateIPv4(compatible[1]!);
+  const translated = clean.match(/^::ffff:0:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (translated) return isPrivateIPv4(translated[1]!);
+
   const expanded = expandIPv6(clean);
   if (!expanded) return true;
 
@@ -182,6 +188,17 @@ export function isPrivateIPv6(ip: string): boolean {
   // :: and ::1
   if (expanded.every((part) => part === "0000")) return true;
   if (expanded.slice(0, 7).every((part) => part === "0000") && expanded[7] === "0001") {
+    return true;
+  }
+
+  // IPv4-compatible ::/96 (deprecated, e.g. ::7f00:1 == ::127.0.0.1).
+  if (expanded.slice(0, 6).every((part) => part === "0000")) return true;
+  // IPv4-translated ::ffff:0:0:0/96 (e.g. ::ffff:0:7f00:1 == ::ffff:0:127.0.0.1).
+  if (
+    expanded.slice(0, 4).every((part) => part === "0000") &&
+    expanded[4] === "ffff" &&
+    expanded[5] === "0000"
+  ) {
     return true;
   }
 

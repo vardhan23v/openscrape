@@ -15,8 +15,16 @@ services:
     environment:
       OPENSCRAPE_HOST: 0.0.0.0
       OPENSCRAPE_PORT: 3000
+      # Public container listeners must be authenticated. Set both in .env or
+      # the shell; Compose fails fast instead of starting an open proxy.
+      OPENSCRAPE_API_KEYS: ${OPENSCRAPE_API_KEYS:?Set OPENSCRAPE_API_KEYS to a long random value}
+      OPENSCRAPE_REQUIRE_AUTH: "true"
       OPENSCRAPE_DATA_DIR: /data
       OPENSCRAPE_SQLITE_PATH: /data/openscrape.db
+      OPENSCRAPE_STORAGE: ${OPENSCRAPE_STORAGE:-sqlite}
+      OPENSCRAPE_DATABASE_URL: ${OPENSCRAPE_DATABASE_URL:-}
+      OPENSCRAPE_QUEUE: ${OPENSCRAPE_QUEUE:-local}
+      OPENSCRAPE_REDIS_URL: ${OPENSCRAPE_REDIS_URL:-}
       OPENSCRAPE_LOG_PRETTY: "false"
     volumes:
       - openscrape-data:/data
@@ -49,8 +57,15 @@ services:
       OPENSCRAPE_MCP_TRANSPORT: http
       OPENSCRAPE_MCP_HOST: 0.0.0.0
       OPENSCRAPE_MCP_PORT: 3333
+      OPENSCRAPE_API_KEYS: ${OPENSCRAPE_API_KEYS:?Set OPENSCRAPE_API_KEYS to a long random value}
+      OPENSCRAPE_REQUIRE_AUTH: "true"
       OPENSCRAPE_DATA_DIR: /data
-      OPENSCRAPE_SQLITE_PATH: /data/mcp.db
+      # Share the API database so MCP crawl/status tools observe API crawls.
+      OPENSCRAPE_SQLITE_PATH: /data/openscrape.db
+      OPENSCRAPE_STORAGE: ${OPENSCRAPE_STORAGE:-sqlite}
+      OPENSCRAPE_DATABASE_URL: ${OPENSCRAPE_DATABASE_URL:-}
+      OPENSCRAPE_QUEUE: ${OPENSCRAPE_QUEUE:-local}
+      OPENSCRAPE_REDIS_URL: ${OPENSCRAPE_REDIS_URL:-}
       OPENSCRAPE_LOG_PRETTY: "false"
     volumes:
       - openscrape-data:/data

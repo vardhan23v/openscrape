@@ -126,6 +126,54 @@ describe("HTTP scraping", () => {
     expect(limited.warnings.join(" ")).toContain("truncated");
   });
 
+  it("decodes a charset declared only in the Content-Type header", async () => {
+    const result = await scraper.scrape(
+      request(`${fixture.baseUrl}/charset-header`, { formats: ["text", "markdown"] }),
+    );
+    expect(result.text).toContain("Café");
+    expect(result.text).toContain("Résumé");
+  });
+
+  it("decodes a charset declared only in a meta tag", async () => {
+    const result = await scraper.scrape(
+      request(`${fixture.baseUrl}/charset-meta`, { formats: ["text", "markdown"] }),
+    );
+    expect(result.text).toContain("“Meta”");
+  });
+
+  it("strips a UTF-8 BOM before parsing", async () => {
+    const result = await scraper.scrape(
+      request(`${fixture.baseUrl}/bom`, { formats: ["text", "markdown"] }),
+    );
+    expect(result.title).toBe("BOM Fixture");
+    expect(result.text?.startsWith("\uFEFF")).toBe(false);
+  });
+
+  it("drops caller credentials when a redirect changes origin", async () => {
+    const result = await scraper.scrape(
+      request(`${fixture.baseUrl}/redirect-cross-origin`, {
+        formats: ["json"],
+        includeLinks: false,
+        headers: {
+          authorization: "Bearer super-secret",
+          cookie: "session=super-secret",
+          "x-custom-header": "keep-me",
+        },
+      }),
+    );
+    expect(result.finalUrl).toContain("/echo-headers");
+    const received = result.json as Record<string, string>;
+    expect(received.authorization).toBeUndefined();
+    expect(received.cookie).toBeUndefined();
+    expect(received["x-custom-header"]).toBe("keep-me");
+  });
+
+  it("inflates a gzipped sitemap served without Content-Encoding", async () => {
+    const document = await scraper.fetchDocument(`${fixture.baseUrl}/sitemap.xml.gz`);
+    expect(document.statusCode).toBe(200);
+    expect(document.body).toContain("gz-sitemap-page");
+  });
+
   it("rejects non-http URLs during validation", async () => {
     expect(() => request("file:///etc/passwd")).toThrow();
   });

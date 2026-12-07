@@ -25,6 +25,8 @@ export interface OpenScrapeConfig {
   auth: {
     apiKeys: string[];
     required: boolean;
+    /** Explicit opt-in to run an unauthenticated listener on a non-loopback host. */
+    allowUnauthenticated?: boolean;
   };
   rateLimit: {
     enabled: boolean;
@@ -35,6 +37,8 @@ export interface OpenScrapeConfig {
     type: StorageType;
     sqlitePath: string;
     databaseUrl?: string;
+    /** Retained crawl job records; oldest terminal jobs are pruned. */
+    maxCrawlJobs?: number;
   };
   queue: {
     type: QueueType;
@@ -64,6 +68,7 @@ export interface OpenScrapeConfig {
     timeoutMs: number;
     maxConcurrency: number;
     blockAds: boolean;
+    allowRoot?: boolean;
   };
   crawl: {
     defaultConcurrency: number;
@@ -94,6 +99,8 @@ export interface OpenScrapeConfig {
     sessionMode: "stateful" | "stateless";
     sessionIdleTimeoutMs: number;
     maxSessions: number;
+    allowedHosts?: string[];
+    allowedOrigins?: string[];
   };
 }
 
@@ -160,7 +167,7 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
     logPretty: bool(env.OPENSCRAPE_LOG_PRETTY, envName === "development"),
     dataDir,
     server: {
-      host: env.OPENSCRAPE_HOST ?? "0.0.0.0",
+      host: env.OPENSCRAPE_HOST ?? "127.0.0.1",
       port: integer(env.OPENSCRAPE_PORT, 3000, 1, 65535),
       corsOrigins: csv(env.OPENSCRAPE_CORS_ORIGINS),
       trustProxy: bool(env.OPENSCRAPE_TRUST_PROXY, false),
@@ -168,6 +175,7 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
     auth: {
       apiKeys,
       required: authRequired,
+      allowUnauthenticated: bool(env.OPENSCRAPE_ALLOW_UNAUTHENTICATED, false),
     },
     rateLimit: {
       enabled: bool(env.OPENSCRAPE_RATE_LIMIT_ENABLED, true),
@@ -178,6 +186,7 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
       type: storageType,
       sqlitePath: resolve(env.OPENSCRAPE_SQLITE_PATH ?? join(dataDir, "openscrape.db")),
       databaseUrl: env.OPENSCRAPE_DATABASE_URL ?? env.DATABASE_URL,
+      maxCrawlJobs: integer(env.OPENSCRAPE_MAX_CRAWL_JOBS, 1000, 1, 1_000_000),
     },
     queue: {
       type: queueType,
@@ -209,6 +218,7 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
       timeoutMs: integer(env.OPENSCRAPE_BROWSER_TIMEOUT_MS, 30_000, 1000, 180_000),
       maxConcurrency: integer(env.OPENSCRAPE_BROWSER_CONCURRENCY, 2, 1, 20),
       blockAds: bool(env.OPENSCRAPE_BLOCK_ADS, true),
+      allowRoot: bool(env.OPENSCRAPE_BROWSER_ALLOW_ROOT, false),
     },
     crawl: {
       defaultConcurrency: integer(env.OPENSCRAPE_CRAWL_CONCURRENCY, 5, 1, 20),
@@ -237,7 +247,7 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
     },
     mcp: {
       transport: (env.OPENSCRAPE_MCP_TRANSPORT ?? "stdio") as "stdio" | "http",
-      host: env.OPENSCRAPE_MCP_HOST ?? "0.0.0.0",
+      host: env.OPENSCRAPE_MCP_HOST ?? "127.0.0.1",
       port: integer(env.OPENSCRAPE_MCP_PORT, 3333, 1, 65535),
       sessionMode: (env.OPENSCRAPE_MCP_SESSION_MODE ?? "stateful") as "stateful" | "stateless",
       sessionIdleTimeoutMs: integer(
@@ -247,6 +257,8 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
         24 * 60 * 60_000,
       ),
       maxSessions: integer(env.OPENSCRAPE_MCP_MAX_SESSIONS, 100, 1, 10_000),
+      allowedHosts: csv(env.OPENSCRAPE_MCP_ALLOWED_HOSTS),
+      allowedOrigins: csv(env.OPENSCRAPE_MCP_ALLOWED_ORIGINS),
     },
   };
 
@@ -279,34 +291,52 @@ export function ensureDataDir(config: OpenScrapeConfig): void {
   mkdirSync(config.dataDir, { recursive: true });
 }
 
-export function createLogger(config: OpenScrapeConfig): Logger {
+export function createLogger(
+  config: OpenScrapeConfig,
+  options: { destination?: "stdout" | "stderr" } = {},
+): Logger {
   if (config.logLevel === "silent") return noopLogger;
 
-  const instance = pino(
-    {
-      level: config.logLevel,
-      base: { service: "openscrape", version: config.version },
-      redact: {
-        paths: [
-          "apiKey",
-          "*.apiKey",
-          "headers.authorization",
-          "headers.cookie",
-          "req.headers.authorization",
-          "req.headers.cookie",
-        ],
-        censor: "[REDACTED]",
-      },
-      ...(config.logPretty
-        ? {
-            transport: {
-              target: "pino-pretty",
-              options: { colorize: true, translateTime: "SYS:standard", ignore: "pid,hostname" },
-            },
-          }
-        : {}),
+  const useStderr = options.destination === "stderr";
+  const loggerOptions = {
+    level: config.logLevel,
+    base: { service: "openscrape", version: config.version },
+    redact: {
+      paths: [
+        "apiKey",
+        "*.apiKey",
+        "databaseUrl",
+        "*.databaseUrl",
+        "redisUrl",
+        "*.redisUrl",
+        "searxngUrl",
+        "*.searxngUrl",
+        "headers.authorization",
+        "headers.cookie",
+        "req.headers.authorization",
+        "req.headers.cookie",
+      ],
+      censor: "[REDACTED]",
     },
-  );
+    ...(config.logPretty
+      ? {
+          transport: {
+            target: "pino-pretty",
+            options: {
+              colorize: true,
+              translateTime: "SYS:standard",
+              ignore: "pid,hostname",
+              ...(useStderr ? { destination: 2 } : {}),
+            },
+          },
+        }
+      : {}),
+  };
+  // Stdio MCP transports reserve stdout for JSON-RPC, so logs must go to stderr.
+  const instance =
+    useStderr && !config.logPretty
+      ? pino(loggerOptions, pino.destination(2))
+      : pino(loggerOptions);
 
   const wrap = (logger: pino.Logger): Logger => ({
     debug: (message, meta) => logger.debug(meta ?? {}, message),

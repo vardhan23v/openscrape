@@ -62,6 +62,87 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: PYTHONPATH=sdks/python python -m unittest discover -s sdks/python/tests
 
+  services:
+    name: PostgreSQL + Redis integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: openscrape
+          POSTGRES_PASSWORD: openscrape
+          POSTGRES_DB: openscrape
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U openscrape -d openscrape"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      OPENSCRAPE_TEST_POSTGRES_URL: postgres://openscrape:openscrape@127.0.0.1:5432/openscrape
+      OPENSCRAPE_TEST_REDIS_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: PostgreSQL and Redis tests
+        run: pnpm vitest run tests/integration/storage.test.ts tests/integration/redis.test.ts
+
+  packages:
+    name: Packed package install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Pack and install outside the workspace
+        run: |
+          mkdir -p "$RUNNER_TEMP/packs" "$RUNNER_TEMP/consumer"
+          for dir in packages/* apps/*; do
+            (cd "$dir" && pnpm pack --pack-destination "$RUNNER_TEMP/packs")
+          done
+          cd "$RUNNER_TEMP/consumer"
+          npm init -y >/dev/null
+          npm install "$RUNNER_TEMP"/packs/*.tgz
+          node --input-type=module -e "await import('@openscrape/sdk'); await import('@openscrape/core'); console.log('package imports ok')"
+          npx --no-install openscrape --help >/dev/null
+          echo "CLI ok"
+
   docker:
     name: Docker image
     runs-on: ubuntu-latest
