@@ -161,6 +161,7 @@ worker:
       → onPage → persist page
       → onProgress → throttled persist
   → terminal state (completed | failed | cancelled)
+  → webhook events (started | page | completed) signed with HMAC-SHA256
   → startup recovery reconciles queued/running jobs
 ```
 
@@ -303,6 +304,8 @@ See `SECURITY_REVIEW.md` for the threat model. Architecturally:
 - All redirects revalidate.
 - Browser egress goes through a local CONNECT proxy that applies the same
   policy, so `page.goto` cannot bypass HTTP-layer checks.
+- Webhook targets are validated by the same policy, do not follow redirects,
+  and require an HMAC secret.
 - Request bodies are size-limited; responses are byte-capped and
   decompression-capped.
 - Auth is constant-time compared; non-loopback unauthenticated startup is

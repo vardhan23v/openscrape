@@ -163,6 +163,7 @@ program
   .option("-c, --concurrency <n>", "parallel requests", (value) => Number.parseInt(value, 10), 5)
   .option("--wait", "wait for the crawl to finish and print pages")
   .option("--content", "include page content (with --wait)")
+  .option("--webhook <url>", "send signed crawl events to this URL")
   .option("--json-output", "shortcut for --json")
   .action(async (url: string, options, command: Command) => {
     try {
@@ -171,6 +172,7 @@ program
         limit: options.limit,
         maxDepth: options.maxDepth,
         concurrency: options.concurrency,
+        ...(options.webhook ? { webhook: { url: options.webhook } } : {}),
       });
       if (!options.wait) {
         if (jsonFlag(command) || options.jsonOutput) printJson(job);

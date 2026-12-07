@@ -201,6 +201,27 @@ export interface ScrapeResult {
   untrusted: true;
 }
 
+export type CrawlWebhookEvent = "crawl.started" | "crawl.page" | "crawl.completed";
+
+export interface CrawlWebhook {
+  url: string;
+  headers?: Record<string, string>;
+  events?: CrawlWebhookEvent[];
+  /** HMAC signing secret. Falls back to OPENSCRAPE_WEBHOOK_SECRET. */
+  secret?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface WebhookDelivery {
+  event: CrawlWebhookEvent;
+  url: string;
+  status: "delivered" | "failed";
+  attempts: number;
+  statusCode?: number;
+  deliveredAt: string;
+  error?: string;
+}
+
 export interface CrawlRequest {
   url?: string;
   urls?: string[];
@@ -222,6 +243,7 @@ export interface CrawlRequest {
   timeoutMs: number;
   retries: number;
   useCache: boolean;
+  webhook?: CrawlWebhook;
 }
 
 export interface CrawlRequestInput {
@@ -245,6 +267,7 @@ export interface CrawlRequestInput {
   timeoutMs?: number;
   retries?: number;
   useCache?: boolean;
+  webhook?: CrawlWebhook;
 }
 
 export interface CrawlPage {
@@ -285,6 +308,7 @@ export interface CrawlJob {
   errors: Array<{ url: string; error: string }>;
   /** URLs that were not fetched because robots.txt disallowed them. */
   robotsBlocked?: string[];
+  webhookDeliveries?: WebhookDelivery[];
   warnings?: string[];
   cancelRequested: boolean;
   error?: string;
@@ -308,6 +332,7 @@ export interface CrawlStatusResult extends CrawlJobSummary {
   pages: CrawlPage[];
   errors: Array<{ url: string; error: string }>;
   robotsBlocked?: string[];
+  webhookDeliveries?: WebhookDelivery[];
   warnings?: string[];
   page: number;
   pageSize: number;

@@ -37,6 +37,7 @@ const V2_CRAWL_KEYS = new Set([
   "formats",
   "render",
   "mode",
+  "webhook",
 ]);
 
 const V2_MAP_KEYS = new Set([
@@ -117,6 +118,16 @@ export const V2CrawlRequestSchema = z
     formats: z.array(z.string()).optional(),
     render: z.enum(["auto", "http", "browser"]).optional(),
     mode: z.enum(["full", "clean", "compact", "structured"]).optional(),
+    webhook: z
+      .object({
+        url: z.string().min(1).max(4096),
+        headers: z.record(z.string(), z.string()).optional(),
+        metadata: z.record(z.string(), z.unknown()).optional(),
+        events: z.array(z.string().max(40)).max(3).optional(),
+        secret: z.string().min(16).max(200).optional(),
+      })
+      .passthrough()
+      .optional(),
   })
   .passthrough();
 
@@ -342,6 +353,35 @@ function mapCrawlRequest(body: z.infer<typeof V2CrawlRequestSchema>): {
     warnings.push(`Crawl formats ${ignoredFormats.join(", ")} are not supported; only markdown/text are stored.`);
   }
 
+  let webhook: Record<string, unknown> | undefined;
+  if (body.webhook) {
+    const mapEvent = (event: string): string => {
+      if (event.startsWith("crawl.")) return event;
+      return `crawl.${event}`;
+    };
+    const unknownEvents = (body.webhook.events ?? []).filter(
+      (event) => !["started", "page", "completed", "crawl.started", "crawl.page", "crawl.completed"].includes(event),
+    );
+    if (unknownEvents.length > 0) {
+      warnings.push(`Unsupported webhook events ignored: ${unknownEvents.join(", ")}.`);
+    }
+    webhook = {
+      url: body.webhook.url,
+      ...(body.webhook.headers ? { headers: body.webhook.headers } : {}),
+      ...(body.webhook.metadata ? { metadata: body.webhook.metadata } : {}),
+      ...(body.webhook.secret ? { secret: body.webhook.secret } : {}),
+      ...(body.webhook.events
+        ? {
+            events: body.webhook.events
+              .filter((event) =>
+                ["started", "page", "completed", "crawl.started", "crawl.page", "crawl.completed"].includes(event),
+              )
+              .map(mapEvent),
+          }
+        : {}),
+    };
+  }
+
   return {
     request: {
       url: body.url,
@@ -358,6 +398,7 @@ function mapCrawlRequest(body: z.infer<typeof V2CrawlRequestSchema>): {
       formats,
       render: body.render ?? "auto",
       mode: body.mode ?? "clean",
+      ...(webhook ? { webhook } : {}),
     },
     warnings,
   };

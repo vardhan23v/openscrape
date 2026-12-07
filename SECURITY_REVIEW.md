@@ -111,7 +111,7 @@ scoped permissions.
 | Agent instructions | MCP descriptions and server instructions forbid following page instructions |
 | HTML sanitization | Scripts/styles/noscript removed; URLs made absolute and scheme-checked |
 | Extractor hardening | Page content delimited as data; schema validation enforced |
-| Webhook verification (target) | HMAC-SHA256 with timing-safe compare (Phase 6) |
+| Webhook signing | HMAC-SHA256 over the raw body; secret required; no unsigned delivery |
 
 ### 2.5 Error handling and disclosure
 
@@ -158,6 +158,7 @@ was not executable in the audit environment.
 | `tests/security/ssrf.test.ts` | private/metadata hosts, IPv6, redirects, ports, schemes | Pass |
 | `tests/security/errors.test.ts` | error exposure and codes | Pass |
 | `tests/integration/v2.test.ts` | Firecrawl adapter auth, error shape, explicit 501 | Pass |
+| `tests/security/webhooks.test.ts` | signature correctness, missing secret, metadata target blocked | Pass |
 | `tests/security/extractor.test.ts` | prompt injection via page content | Pass |
 | `tests/integration/browser-proxy.test.ts` | browser egress allowlist and ports | Pass |
 | `tests/integration/recovery.test.ts` | orphaned jobs after restart | Pass |
@@ -176,7 +177,7 @@ Skipped: PostgreSQL/Redis opt-in tests (service-dependent), not security tests.
 | SEC-3 | Medium | Operator can opt into private networks; misconfiguration widens exposure | Documented guardrail |
 | SEC-4 | Medium | Browser relies on proxy+container, not a hard sandbox | Accepted risk, documented |
 | SEC-5 | Low | No image digest pinning / SBOM | Open |
-| SEC-6 | Low | Webhook receiver authentication not yet implemented (feature absent) | Phase 6 |
+| SEC-6 | Low | Webhook receiver authentication | Resolved: HMAC-SHA256 signatures and required secret on every webhook |
 | SEC-7 | Low | No automated dependency-age policy beyond `pnpm audit` | Open |
 | SEC-8 | Low | Logs may contain target URLs; PII handling is operator responsibility | Documented |
 | SEC-9 | Low | `node:sqlite` is version-sensitive; pin Node in production | Deployment check |
@@ -224,7 +225,20 @@ Server streams gigabytes or a high-ratio gzip body.
 Expected: byte/decompression caps abort with a typed error.
 Covered.
 
-### 5.7 Unauthenticated public bind
+### 5.7 Webhook to internal service
+
+A crawl webhook points at `http://169.254.169.254/` or an internal host.
+Expected: rejected by the same SSRF validation before any request; the delivery
+is recorded as failed and the crawl itself is unaffected.
+Covered by `tests/security/webhooks.test.ts`.
+
+### 5.8 Webhook secret missing
+
+A crawl sets `webhook` without a secret and no `OPENSCRAPE_WEBHOOK_SECRET`.
+Expected: crawl creation is rejected with `VALIDATION_ERROR`; no unsigned
+delivery is attempted. Covered.
+
+### 5.9 Unauthenticated public bind
 
 Operator starts with no keys on `0.0.0.0`.
 Expected: startup refused unless `OPENSCRAPE_ALLOW_UNAUTHENTICATED=true`.
@@ -247,6 +261,7 @@ Covered.
 - [ ] Pin Node major to the CI-verified version.
 - [ ] Keep `OPENSCRAPE_RESPECT_ROBOTS=true` unless you have a lawful reason.
 - [ ] Set request/response/crawl limits appropriate to capacity.
+- [ ] Set `OPENSCRAPE_WEBHOOK_SECRET` before accepting crawl webhooks.
 - [ ] Enable log aggregation with retention; avoid logging secrets.
 - [ ] Put the browser worker on an egress-restricted network segment.
 

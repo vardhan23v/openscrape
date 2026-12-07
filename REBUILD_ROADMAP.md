@@ -126,7 +126,7 @@ Work items:
 **Progress (commit `15a1704`):** system endpoints, crawl error/status/delete
 aliases, batch scrape across REST/MCP/CLI/SDKs, readiness checks storage and
 queue. Firecrawl-shaped `/v2` scrape/crawl/map/search routes land with tests.
-Verified with `pnpm typecheck`, `pnpm lint`, `pnpm test` (140 passed,
+Verified with `pnpm typecheck`, `pnpm lint`, `pnpm test` (144 passed,
 3 skipped) and `pnpm test:python` (8 passed).
 
 **Exit criteria:** a Firecrawl-shaped request works through `/v2` for supported
@@ -147,8 +147,9 @@ Work items:
 - [ ] Optional search `question`/`highlights` when an LLM is configured.
 - [ ] Search `sources` (web/news/images where provider allows), domain filters,
       `tbs` passthrough.
-- [ ] Crawl webhooks: `crawl.started`, `crawl.page`, `crawl.completed`,
-      HMAC-SHA256 signature, retries with backoff, delivery logs.
+- [x] Crawl webhooks: `crawl.started`, `crawl.page`, `crawl.completed`,
+      HMAC-SHA256 signature, retries with backoff, delivery logs recorded on
+      the job and exposed through the status endpoint.
 - [ ] Change tracking: content hash + snapshot diff (text and JSON-field).
 - [ ] Schedules/monitors: cron or interval, diff against last snapshot, webhook
       notification. Start narrow (scrape target) and expand.
@@ -209,7 +210,7 @@ items remain 🧪 until executed.
 | --- | --- |
 | `pnpm typecheck` | ✅ exit 0 |
 | `pnpm lint` | ✅ exit 0 |
-| `pnpm test` | ✅ 140 passed, 3 skipped |
+| `pnpm test` | ✅ 144 passed, 3 skipped |
 | `pnpm build` | ✅ previously verified |
 | `pnpm smoke` | ✅ previously 8/8 |
 | `pnpm test:python` | ✅ previously 6 passed |

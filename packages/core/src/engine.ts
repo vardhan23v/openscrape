@@ -12,6 +12,7 @@ import {
 } from "@openscrape/crawler";
 import { createExtractorService, ExtractorService } from "@openscrape/extractor";
 import { createScraperService, ScraperService } from "@openscrape/scraper";
+import { WebhookDispatcher } from "./webhooks.js";
 import { createStorage, toSummary, type StorageAdapter } from "@openscrape/storage";
 import {
   BatchScrapeRequestSchema,
@@ -39,6 +40,7 @@ import {
   type CrawlJobSummary,
   type CrawlRequest,
   type CrawlStatusResult,
+  type CrawlWebhookEvent,
   type ExtractMethod,
   type ExtractPageResult,
   type ExtractRequestInput,
@@ -88,6 +90,7 @@ export class OpenScrapeEngine {
     private readonly searchService: SearchService,
     readonly logger: Logger,
     private readonly jobRunner: JobRunner,
+    private readonly webhooks: WebhookDispatcher,
     private readonly ownsStorage: boolean,
     private readonly ownsBrowser: boolean,
     private readonly ownsScraper: boolean,
@@ -156,6 +159,7 @@ export class OpenScrapeEngine {
       });
 
     const search = new SearchService(config, scraper.http, logger);
+    const webhooks = new WebhookDispatcher(config, scraper.http, logger);
 
     // The queue handler needs the engine instance. A lazily-bound reference
     // avoids the construction cycle.
@@ -186,6 +190,7 @@ export class OpenScrapeEngine {
       search,
       logger,
       jobRunner,
+      webhooks,
       !options.storage,
       options.browser === undefined && browser !== null,
       options.scraper === undefined,
@@ -349,6 +354,7 @@ export class OpenScrapeEngine {
 
   async crawl(input: CrawlRequestInput | CrawlRequest): Promise<CrawlJobSummary> {
     const request = CrawlRequestSchema.parse(input) as unknown as CrawlRequest;
+    if (request.webhook) this.webhooks.resolveSecret(request.webhook);
     const seeds = resolveSeedUrls(request);
     const now = new Date().toISOString();
     const job: CrawlJob = {
@@ -417,6 +423,25 @@ export class OpenScrapeEngine {
       return writeChain;
     };
 
+    const webhook = job.options.webhook;
+    const deliver = async (event: CrawlWebhookEvent, data: unknown): Promise<void> => {
+      if (!webhook) return;
+      try {
+        const delivery = await this.webhooks.deliver(job, webhook, event, data);
+        if (delivery) {
+          job.webhookDeliveries ??= [];
+          job.webhookDeliveries.push(delivery);
+          await save();
+        }
+      } catch (error) {
+        this.logger.warn("Webhook delivery failed", {
+          jobId,
+          event,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    };
+
     // Cross-process cancellation: poll persisted state and mirror the flag into
     // the local job before aborting, so the next full-job save cannot clear it.
     const cancelPoll = setInterval(() => {
@@ -440,6 +465,7 @@ export class OpenScrapeEngine {
       this.scraper.fetchDocument(url, options);
 
     try {
+      await deliver("crawl.started", { urls: job.startUrls });
       const outcome = await crawlSite(job.options, {
         scrapePage: (url, request, signal) =>
           this.scrapeRequest(this.crawlScrapeRequest(url, request), signal),
@@ -450,6 +476,7 @@ export class OpenScrapeEngine {
         onPage: async (page) => {
           job.pages.push(page);
           await save();
+          await deliver("crawl.page", [page]);
         },
         onProgress: (progress) => {
           job.progress = progress;
@@ -495,6 +522,12 @@ export class OpenScrapeEngine {
         // best-effort merge; proceed with the local state
       }
       await save();
+      await deliver("crawl.completed", {
+        status: job.status,
+        pages: job.pages.length,
+        errors: job.errors.length,
+        ...(job.error ? { error: job.error } : {}),
+      });
       this.logger.info("Crawl job finished", { jobId, status: job.status });
     }
   }
@@ -546,6 +579,7 @@ export class OpenScrapeEngine {
       ...(job.robotsBlocked && job.robotsBlocked.length > 0
         ? { robotsBlocked: job.robotsBlocked }
         : {}),
+      ...(job.webhookDeliveries ? { webhookDeliveries: job.webhookDeliveries } : {}),
       ...(job.warnings ? { warnings: job.warnings } : {}),
       page,
       pageSize,
@@ -984,7 +1018,7 @@ export class OpenScrapeEngine {
         batchScrape: true,
         searchScrapeOptions: true,
         crawlErrors: true,
-        webhooks: false,
+        webhooks: true,
         schedules: false,
         firecrawlV2Compat: false,
       },

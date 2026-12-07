@@ -118,6 +118,19 @@ Providers can also be selected per request with `provider`.
 
 Any OpenAI-compatible endpoint works (vLLM, LM Studio, OpenRouter, Azure-compatible proxies) by setting `OPENSCRAPE_LLM_BASE_URL` and a key.
 
+## Crawl webhooks
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `OPENSCRAPE_WEBHOOK_SECRET` | none | HMAC-SHA256 signing secret; required for webhooks unless the request supplies `webhook.secret` |
+| `OPENSCRAPE_WEBHOOK_TIMEOUT_MS` | `10000` | per-delivery timeout |
+| `OPENSCRAPE_WEBHOOK_RETRIES` | `2` | retries after the first failed attempt |
+
+Deliveries send `X-Firecrawl-Signature: sha256=<hex>` and
+`X-Openscrape-Event`. Redirects are not followed and the target URL is
+validated by the same SSRF policy as scraping. Delivery outcomes are recorded
+on the crawl job and returned by `GET /v1/crawl/:id`.
+
 ## MCP
 
 | Variable | Default | Description |

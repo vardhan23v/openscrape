@@ -158,6 +158,46 @@ describe("Firecrawl-compatible /v2 adapter", () => {
     expect(body.data.web[0]?.url).toContain("example.com");
   });
 
+  it("accepts a webhook on a v2 crawl and signs deliveries", async () => {
+    const { app } = await start({
+      webhooks: { secret: "v2-webhook-secret-123", timeoutMs: 5000, maxRetries: 0 },
+    });
+    const before = fixture.webhookDeliveries.length;
+    const created = await app.inject({
+      method: "POST",
+      url: "/v2/crawl",
+      payload: {
+        url: fixture.baseUrl,
+        limit: 1,
+        maxDiscoveryDepth: 0,
+        sitemap: "skip",
+        webhook: {
+          url: `${fixture.baseUrl}/webhook`,
+          events: ["started", "completed"],
+        },
+      },
+    });
+    expect(created.statusCode).toBe(200);
+    const id = (created.json() as { id: string }).id;
+
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const status = await app.inject({ method: "GET", url: `/v2/crawl/${id}` });
+      if ((status.json() as { status: string }).status !== "scraping") break;
+    }
+
+    for (let attempt = 0; attempt < 100 && fixture.webhookDeliveries.length - before < 2; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(fixture.webhookDeliveries.slice(before).map((entry) => (JSON.parse(entry.body) as { type: string }).type)).toEqual([
+      "crawl.started",
+      "crawl.completed",
+    ]);
+    expect(fixture.webhookDeliveries[before]?.headers["x-firecrawl-signature"]).toMatch(
+      /^sha256=[a-f0-9]{64}$/,
+    );
+  });
+
   it("fails explicitly for asynchronous v2 batch scrape", async () => {
     const { app } = await start();
     const response = await app.inject({

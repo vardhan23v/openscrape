@@ -111,6 +111,29 @@ export const BatchScrapeRequestSchema = ScrapeRequestSchema.omit({ url: true }).
   concurrency: z.number().int().min(1).max(10).default(3),
 });
 
+export const CrawlWebhookEventSchema = z.enum([
+  "crawl.started",
+  "crawl.page",
+  "crawl.completed",
+]);
+
+export const CrawlWebhookSchema = z.object({
+  url: HttpUrlSchema.describe("HTTPS endpoint that receives crawl events"),
+  headers: HeaderMapSchema.optional(),
+  events: z
+    .array(CrawlWebhookEventSchema)
+    .min(1)
+    .max(3)
+    .default(["crawl.started", "crawl.page", "crawl.completed"]),
+  secret: z
+    .string()
+    .min(16)
+    .max(200)
+    .optional()
+    .describe("HMAC secret; falls back to OPENSCRAPE_WEBHOOK_SECRET"),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+});
+
 export const CrawlRequestSchema = z.object({
   url: HttpUrlSchema.optional().describe("Seed URL"),
   urls: z.array(HttpUrlSchema).min(1).max(10).optional().describe("Multiple seed URLs"),
@@ -132,6 +155,7 @@ export const CrawlRequestSchema = z.object({
   timeoutMs: z.number().int().min(1000).max(120_000).default(30_000),
   retries: z.number().int().min(0).max(5).default(1),
   useCache: z.boolean().default(true),
+  webhook: CrawlWebhookSchema.optional(),
 });
 
 export const MapRequestSchema = z.object({

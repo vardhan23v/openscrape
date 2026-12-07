@@ -92,6 +92,12 @@ export interface OpenScrapeConfig {
     timeoutMs: number;
     maxRetries: number;
   };
+  webhooks: {
+    /** HMAC secret for crawl webhook signatures; required to enable webhooks. */
+    secret?: string;
+    timeoutMs: number;
+    maxRetries: number;
+  };
   mcp: {
     transport: "stdio" | "http";
     host: string;
@@ -244,6 +250,11 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
       maxContentChars: integer(env.OPENSCRAPE_LLM_MAX_CHARS, 16_000, 1000, 200_000),
       timeoutMs: integer(env.OPENSCRAPE_LLM_TIMEOUT_MS, 60_000, 1000, 300_000),
       maxRetries: integer(env.OPENSCRAPE_LLM_RETRIES, 2, 0, 5),
+    },
+    webhooks: {
+      secret: env.OPENSCRAPE_WEBHOOK_SECRET || undefined,
+      timeoutMs: integer(env.OPENSCRAPE_WEBHOOK_TIMEOUT_MS, 10_000, 1000, 60_000),
+      maxRetries: integer(env.OPENSCRAPE_WEBHOOK_RETRIES, 2, 0, 5),
     },
     mcp: {
       transport: (env.OPENSCRAPE_MCP_TRANSPORT ?? "stdio") as "stdio" | "http",

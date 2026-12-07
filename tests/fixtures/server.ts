@@ -11,6 +11,10 @@ export interface FixtureServer {
   close(): Promise<void>;
   requests: string[];
   receivedHeaders: Array<Record<string, string | string[] | undefined>>;
+  webhookDeliveries: Array<{
+    headers: Record<string, string | string[] | undefined>;
+    body: string;
+  }>;
 }
 
 /** Builds a minimal single-page PDF for document-extraction tests. */
@@ -67,12 +71,27 @@ function page(title: string, body: string, head = ""): string {
 export async function startFixtureServer(): Promise<FixtureServer> {
   const requests: string[] = [];
   const receivedHeaders: Array<Record<string, string | string[] | undefined>> = [];
+  const webhookDeliveries: FixtureServer["webhookDeliveries"] = [];
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "127.0.0.1"}`);
     const base = `http://${req.headers.host ?? `127.0.0.1`}`;
     requests.push(url.pathname);
     receivedHeaders.push({ ...req.headers });
+
+    if (req.method === "POST" && url.pathname === "/webhook") {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+      req.on("end", () => {
+        webhookDeliveries.push({
+          headers: { ...req.headers },
+          body: Buffer.concat(chunks).toString("utf8"),
+        });
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end('{"ok":true}');
+      });
+      return;
+    }
     const html = (status: number, body: string, type = "text/html; charset=utf-8"): void => {
       res.writeHead(status, { "content-type": type });
       res.end(body);
@@ -474,6 +493,7 @@ export async function startFixtureServer(): Promise<FixtureServer> {
     port,
     requests,
     receivedHeaders,
+    webhookDeliveries,
     async close(): Promise<void> {
       server.closeAllConnections?.();
       await new Promise<void>((resolve) => server.close(() => resolve()));

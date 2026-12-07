@@ -230,7 +230,7 @@ describe("REST API", () => {
     };
     expect(capabilityBody.data.features.batchScrape).toBe(true);
     expect(capabilityBody.data.features.searchScrapeOptions).toBe(true);
-    expect(capabilityBody.data.features.webhooks).toBe(false);
+    expect(capabilityBody.data.features.webhooks).toBe(true);
     expect(capabilityBody.data.formats).toContain("markdown");
     expect(capabilityBody.data.limits.maxBatchUrls).toBe(50);
     const kinds = new Set(capabilityBody.data.providers.map((provider) => provider.kind));

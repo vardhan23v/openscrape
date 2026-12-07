@@ -90,7 +90,7 @@ recorded in `AUDIT_REPORT.md`.
 | Persistent job state | 24h results (Cloud) | SQLite/Postgres persistence + retention | ✅ | Configurable retention |
 | Restart recovery | Managed | Requeue/fail reconcile | ✅ | `recoverCrawls`, recovery tests |
 | Distributed frontier | Managed workers | Queue distributes jobs only | 🟡 | Frontier is per-process |
-| Crawl webhooks | `started`, `page`, `completed` + HMAC | — | ❌ | Planned Phase 6 |
+| Crawl webhooks | `started`, `page`, `completed` + HMAC | `crawl.started`, `crawl.page`, `crawl.completed` + HMAC | ✅ | Per-crawl URL, signed with `X-Firecrawl-Signature`, retries and delivery log |
 | Natural-language crawl options | `prompt` | — | ☁️/🔌 | LLM-backed |
 | Result paging (`next`, 10MB) | Yes | `page`/`pageSize` | 🟡 | Different paging model |
 
@@ -232,7 +232,7 @@ crawl prompts, “meaningful change” judging, and any hosted-index search.
 | Search | 15% | ~65% |
 | Extract | 10% | ~80% |
 | Interfaces (REST/MCP/CLI/SDK) | 10% | ~90% |
-| Operations (webhooks, readiness, metrics) | 10% | ~45% |
+| Operations (webhooks, readiness, metrics) | 10% | ~60% |
 
 These are **engineering estimates from the matrix above, not benchmarks**.
 They must not be presented as measured parity. After Phase 6 the expected core
