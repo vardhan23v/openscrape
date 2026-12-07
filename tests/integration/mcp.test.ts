@@ -35,10 +35,13 @@ describe("MCP server", () => {
     const names = tools.tools.map((tool) => tool.name).sort();
     expect(names).toEqual(
       [
+        "batch_scrape",
         "browser_action",
         "cancel_crawl",
         "crawl_website",
         "extract_data",
+        "get_capabilities",
+        "get_crawl_errors",
         "get_crawl_status",
         "get_links",
         "map_website",

@@ -12,6 +12,7 @@ import {
 } from "@openscrape/config";
 import { createEngine, type OpenScrapeEngine } from "@openscrape/core";
 import {
+  BatchScrapeRequestSchema,
   BrowserActionRequestSchema,
   CrawlRequestSchema,
   ExtractRequestSchema,
@@ -150,6 +151,17 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
   );
 
   tool(
+    "batch_scrape",
+    `Scrape up to 50 URLs in one call with bounded concurrency. Each result succeeds or fails independently. ${UNTRUSTED_NOTE}`,
+    BatchScrapeRequestSchema.shape as Record<string, z.ZodType>,
+    async (args) => {
+      const request = BatchScrapeRequestSchema.parse(args);
+      return textResult(await engine.batchScrape(request), UNTRUSTED_NOTE);
+    },
+    { readOnlyHint: true, openWorldHint: true },
+  );
+
+  tool(
     "crawl_website",
     `Start an asynchronous recursive crawl of a website, bounded by depth, page limit, domain rules and URL filters. Returns a job id; poll get_crawl_status for pages and progress. ${UNTRUSTED_NOTE}`,
     CrawlRequestSchema.shape as Record<string, z.ZodType>,
@@ -215,6 +227,19 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
         includeContent,
       });
       return textResult(result, UNTRUSTED_NOTE);
+    },
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "get_crawl_errors",
+    "List URLs a crawl failed to scrape and URLs blocked by robots.txt. Use this in addition to get_crawl_status: the status pages array contains successfully scraped pages, including pages whose target returned 4xx/5xx.",
+    {
+      id: z.string().min(1).max(200).describe("Crawl job id"),
+    },
+    async (args) => {
+      const id = z.string().min(1).parse(args.id);
+      return textResult(await engine.getCrawlErrors(id));
     },
     { readOnlyHint: true },
   );
@@ -289,6 +314,14 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
       };
     },
     { readOnlyHint: true, openWorldHint: true },
+  );
+
+  tool(
+    "get_capabilities",
+    "Report which capabilities and providers are available in this deployment (browser rendering, search providers, LLM extraction, storage, queue) plus limits and supported formats. Use this before promising a capability to a user.",
+    {},
+    async () => textResult(await engine.capabilities()),
+    { readOnlyHint: true },
   );
 
   return { server, engine };

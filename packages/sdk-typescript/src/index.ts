@@ -1,7 +1,11 @@
 import type {
   ApiErrorBody,
   ApiSuccess,
+  BatchScrapeRequestInput,
+  BatchScrapeResult,
   BrowserActionRequestInput,
+  CapabilitiesResult,
+  CrawlErrorsResult,
   CrawlJobSummary,
   CrawlRequestInput,
   CrawlStatusResult,
@@ -12,12 +16,14 @@ import type {
   LinksResult,
   MapRequestInput,
   MapResult,
+  ReadinessResult,
   ScrapeRequestInput,
   ScrapeResult,
   ScreenshotRequestInput,
   ScreenshotResponse,
   SearchRequestInput,
   SearchResult,
+  VersionResult,
 } from "@openscrape/shared";
 
 export class OpenScrapeApiError extends Error {
@@ -168,6 +174,13 @@ export class OpenScrapeClient {
     return this.request<ScrapeResult>("POST", "/v1/scrape", body, options);
   }
 
+  async batchScrape(
+    request: BatchScrapeRequestInput,
+    options: RequestOptions = {},
+  ): Promise<BatchScrapeResult> {
+    return this.request<BatchScrapeResult>("POST", "/v1/batch/scrape", request, options);
+  }
+
   async crawl(
     urlOrRequest: string | CrawlRequestInput,
     options: RequestOptions = {},
@@ -193,11 +206,29 @@ export class OpenScrapeClient {
     );
   }
 
+  async getCrawlErrors(id: string, options: RequestOptions = {}): Promise<CrawlErrorsResult> {
+    return this.request<CrawlErrorsResult>(
+      "GET",
+      `/v1/crawl/${encodeURIComponent(id)}/errors`,
+      undefined,
+      options,
+    );
+  }
+
   async cancelCrawl(id: string, options: RequestOptions = {}): Promise<CrawlJobSummary> {
     return this.request<CrawlJobSummary>(
       "POST",
       `/v1/crawl/${encodeURIComponent(id)}/cancel`,
       {},
+      options,
+    );
+  }
+
+  async deleteCrawl(id: string, options: RequestOptions = {}): Promise<CrawlJobSummary> {
+    return this.request<CrawlJobSummary>(
+      "DELETE",
+      `/v1/crawl/${encodeURIComponent(id)}`,
+      undefined,
       options,
     );
   }
@@ -257,6 +288,18 @@ export class OpenScrapeClient {
 
   async health(options: RequestOptions = {}): Promise<HealthResult> {
     return this.request<HealthResult>("GET", "/v1/health", undefined, options);
+  }
+
+  async capabilities(options: RequestOptions = {}): Promise<CapabilitiesResult> {
+    return this.request<CapabilitiesResult>("GET", "/v1/capabilities", undefined, options);
+  }
+
+  async readiness(options: RequestOptions = {}): Promise<ReadinessResult> {
+    return this.request<ReadinessResult>("GET", "/v1/ready", undefined, options);
+  }
+
+  async version(options: RequestOptions = {}): Promise<VersionResult> {
+    return this.request<VersionResult>("GET", "/v1/version", undefined, options);
   }
 
   async waitForCrawl(id: string, options: WaitForCrawlOptions = {}): Promise<CrawlStatusResult> {

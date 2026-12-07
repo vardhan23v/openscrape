@@ -75,6 +75,27 @@ describe("TypeScript SDK", () => {
     }
   });
 
+  it("exposes capabilities and version", async () => {
+    const capabilities = await client.capabilities();
+    expect(capabilities.features.batchScrape).toBe(true);
+    expect(capabilities.providers.length).toBeGreaterThan(0);
+    const version = await client.version();
+    expect(version.apiVersion).toBe("v1");
+    const ready = await client.readiness();
+    expect(["ready", "degraded"]).toContain(ready.status);
+  });
+
+  it("batch scrapes with partial failure", async () => {
+    const result = await client.batchScrape({
+      urls: [fixture.baseUrl, "http://127.0.0.1:1/"],
+      formats: ["markdown"],
+      concurrency: 2,
+    });
+    expect(result.total).toBe(2);
+    expect(result.completed).toBe(1);
+    expect(result.failed).toBe(1);
+  });
+
   it("supports request cancellation", async () => {
     const controller = new AbortController();
     controller.abort();

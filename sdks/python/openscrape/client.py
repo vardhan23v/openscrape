@@ -133,6 +133,12 @@ class OpenScrape:
         body.update(options)
         return self._request("POST", "/v1/scrape", body)
 
+    def batch_scrape(self, request: Mapping[str, Any]) -> Dict[str, Any]:
+        """Scrape up to 50 URLs with bounded concurrency."""
+        return self._request("POST", "/v1/batch/scrape", dict(request))
+
+    batchScrape = batch_scrape
+
     def crawl(self, url: Union[str, Mapping[str, Any]], **options: Any) -> Dict[str, Any]:
         body = {"url": url} if isinstance(url, str) else dict(url)
         body.update(options)
@@ -161,6 +167,16 @@ class OpenScrape:
         return self._request("POST", f"/v1/crawl/{urllib.parse.quote(job_id)}/cancel", {})
 
     cancelCrawl = cancel_crawl
+
+    def get_crawl_errors(self, job_id: str) -> Dict[str, Any]:
+        return self._request("GET", f"/v1/crawl/{urllib.parse.quote(job_id)}/errors")
+
+    getCrawlErrors = get_crawl_errors
+
+    def delete_crawl(self, job_id: str) -> Dict[str, Any]:
+        return self._request("DELETE", f"/v1/crawl/{urllib.parse.quote(job_id)}")
+
+    deleteCrawl = delete_crawl
 
     def list_crawls(self, limit: int = 20) -> List[Dict[str, Any]]:
         return self._request("GET", f"/v1/crawls?{_query(limit=limit)}")
@@ -227,6 +243,15 @@ class OpenScrape:
 
     def health(self) -> Dict[str, Any]:
         return self._request("GET", "/v1/health")
+
+    def capabilities(self) -> Dict[str, Any]:
+        return self._request("GET", "/v1/capabilities")
+
+    def readiness(self) -> Dict[str, Any]:
+        return self._request("GET", "/v1/ready")
+
+    def version(self) -> Dict[str, Any]:
+        return self._request("GET", "/v1/version")
 
     # -- context manager --------------------------------------------------
 

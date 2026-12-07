@@ -40,8 +40,9 @@ describe("MCP stdio transport", () => {
   it("initializes and lists the documented tools", async () => {
     expect(client.getServerVersion()?.name).toBeTruthy();
     const tools = await client.listTools();
-    expect(tools.tools).toHaveLength(10);
+    expect(tools.tools).toHaveLength(13);
     expect(tools.tools.map((tool) => tool.name)).toContain("scrape_url");
+    expect(tools.tools.map((tool) => tool.name)).toContain("batch_scrape");
   }, 60_000);
 
   it("calls a tool and returns text plus structured content", async () => {

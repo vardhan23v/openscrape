@@ -15,6 +15,7 @@ import {
 } from "@openscrape/config";
 import { createEngine, OpenScrapeEngine } from "@openscrape/core";
 import {
+  BatchScrapeRequestSchema,
   BrowserActionRequestSchema,
   CrawlRequestSchema,
   CrawlStatusQuerySchema,
@@ -312,9 +313,76 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
   );
 
   app.get(
+    "/v1/version",
+    { schema: { tags: ["system"], summary: "Version information", operationId: "version" } },
+    async () =>
+      ok({
+        name: "OpenScrape",
+        version: config.version,
+        apiVersion: "v1",
+        node: process.version,
+      }),
+  );
+
+  app.get(
+    "/v1/ready",
+    {
+      schema: {
+        tags: ["system"],
+        summary: "Readiness probe (storage and queue connectivity)",
+        operationId: "readiness",
+      },
+    },
+    async (_request, reply) => {
+      const result = await engine.readiness();
+      reply.status(result.status === "ready" ? 200 : 503);
+      return ok(result);
+    },
+  );
+
+  app.get(
+    "/v1/capabilities",
+    {
+      schema: {
+        tags: ["system"],
+        summary: "Capabilities and configured providers",
+        operationId: "capabilities",
+      },
+    },
+    async () => ok(await engine.capabilities()),
+  );
+
+  app.get(
+    "/ready",
+    { schema: { tags: ["system"], summary: "Readiness probe", hide: true } },
+    async (_request, reply) => {
+      const result = await engine.readiness();
+      reply.status(result.status === "ready" ? 200 : 503);
+      return ok(result);
+    },
+  );
+
+  app.get(
     "/openapi.json",
     { schema: { tags: ["system"], summary: "OpenAPI specification", hide: true } },
     async () => app.swagger(),
+  );
+
+  app.post<{ Body: unknown }>(
+    "/v1/batch/scrape",
+    {
+      schema: withSchema(BatchScrapeRequestSchema, {
+        tags: ["scrape"],
+        summary: "Scrape multiple URLs in one request",
+        operationId: "batchScrape",
+        description:
+          "Scrapes up to 50 URLs with bounded concurrency. Each item succeeds or fails independently; partial failure is reported explicitly.",
+      }),
+    },
+    async (request) => {
+      const input = parseWith(BatchScrapeRequestSchema, request.body);
+      return ok(await engine.batchScrape(input));
+    },
   );
 
   app.post<{ Body: unknown }>(
@@ -388,6 +456,74 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
         }),
       );
     },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/v1/crawl/:id/errors",
+    {
+      schema: {
+        tags: ["crawl"],
+        summary: "Get failed and robots-blocked crawl URLs",
+        operationId: "getCrawlErrors",
+        params: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
+        },
+      },
+    },
+    async (request) => ok(await engine.getCrawlErrors(request.params.id)),
+  );
+
+  app.get<{ Params: { id: string }; Querystring: unknown }>(
+    "/v1/crawl/:id/status",
+    {
+      schema: {
+        tags: ["crawl"],
+        summary: "Get crawl status (alias)",
+        operationId: "getCrawlStatusAlias",
+        params: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
+        },
+        querystring: {
+          type: "object",
+          properties: {
+            page: { type: "integer", minimum: 1 },
+            pageSize: { type: "integer", minimum: 1, maximum: 100 },
+            includeContent: { type: "boolean" },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const query = parseWith(CrawlStatusQuerySchema, request.query ?? {});
+      return ok(
+        await engine.getCrawlStatus(request.params.id, {
+          page: query.page,
+          pageSize: query.pageSize,
+          includeContent: query.includeContent,
+        }),
+      );
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    "/v1/crawl/:id",
+    {
+      schema: {
+        tags: ["crawl"],
+        summary: "Cancel a crawl",
+        operationId: "deleteCrawl",
+        params: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
+        },
+      },
+    },
+    async (request) => ok(await engine.cancelCrawl(request.params.id)),
   );
 
   app.post<{ Params: { id: string } }>(

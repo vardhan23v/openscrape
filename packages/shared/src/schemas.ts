@@ -100,6 +100,17 @@ export const ScrapeRequestSchema = z.object({
     .optional(),
 });
 
+export const MAX_BATCH_URLS = 50;
+
+export const BatchScrapeRequestSchema = ScrapeRequestSchema.omit({ url: true }).extend({
+  urls: z
+    .array(HttpUrlSchema)
+    .min(1)
+    .max(MAX_BATCH_URLS)
+    .describe(`URLs to scrape (max ${MAX_BATCH_URLS})`),
+  concurrency: z.number().int().min(1).max(10).default(3),
+});
+
 export const CrawlRequestSchema = z.object({
   url: HttpUrlSchema.optional().describe("Seed URL"),
   urls: z.array(HttpUrlSchema).min(1).max(10).optional().describe("Multiple seed URLs"),
@@ -208,6 +219,7 @@ export const CrawlStatusQuerySchema = z.object({
 });
 
 export type ScrapeRequestParsed = z.infer<typeof ScrapeRequestSchema>;
+export type BatchScrapeRequestParsed = z.infer<typeof BatchScrapeRequestSchema>;
 export type CrawlRequestParsed = z.infer<typeof CrawlRequestSchema>;
 export type MapRequestParsed = z.infer<typeof MapRequestSchema>;
 export type SearchRequestParsed = z.infer<typeof SearchRequestSchema>;

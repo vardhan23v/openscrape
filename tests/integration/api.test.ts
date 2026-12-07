@@ -206,6 +206,131 @@ describe("REST API", () => {
     expect((search.json() as { data: { results: unknown[] } }).data.results).toHaveLength(1);
   });
 
+  it("exposes version, readiness and capability metadata", async () => {
+    const { app } = await start();
+
+    const version = await app.inject({ method: "GET", url: "/v1/version" });
+    expect(version.statusCode).toBe(200);
+    const versionBody = version.json() as {
+      data: { name: string; version: string; apiVersion: string; node: string };
+    };
+    expect(versionBody.data.name).toBe("OpenScrape");
+    expect(versionBody.data.apiVersion).toBe("v1");
+    expect(versionBody.data.node).toMatch(/^v\d+/);
+
+    const capabilities = await app.inject({ method: "GET", url: "/v1/capabilities" });
+    expect(capabilities.statusCode).toBe(200);
+    const capabilityBody = capabilities.json() as {
+      data: {
+        features: Record<string, boolean>;
+        providers: Array<{ kind: string; available: boolean }>;
+        formats: string[];
+        limits: { maxBatchUrls: number };
+      };
+    };
+    expect(capabilityBody.data.features.batchScrape).toBe(true);
+    expect(capabilityBody.data.features.webhooks).toBe(false);
+    expect(capabilityBody.data.formats).toContain("markdown");
+    expect(capabilityBody.data.limits.maxBatchUrls).toBe(50);
+    const kinds = new Set(capabilityBody.data.providers.map((provider) => provider.kind));
+    expect(kinds).toEqual(
+      new Set(["storage", "queue", "browser", "search", "llm"]),
+    );
+
+    const readiness = await app.inject({ method: "GET", url: "/v1/ready" });
+    expect(readiness.statusCode).toBe(200);
+    const readyBody = readiness.json() as {
+      data: { status: string; checks: Array<{ name: string; ok: boolean }> };
+    };
+    expect(readyBody.data.status).toBe("ready");
+    expect(readyBody.data.checks.find((check) => check.name === "storage")?.ok).toBe(true);
+  });
+
+  it("batch scrapes with independent success and failure results", async () => {
+    const { app } = await start();
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/batch/scrape",
+      payload: {
+        urls: [fixture.baseUrl, `${fixture.baseUrl}/about`, "http://127.0.0.1:1/"],
+        formats: ["markdown"],
+        concurrency: 2,
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as {
+      data: {
+        success: boolean;
+        total: number;
+        completed: number;
+        failed: number;
+        results: Array<{ url: string; success: boolean; result?: { markdown?: string }; error?: { code: string } }>;
+      };
+    };
+    expect(body.data.total).toBe(3);
+    expect(body.data.completed).toBe(2);
+    expect(body.data.failed).toBe(1);
+    expect(body.data.success).toBe(true);
+    const failed = body.data.results.find((item) => !item.success);
+    expect(failed?.error?.code).toBeTruthy();
+    expect(body.data.results.filter((item) => item.success)[0]?.result?.markdown).toContain(
+      "OpenScrape",
+    );
+  });
+
+  it("rejects a batch that exceeds the URL limit", async () => {
+    const { app } = await start();
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/batch/scrape",
+      payload: {
+        urls: Array.from({ length: 51 }, (_, index) => `${fixture.baseUrl}/page-2?i=${index}`),
+      },
+    });
+    expect(response.statusCode).toBe(400);
+    expect((response.json() as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("reports crawl errors, a status alias and a DELETE alias", async () => {
+    const { app } = await start();
+    const created = await app.inject({
+      method: "POST",
+      url: "/v1/crawl",
+      payload: {
+        url: `${fixture.baseUrl}/private/secret`,
+        limit: 1,
+        maxDepth: 0,
+        sitemap: false,
+        respectRobotsTxt: true,
+      },
+    });
+    expect(created.statusCode).toBe(202);
+    const id = (created.json() as { data: { id: string } }).data.id;
+
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const status = await app.inject({ method: "GET", url: `/v1/crawl/${id}/status` });
+      expect(status.statusCode).toBe(200);
+      const state = (status.json() as { data: { status: string } }).data.status;
+      if (["completed", "failed", "cancelled"].includes(state)) break;
+    }
+
+    const errors = await app.inject({ method: "GET", url: `/v1/crawl/${id}/errors` });
+    expect(errors.statusCode).toBe(200);
+    const errorBody = errors.json() as {
+      data: { errors: unknown[]; robotsBlocked: string[]; total: number; status: string };
+    };
+    expect(errorBody.data.status).toBe("completed");
+    expect(errorBody.data.robotsBlocked).toContain(`${fixture.baseUrl}/private/secret`);
+    expect(errorBody.data.total).toBeGreaterThan(0);
+
+    const deleted = await app.inject({ method: "DELETE", url: `/v1/crawl/${id}` });
+    expect(deleted.statusCode).toBe(200);
+
+    const missing = await app.inject({ method: "GET", url: "/v1/crawl/crawl_missing/errors" });
+    expect(missing.statusCode).toBe(404);
+  });
+
   it("returns a JSON 404 envelope for unknown routes", async () => {
     const { app } = await start();
     const response = await app.inject({ method: "GET", url: "/v1/does-not-exist" });

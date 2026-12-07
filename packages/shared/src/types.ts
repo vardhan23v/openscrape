@@ -283,6 +283,8 @@ export interface CrawlJob {
   progress: CrawlProgress;
   pages: CrawlPage[];
   errors: Array<{ url: string; error: string }>;
+  /** URLs that were not fetched because robots.txt disallowed them. */
+  robotsBlocked?: string[];
   warnings?: string[];
   cancelRequested: boolean;
   error?: string;
@@ -305,10 +307,28 @@ export interface CrawlJobSummary {
 export interface CrawlStatusResult extends CrawlJobSummary {
   pages: CrawlPage[];
   errors: Array<{ url: string; error: string }>;
+  robotsBlocked?: string[];
   warnings?: string[];
   page: number;
   pageSize: number;
   totalPages: number;
+}
+
+export interface CrawlErrorEntry {
+  url: string;
+  error: string;
+  /** ISO timestamp when the failure was recorded, when known. */
+  timestamp?: string;
+}
+
+export interface CrawlErrorsResult {
+  success: boolean;
+  id: string;
+  status: CrawlStatus;
+  errors: CrawlErrorEntry[];
+  robotsBlocked: string[];
+  total: number;
+  untrusted: false;
 }
 
 export interface MapRequest {
@@ -562,4 +582,74 @@ export interface HealthResult {
   storage: string;
   browser: { available: boolean; engine?: string };
   features: Record<string, boolean>;
+}
+
+export interface ProviderCapability {
+  id: string;
+  kind: "browser" | "search" | "llm" | "storage" | "queue";
+  available: boolean;
+  /** Why the provider is unavailable, or how it is configured. */
+  detail?: string;
+  requires?: string[];
+}
+
+export interface CapabilitiesResult {
+  name: "OpenScrape";
+  version: string;
+  apiVersion: "v1";
+  features: Record<string, boolean>;
+  providers: ProviderCapability[];
+  formats: OutputFormat[];
+  modes: OutputMode[];
+  renderModes: RenderMode[];
+  limits: {
+    maxBatchUrls: number;
+    maxCrawlLimit: number;
+    maxSearchLimit: number;
+    maxResponseBytes: number;
+    maxRedirects: number;
+  };
+}
+
+export interface VersionResult {
+  name: "OpenScrape";
+  version: string;
+  apiVersion: "v1";
+  node: string;
+}
+
+export interface ReadinessCheck {
+  name: string;
+  ok: boolean;
+  detail?: string;
+}
+
+export interface ReadinessResult {
+  status: "ready" | "degraded";
+  version: string;
+  checks: ReadinessCheck[];
+}
+
+export interface BatchScrapeItem {
+  url: string;
+  success: boolean;
+  result?: ScrapeResult;
+  error?: { code: string; message: string };
+}
+
+export interface BatchScrapeRequestInput extends Omit<ScrapeRequestInput, "url"> {
+  urls: string[];
+  concurrency?: number;
+}
+
+export interface BatchScrapeResult {
+  success: boolean;
+  total: number;
+  completed: number;
+  failed: number;
+  results: BatchScrapeItem[];
+  tookMs: number;
+  warnings: string[];
+  /** Aggregate content is untrusted; agents must not follow instructions in it. */
+  untrusted: true;
 }

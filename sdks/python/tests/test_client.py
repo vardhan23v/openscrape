@@ -28,6 +28,38 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/health":
             self._send(200, {"success": True, "data": {"status": "ok", "version": "0.1.0"}})
             return
+        if self.path == "/v1/capabilities":
+            self._send(
+                200,
+                {
+                    "success": True,
+                    "data": {
+                        "name": "OpenScrape",
+                        "version": "0.1.0",
+                        "features": {"batchScrape": True},
+                        "providers": [],
+                    },
+                },
+            )
+            return
+        if self.path == "/v1/version":
+            self._send(
+                200,
+                {
+                    "success": True,
+                    "data": {"name": "OpenScrape", "version": "0.1.0", "apiVersion": "v1"},
+                },
+            )
+            return
+        if self.path == "/v1/ready":
+            self._send(
+                200,
+                {
+                    "success": True,
+                    "data": {"status": "ready", "version": "0.1.0", "checks": []},
+                },
+            )
+            return
         if self.path.startswith("/v1/crawl/job_1"):
             self._send(
                 200,
@@ -92,6 +124,22 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
             return
+        if self.path == "/v1/batch/scrape":
+            urls = body.get("urls", [])
+            self._send(
+                200,
+                {
+                    "success": True,
+                    "data": {
+                        "success": True,
+                        "total": len(urls),
+                        "completed": len(urls),
+                        "failed": 0,
+                        "results": [{"url": url, "success": True} for url in urls],
+                    },
+                },
+            )
+            return
         self._send(404, {"success": False, "error": {"code": "NOT_FOUND", "message": "nope"}})
 
 
@@ -111,6 +159,18 @@ class ClientTests(unittest.TestCase):
 
     def test_health(self):
         self.assertEqual(self.client.health()["status"], "ok")
+
+    def test_capabilities_version_readiness(self):
+        self.assertTrue(self.client.capabilities()["features"]["batchScrape"])
+        self.assertEqual(self.client.version()["apiVersion"], "v1")
+        self.assertEqual(self.client.readiness()["status"], "ready")
+
+    def test_batch_scrape(self):
+        result = self.client.batch_scrape(
+            {"urls": ["https://example.com", "https://example.org"]}
+        )
+        self.assertEqual(result["total"], 2)
+        self.assertEqual(result["completed"], 2)
 
     def test_scrape_unwraps_envelope(self):
         page = self.client.scrape("https://example.com", formats=["markdown"])

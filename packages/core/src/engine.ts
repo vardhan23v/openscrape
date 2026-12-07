@@ -14,10 +14,12 @@ import { createExtractorService, ExtractorService } from "@openscrape/extractor"
 import { createScraperService, ScraperService } from "@openscrape/scraper";
 import { createStorage, toSummary, type StorageAdapter } from "@openscrape/storage";
 import {
+  BatchScrapeRequestSchema,
   CrawlRequestSchema,
   ExtractRequestSchema,
   LinksRequestSchema,
   MapRequestSchema,
+  MAX_BATCH_URLS,
   OpenScrapeError,
   ScrapeRequestSchema,
   SearchRequestSchema,
@@ -28,6 +30,11 @@ import {
   generateId,
   isOpenScrapeError,
   stableHash,
+  toOpenScrapeError,
+  type BatchScrapeRequestInput,
+  type BatchScrapeResult,
+  type CapabilitiesResult,
+  type CrawlErrorsResult,
   type CrawlJob,
   type CrawlJobSummary,
   type CrawlRequest,
@@ -41,6 +48,8 @@ import {
   type LinksResult,
   type MapRequestInput,
   type MapResult,
+  type ProviderCapability,
+  type ReadinessResult,
   type ScrapeRequest,
   type ScrapeRequestInput,
   type ScrapeResult,
@@ -219,6 +228,62 @@ export class OpenScrapeEngine {
     return this.scrapeRequest(this.parseScrape(input));
   }
 
+  async batchScrape(input: BatchScrapeRequestInput): Promise<BatchScrapeResult> {
+    const startedAt = Date.now();
+    const parsed = BatchScrapeRequestSchema.parse(input);
+    const { urls: requestedUrls, concurrency, ...scrapeOptions } = parsed;
+    const urls = [...new Set(requestedUrls)];
+    const warnings: string[] = [];
+    if (urls.length !== requestedUrls.length) {
+      warnings.push("Duplicate URLs were de-duplicated.");
+    }
+    if (urls.length > MAX_BATCH_URLS) {
+      throw new OpenScrapeError(
+        "VALIDATION_ERROR",
+        `Batch scrape accepts at most ${MAX_BATCH_URLS} URLs`,
+      );
+    }
+
+    const limit = createLimiter(concurrency);
+    const items: Array<{ index: number; item: BatchScrapeResult["results"][number] }> = [];
+    await Promise.all(
+      urls.map((url, index) =>
+        limit(async () => {
+          try {
+            const result = await this.scrape({ ...scrapeOptions, url });
+            items.push({ index, item: { url, success: true, result } });
+          } catch (error) {
+            const normalized = toOpenScrapeError(error);
+            items.push({
+              index,
+              item: {
+                url,
+                success: false,
+                error: {
+                  code: normalized.code,
+                  message: normalized.expose ? normalized.message : "Internal server error",
+                },
+              },
+            });
+          }
+        }),
+      ),
+    );
+
+    const results = items.sort((a, b) => a.index - b.index).map((entry) => entry.item);
+    const completed = results.filter((item) => item.success).length;
+    return {
+      success: completed > 0,
+      total: results.length,
+      completed,
+      failed: results.length - completed,
+      results,
+      tookMs: Date.now() - startedAt,
+      warnings,
+      untrusted: true,
+    };
+  }
+
   private async scrapeRequest(
     request: ScrapeRequest,
     signal?: AbortSignal,
@@ -304,6 +369,7 @@ export class OpenScrapeEngine {
       },
       pages: [],
       errors: [],
+      robotsBlocked: [],
       warnings: [],
       cancelRequested: false,
     };
@@ -397,6 +463,7 @@ export class OpenScrapeEngine {
 
       job.pages = outcome.pages;
       job.errors = outcome.errors;
+      job.robotsBlocked = outcome.robotsBlocked;
       job.warnings = outcome.warnings;
       job.progress = outcome.progress;
       job.status = outcome.status;
@@ -476,6 +543,9 @@ export class OpenScrapeEngine {
       ...toSummary(job),
       pages,
       errors: job.errors,
+      ...(job.robotsBlocked && job.robotsBlocked.length > 0
+        ? { robotsBlocked: job.robotsBlocked }
+        : {}),
       ...(job.warnings ? { warnings: job.warnings } : {}),
       page,
       pageSize,
@@ -485,6 +555,22 @@ export class OpenScrapeEngine {
 
   async listCrawlJobs(limit = 20): Promise<CrawlJobSummary[]> {
     return this.storage.listCrawlJobs(clamp(limit, 1, 100));
+  }
+
+  async getCrawlErrors(id: string): Promise<CrawlErrorsResult> {
+    const job = await this.getCrawlJob(id);
+    return {
+      success: true,
+      id: job.id,
+      status: job.status,
+      errors: job.errors.map((entry) => ({
+        url: entry.url,
+        error: entry.error,
+      })),
+      robotsBlocked: job.robotsBlocked ?? [],
+      total: job.errors.length + (job.robotsBlocked?.length ?? 0),
+      untrusted: false,
+    };
   }
 
   async cancelCrawl(id: string): Promise<CrawlJobSummary> {
@@ -798,6 +884,130 @@ export class OpenScrapeEngine {
         redisQueue: this.jobRunner.name === "redis",
         caching: true,
       },
+    };
+  }
+
+  async capabilities(): Promise<CapabilitiesResult> {
+    const health = await this.health();
+    const providers: ProviderCapability[] = [
+      {
+        id: this.storage.name,
+        kind: "storage",
+        available: true,
+        requires: this.storage.name === "postgres" ? ["OPENSCRAPE_DATABASE_URL"] : [],
+      },
+      {
+        id: this.jobRunner.name,
+        kind: "queue",
+        available: true,
+        requires: this.jobRunner.name === "redis" ? ["OPENSCRAPE_REDIS_URL"] : [],
+      },
+      {
+        id: "playwright",
+        kind: "browser",
+        available: Boolean(this.browser),
+        requires: ["OPENSCRAPE_BROWSER_ENABLED", "Playwright Chromium"],
+        ...(this.browser ? {} : { detail: "Browser rendering is disabled or unavailable." }),
+      },
+      {
+        id: "duckduckgo",
+        kind: "search",
+        available: true,
+        detail: "Keyless HTML search; best-effort and subject to provider rate limits.",
+      },
+      {
+        id: "searxng",
+        kind: "search",
+        available: Boolean(this.config.search.searxngUrl),
+        requires: ["OPENSCRAPE_SEARXNG_URL"],
+      },
+      {
+        id: "brave",
+        kind: "search",
+        available: Boolean(this.config.search.braveApiKey),
+        requires: ["BRAVE_SEARCH_API_KEY"],
+      },
+      {
+        id: "tavily",
+        kind: "search",
+        available: Boolean(this.config.search.tavilyApiKey),
+        requires: ["TAVILY_API_KEY"],
+      },
+      {
+        id: "mock",
+        kind: "search",
+        available: true,
+        detail: "Deterministic synthetic results for tests.",
+      },
+      {
+        id: this.config.llm.provider === "none" ? "none" : this.config.llm.provider,
+        kind: "llm",
+        available: this.extractor.llmConfigured,
+        requires: ["OPENSCRAPE_LLM_PROVIDER", "OPENSCRAPE_LLM_BASE_URL"],
+      },
+    ];
+
+    return {
+      name: "OpenScrape",
+      version: this.config.version,
+      apiVersion: "v1",
+      features: {
+        ...health.features,
+        batchScrape: true,
+        crawlErrors: true,
+        webhooks: false,
+        schedules: false,
+        firecrawlV2Compat: false,
+      },
+      providers,
+      formats: ["markdown", "html", "text", "json"],
+      modes: ["full", "clean", "compact", "structured"],
+      renderModes: ["auto", "http", "browser"],
+      limits: {
+        maxBatchUrls: MAX_BATCH_URLS,
+        maxCrawlLimit: this.config.crawl.maxLimit,
+        maxSearchLimit: 20,
+        maxResponseBytes: this.config.request.maxBytes,
+        maxRedirects: this.config.request.maxRedirects,
+      },
+    };
+  }
+
+  async readiness(): Promise<ReadinessResult> {
+    const checks: ReadinessResult["checks"] = [];
+
+    try {
+      await this.storage.listCrawlJobs(1);
+      checks.push({ name: "storage", ok: true, detail: this.storage.name });
+    } catch (error) {
+      checks.push({
+        name: "storage",
+        ok: false,
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    try {
+      await this.jobRunner.ping?.();
+      checks.push({ name: "queue", ok: true, detail: this.jobRunner.name });
+    } catch (error) {
+      checks.push({
+        name: "queue",
+        ok: false,
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    checks.push({
+      name: "browser",
+      ok: Boolean(this.browser) || !this.config.browser.enabled,
+      detail: this.browser ? "playwright" : this.config.browser.enabled ? "unavailable" : "disabled",
+    });
+
+    return {
+      status: checks.every((check) => check.ok) ? "ready" : "degraded",
+      version: this.config.version,
+      checks,
     };
   }
 
