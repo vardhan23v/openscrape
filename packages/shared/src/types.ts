@@ -374,6 +374,19 @@ export interface MapResult {
   warnings: string[];
 }
 
+export interface SearchScrapeOptions {
+  formats?: OutputFormat[];
+  mode?: OutputMode;
+  onlyMainContent?: boolean;
+  includeLinks?: boolean;
+  includeImages?: boolean;
+  includeMetadata?: boolean;
+  includeStructuredData?: boolean;
+  render?: RenderMode;
+  timeoutMs?: number;
+  cache?: boolean;
+}
+
 export interface SearchRequest {
   query: string;
   limit: number;
@@ -381,6 +394,9 @@ export interface SearchRequest {
   language?: string;
   country?: string;
   safeSearch: boolean;
+  scrapeOptions?: SearchScrapeOptions;
+  /** Maximum number of results to scrape when scrapeOptions is set. */
+  scrapeLimit: number;
 }
 
 export interface SearchRequestInput {
@@ -390,6 +406,8 @@ export interface SearchRequestInput {
   language?: string;
   country?: string;
   safeSearch?: boolean;
+  scrapeOptions?: SearchScrapeOptions;
+  scrapeLimit?: number;
 }
 
 export interface SearchResultItem {
@@ -398,6 +416,8 @@ export interface SearchResultItem {
   snippet: string;
   position: number;
   sourceDomain?: string;
+  /** Present when scrapeOptions was supplied and this result was scraped. */
+  scraped?: ScrapeResult;
 }
 
 export interface SearchResult {

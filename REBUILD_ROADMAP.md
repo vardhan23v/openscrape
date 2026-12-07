@@ -124,7 +124,7 @@ Work items:
 
 **Progress (commit `15a1704`):** system endpoints, crawl error/status/delete
 aliases, batch scrape across REST/MCP/CLI/SDKs, readiness checks storage and
-queue. Verified with `pnpm typecheck`, `pnpm lint`, `pnpm test` (123 passed,
+queue. Verified with `pnpm typecheck`, `pnpm lint`, `pnpm test` (124 passed,
 3 skipped) and `pnpm test:python` (8 passed).
 
 **Exit criteria:** a Firecrawl-shaped request works through `/v2` for supported
@@ -133,16 +133,16 @@ than being silently ignored.
 
 ---
 
-## Phase 6 — Advanced features ⏳
+## Phase 6 — Advanced features 🚧
 
 **Goal:** close the highest-value product gaps.
 
 Work items:
 
-- [ ] Batch scrape: bounded concurrency, per-item results, partial failure,
-      cancellation, idempotency key.
-- [ ] Search `scrapeOptions`: scrape top N results; optional `question`/
-      `highlights` when an LLM is configured.
+- [x] Batch scrape: bounded concurrency, per-item results and partial failure
+      (idempotency key still pending).
+- [x] Search `scrapeOptions`: scrapes top N results (bounded by `scrapeLimit`).
+- [ ] Optional search `question`/`highlights` when an LLM is configured.
 - [ ] Search `sources` (web/news/images where provider allows), domain filters,
       `tbs` passthrough.
 - [ ] Crawl webhooks: `crawl.started`, `crawl.page`, `crawl.completed`,
@@ -207,7 +207,7 @@ items remain 🧪 until executed.
 | --- | --- |
 | `pnpm typecheck` | ✅ exit 0 |
 | `pnpm lint` | ✅ exit 0 |
-| `pnpm test` | ✅ 123 passed, 3 skipped |
+| `pnpm test` | ✅ 124 passed, 3 skipped |
 | `pnpm build` | ✅ previously verified |
 | `pnpm smoke` | ✅ previously 8/8 |
 | `pnpm test:python` | ✅ previously 6 passed |

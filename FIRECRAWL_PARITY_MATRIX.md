@@ -124,7 +124,7 @@ recorded in `AUDIT_REPORT.md`.
 | Domain filters | `includeDomains`/`excludeDomains` | — | ❌ | Feasible via query operators |
 | Time filter `tbs` | Yes | — | ❌ | Provider-dependent |
 | Location | Yes | `country` hint | 🟡 | |
-| Scrape results in one call | `scrapeOptions` | — | ❌ | High-value Phase 6 |
+| Scrape results in one call | `scrapeOptions` | `scrapeOptions` + `scrapeLimit` | ✅ | Top-N results scraped; per-result failures surface as warnings |
 | Result limits | up to 100 | up to 20 | 🟡 | Configurable |
 | Deduplication | Yes | URL-normalized dedupe | ✅ | |
 | Highlights by default | Yes | — | ❌ | LLM-backed |
@@ -229,7 +229,7 @@ crawl prompts, “meaningful change” judging, and any hosted-index search.
 | Core scrape (self-hostable) | 25% | ~80% |
 | Crawl lifecycle | 20% | ~75% |
 | Map | 10% | ~85% |
-| Search | 15% | ~55% |
+| Search | 15% | ~65% |
 | Extract | 10% | ~80% |
 | Interfaces (REST/MCP/CLI/SDK) | 10% | ~85% |
 | Operations (webhooks, readiness, metrics) | 10% | ~45% |

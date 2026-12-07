@@ -642,7 +642,35 @@ export class OpenScrapeEngine {
 
   async search(input: SearchRequestInput): Promise<SearchResult> {
     const request = SearchRequestSchema.parse(input);
-    return this.searchService.search(request);
+    const result = await this.searchService.search(request);
+    if (!request.scrapeOptions) return result;
+
+    const selected = result.results.slice(0, request.scrapeLimit);
+    if (selected.length < result.results.length) {
+      result.warnings.push(
+        `Only the first ${selected.length} of ${result.results.length} search results were scraped (scrapeLimit=${request.scrapeLimit}).`,
+      );
+    }
+
+    const limit = createLimiter(2);
+    await Promise.all(
+      selected.map((item) =>
+        limit(async () => {
+          try {
+            item.scraped = await this.scrape({ ...request.scrapeOptions, url: item.url });
+          } catch (error) {
+            const normalized = toOpenScrapeError(error);
+            result.warnings.push(
+              `Failed to scrape search result ${item.url}: ${
+                normalized.expose ? normalized.message : "internal error"
+              }`,
+            );
+          }
+        }),
+      ),
+    );
+
+    return result;
   }
 
   async extract(input: ExtractRequestInput): Promise<ExtractResult> {
@@ -954,6 +982,7 @@ export class OpenScrapeEngine {
       features: {
         ...health.features,
         batchScrape: true,
+        searchScrapeOptions: true,
         crawlErrors: true,
         webhooks: false,
         schedules: false,

@@ -286,6 +286,8 @@ program
   .argument("<query>", "Search query")
   .option("-l, --limit <n>", "maximum results", (value) => Number.parseInt(value, 10), 10)
   .option("-p, --provider <provider>", "duckduckgo, searxng, tavily, brave or mock")
+  .option("--scrape", "scrape the top results and include their Markdown")
+  .option("--scrape-limit <n>", "maximum results to scrape (1-10)", (value) => Number.parseInt(value, 10), 3)
   .option("--json-output", "shortcut for --json")
   .action(async (query: string, options, command: Command) => {
     try {
@@ -293,6 +295,9 @@ program
         query,
         limit: options.limit,
         ...(options.provider ? { provider: options.provider } : {}),
+        ...(options.scrape
+          ? { scrapeOptions: { formats: ["markdown" as const] }, scrapeLimit: options.scrapeLimit }
+          : {}),
       });
       if (jsonFlag(command) || options.jsonOutput) {
         printJson(result);

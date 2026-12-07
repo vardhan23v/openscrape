@@ -146,6 +146,19 @@ export const MapRequestSchema = z.object({
   timeoutMs: z.number().int().min(1000).max(120_000).default(30_000),
 });
 
+export const SearchScrapeOptionsSchema = z.object({
+  formats: z.array(OutputFormatSchema).min(1).max(4).optional(),
+  mode: OutputModeSchema.optional(),
+  onlyMainContent: z.boolean().optional(),
+  includeLinks: z.boolean().optional(),
+  includeImages: z.boolean().optional(),
+  includeMetadata: z.boolean().optional(),
+  includeStructuredData: z.boolean().optional(),
+  render: RenderModeSchema.optional(),
+  timeoutMs: z.number().int().min(1000).max(120_000).optional(),
+  cache: z.boolean().optional(),
+});
+
 export const SearchRequestSchema = z.object({
   query: z.string().min(1).max(1000),
   limit: z.number().int().min(1).max(20).default(10),
@@ -153,6 +166,10 @@ export const SearchRequestSchema = z.object({
   language: z.string().max(20).optional(),
   country: z.string().max(10).optional(),
   safeSearch: z.boolean().default(false),
+  scrapeOptions: SearchScrapeOptionsSchema.optional().describe(
+    "Scrape each search result and attach the document to it",
+  ),
+  scrapeLimit: z.number().int().min(1).max(10).default(3),
 });
 
 export const JsonSchemaSchema = z

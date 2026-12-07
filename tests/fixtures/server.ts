@@ -90,6 +90,27 @@ export async function startFixtureServer(): Promise<FixtureServer> {
           ),
         );
         return;
+      case "/search":
+        html(
+          200,
+          JSON.stringify({
+            query: url.searchParams.get("q") ?? "",
+            results: [
+              {
+                title: "OpenScrape Fixture Home",
+                url: `${base}/`,
+                content: "Fixture search result pointing at the home page.",
+              },
+              {
+                title: "About OpenScrape",
+                url: `${base}/about`,
+                content: "Fixture search result pointing at the about page.",
+              },
+            ],
+          }),
+          "application/json",
+        );
+        return;
       case "/about":
         html(
           200,
