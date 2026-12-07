@@ -169,7 +169,7 @@ is represented, never collapsed into success.
 
 Work items:
 
-- [ ] Fuzz/property tests for URL parsing, redirects, HTML cleaning.
+- [x] Fuzz/property tests for URL parsing, private-range classification and request validation.
 - [ ] Load/soak tests: queue backpressure, memory under repeated crawls.
 - [ ] Security regression suite expanded for `/v2`, batch, webhooks.
 - [ ] OpenTelemetry traces and Prometheus metrics.
