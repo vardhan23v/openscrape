@@ -280,3 +280,21 @@ Each commit must pass `pnpm typecheck`, `pnpm lint`, `pnpm test` (and
 - Managed multi-tenant billing/quotas.
 - Copying AGPL source. Compatibility is achieved through independent
   implementations of public API shapes and behavior.
+
+---
+
+## Website build (from the master engineering prompt)
+
+**Branch:** `website/design-build`
+**Deliverables added so far:**
+
+- Phase 0 — `WEBSITE_DESIGN_RESEARCH.md` (skill intake attempted; not verifiable here).
+- Phase 2/3 — design tokens, favicon, static page shell (home, features, how-it-works, architecture, security, roadmap, docs, playground, 404).
+- Serving fix + directory index support (`scripts/serve-web.ts`, `pnpm dev:web`).
+- Phase 3 content — getting-started and self-hosting pages.
+
+**Status:** in progress. Remaining: full homepage polish, docs page population,
+playground implementation, visual quality audit, final testing and deliverables.
+
+**Acceptance:** static site serves all routes with expected status codes;
+design tokens and content match verified claims; no fake live playground requests.
