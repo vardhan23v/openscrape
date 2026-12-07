@@ -23,6 +23,7 @@ export interface MapDependencies {
     finalUrl: string;
     title?: string;
     statusCode?: number;
+    success?: boolean;
     links: LinkInfo[];
   }>;
   fetchDocument: DocumentFetcher;
@@ -98,11 +99,16 @@ export async function mapSite(
   addUrl(seedUrl, "seed");
 
   let finalUrl = seedUrl;
-  let seedTitle: string | undefined;
+  let success = true;
   try {
     const seed = await deps.fetchLinks(seedUrl, signal);
     finalUrl = seed.finalUrl;
-    seedTitle = seed.title;
+    if (seed.success === false) {
+      success = false;
+      warnings.push(
+        `The seed page responded with HTTP ${seed.statusCode ?? "an error"}; discovered links may be incomplete.`,
+      );
+    }
     const existing = urls.get(seedUrl);
     if (existing && seed.title) existing.title = seed.title;
     for (const link of seed.links) {
@@ -110,6 +116,7 @@ export async function mapSite(
     }
   } catch (error) {
     if (signal.aborted) throw error;
+    success = false;
     warnings.push(
       `Could not fetch the seed page for link discovery: ${
         error instanceof Error ? error.message : String(error)
@@ -138,21 +145,17 @@ export async function mapSite(
   }
 
   if (request.includeLinks && request.maxDepth > 0) {
-    const seedLinks = urls.get(seedUrl);
-    void seedLinks;
     const queue: Array<{ url: string; depth: number }> = [];
-    if (seedTitle !== undefined || urls.size > 0) {
-      queue.push({ url: seedUrl, depth: 0 });
-    }
     const fetched = new Set<string>();
     const maxPageFetches = deps.maxPageFetches ?? Math.min(50, request.limit);
     const concurrency = Math.max(1, deps.concurrency ?? 5);
     let index = 0;
     let active = 0;
 
-    // Include already-discovered link URLs as crawl candidates at depth 1.
+    // The seed was already fetched above; queue its discovered links at depth 1
+    // instead of fetching the seed a second time.
     for (const [url, entry] of urls) {
-      if (entry.source === "link" && request.maxDepth > 1) {
+      if (entry.source === "link" && request.maxDepth >= 1) {
         queue.push({ url, depth: 1 });
       }
     }
@@ -223,11 +226,6 @@ export async function mapSite(
         `Link discovery stopped after ${maxPageFetches} page fetches. Sitemap results may be more complete.`,
       );
     }
-    if (queue.length > 0 && request.maxDepth > 1) {
-      warnings.push(
-        "Mapping crawls link layers up to maxDepth; increase maxDepth for deeper discovery.",
-      );
-    }
   }
 
   let resultUrls = [...urls.values()];
@@ -250,7 +248,7 @@ export async function mapSite(
   }
 
   return {
-    success: true,
+    success,
     url: request.url,
     finalUrl,
     total: resultUrls.length,

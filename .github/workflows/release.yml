@@ -26,21 +26,25 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
-          pnpm typecheck
-          pnpm lint
-          pnpm test
-          pnpm build
+          node --input-type=module -e "
+            import { readFileSync } from 'node:fs';
+            const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+            const tag = process.env.GITHUB_REF_NAME;
+            if (tag !== 'v' + version) {
+              console.error('Tag ' + tag + ' does not match package version v' + version);
+              process.exit(1);
+            }
+            console.log('Tag matches v' + version);
+          "
 
-      - name: Pack publishable packages
-        run: |
-          mkdir -p release
-          for dir in packages/* apps/*; do
-            (cd "$dir" && pnpm pack --pack-destination "$GITHUB_WORKSPACE/release")
-          done
+      - name: Verify and pack
+        run: node scripts/release.mjs
 
       - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: release/*.tgz
@@ -48,11 +52,9 @@ jobs:
 
       # Optional npm publishing. Configure NPM_TOKEN and set PUBLISH_NPM=true.
       - name: Publish to npm
-        if: ${{ vars.PUBLISH_NPM == 'true' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/') && vars.PUBLISH_NPM == 'true' }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           pnpm config set //registry.npmjs.org/:_authToken "$NODE_AUTH_TOKEN"
-          for dir in packages/* apps/*; do
-            (cd "$dir" && pnpm publish --access public --no-git-checks)
-          done
+          pnpm -r publish --access public --no-git-checks --tag latest

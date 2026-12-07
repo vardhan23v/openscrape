@@ -83,11 +83,17 @@ export async function crawlSite(
 ): Promise<CrawlOutcome> {
   const logger = deps.logger?.child({ component: "crawler" }) ?? noopLogger;
   const signal = deps.signal;
-  const seeds = resolveSeedUrls(request);
+  const allSeeds = resolveSeedUrls(request);
+  const seeds = allSeeds.slice(0, request.limit);
   const seedHosts = new Set(seeds.map((seed) => getDomain(seed)));
   const warnings: string[] = [];
   const errors: Array<{ url: string; error: string }> = [];
   const sitemaps: string[] = [];
+  if (allSeeds.length > seeds.length) {
+    warnings.push(
+      `Only the first ${seeds.length} of ${allSeeds.length} seed URLs were crawled (limit=${request.limit}).`,
+    );
+  }
 
   const pages: CrawlPage[] = [];
   const seen = new Set<string>(seeds);
@@ -154,23 +160,29 @@ export async function crawlSite(
   }
 
   if (request.sitemap && request.maxDepth > 0) {
-    try {
-      const discovery = await discoverSitemapEntries(deps.fetchDocument, seeds[0]!, {
-        limit: Math.min(request.limit * 5, 5000),
-        timeoutMs: request.timeoutMs,
-        signal,
-        logger,
-      });
-      sitemaps.push(...discovery.sitemaps);
-      warnings.push(...discovery.warnings);
-      for (const entry of discovery.entries) {
-        if (seen.size >= request.limit) break;
-        enqueue(entry.url, 1);
+    const sitemapSeeds = [...new Set(seeds.map((seed) => new URL(seed).origin))];
+    for (const sitemapSeed of sitemapSeeds) {
+      if (seen.size >= request.limit) break;
+      try {
+        const discovery = await discoverSitemapEntries(deps.fetchDocument, sitemapSeed, {
+          limit: Math.min(request.limit * 5, 5000),
+          timeoutMs: request.timeoutMs,
+          signal,
+          logger,
+        });
+        sitemaps.push(...discovery.sitemaps);
+        warnings.push(...discovery.warnings);
+        for (const entry of discovery.entries) {
+          if (seen.size >= request.limit) break;
+          enqueue(entry.url, 1);
+        }
+      } catch (error) {
+        warnings.push(
+          `Sitemap discovery failed for ${sitemapSeed}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
       }
-    } catch (error) {
-      warnings.push(
-        `Sitemap discovery failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
     }
   }
 
@@ -179,10 +191,24 @@ export async function crawlSite(
   const throttle = async (url: string): Promise<void> => {
     if (request.delayMs <= 0) return;
     const domain = getDomain(url);
-    const last = lastRequestAt.get(domain) ?? 0;
-    const wait = request.delayMs - (Date.now() - last);
+    const now = Date.now();
+    // Reserve the next slot atomically so concurrent workers cannot both start
+    // at the same time after observing the same previous timestamp.
+    const next = Math.max(now, lastRequestAt.get(domain) ?? 0);
+    lastRequestAt.set(domain, next + request.delayMs);
+    const wait = next - now;
     if (wait > 0) await sleep(wait, signal);
-    lastRequestAt.set(domain, Date.now());
+  };
+
+  const persistPage = async (page: CrawlPage): Promise<void> => {
+    try {
+      await deps.onPage?.(page);
+    } catch (error) {
+      logger.error("Failed to persist crawl page", {
+        url: page.url,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   };
 
   const handlePage = async (item: { url: string; depth: number }): Promise<void> => {
@@ -199,7 +225,7 @@ export async function crawlSite(
           async () => {
             throwIfAborted(signal);
             const scraped = await deps.scrapePage(item.url, request, signal ?? new AbortController().signal);
-            if (scraped.statusCode && scraped.statusCode >= 500) {
+            if (scraped.statusCode && (scraped.statusCode >= 500 || scraped.statusCode === 429)) {
               throw new OpenScrapeError(
                 "HTTP_ERROR",
                 `Server error HTTP ${scraped.statusCode} for ${item.url}`,
@@ -224,8 +250,37 @@ export async function crawlSite(
           },
         );
 
+        if (result.statusCode && result.statusCode >= 400) {
+          throw new OpenScrapeError(
+            "HTTP_ERROR",
+            `Target returned HTTP ${result.statusCode} for ${item.url}`,
+            { retryable: result.statusCode === 429 || result.statusCode === 503 },
+          );
+        }
+
+        // A same-domain seed may redirect off-site; never persist that content
+        // under the crawl's scope.
+        const finalUrl = result.finalUrl || item.url;
+        if (request.sameDomain && !domainAllowed(finalUrl)) {
+          const page: CrawlPage = {
+            url: item.url,
+            depth: item.depth,
+            status: "skipped",
+            statusCode: result.statusCode,
+            error: `Redirected outside crawl scope: ${finalUrl}`,
+            tookMs: Date.now() - pageStarted,
+          };
+          pages.push(page);
+          skipped += 1;
+          warnings.push(
+            `Skipped ${item.url} because it redirected outside the allowed domain (${finalUrl}).`,
+          );
+          await persistPage(page);
+          return;
+        }
+
         const page: CrawlPage = {
-          url: item.url,
+          url: finalUrl,
           depth: item.depth,
           status: "completed",
           statusCode: result.statusCode,
@@ -244,7 +299,7 @@ export async function crawlSite(
           enqueue(link.url, item.depth + 1);
         }
 
-        await deps.onPage?.(page);
+        await persistPage(page);
       } catch (error) {
         if (signal?.aborted || (isOpenScrapeError(error) && error.code === "CANCELLED")) {
           cancelled = true;
@@ -266,7 +321,7 @@ export async function crawlSite(
           failed += 1;
           errors.push({ url: item.url, error: message });
         }
-        await deps.onPage?.(page);
+        await persistPage(page);
       } finally {
         emitProgress();
       }

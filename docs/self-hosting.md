@@ -4,9 +4,13 @@
 
 ```bash
 cp .env.example .env
-# edit keys and options
+# Set OPENSCRAPE_API_KEYS in .env. Compose requires it for the public API and
+# MCP listeners and fails fast when it is missing.
 docker compose up -d --build
 ```
+
+Both containers bind `0.0.0.0` inside the container and require the same
+`OPENSCRAPE_API_KEYS` value. Put a reverse proxy in front for TLS.
 
 Services:
 

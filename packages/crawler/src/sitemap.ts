@@ -146,7 +146,7 @@ export async function discoverSitemapEntries(
         if (entries.length >= limit) break;
         let absolute: string;
         try {
-          absolute = new URL(entry.url, seedUrl).toString();
+          absolute = new URL(entry.url, sitemapUrl).toString();
           if (!/^https?:/i.test(absolute)) continue;
         } catch {
           continue;

@@ -86,6 +86,31 @@ describe("browser rendering", () => {
     expect(secondFixture.requests.some((path) => path === "/fetch")).toBe(false);
   });
 
+  it("blocks subresources whose hostname is not allowlisted", async () => {
+    const restricted = createBrowserManager({
+      headless: true,
+      timeoutMs: 30_000,
+      maxConcurrency: 1,
+      blockAds: true,
+      allowPrivateNetwork: false,
+      allowedPorts: [fixture.port, secondFixture.port],
+      allowedHosts: ["127.0.0.1"],
+    });
+    try {
+      const target = `http://localhost:${secondFixture.port}`;
+      const rendered = await restricted.render({
+        url: `${fixture.baseUrl}/resource?target=${encodeURIComponent(target)}`,
+        waitForTimeout: 800,
+      });
+      expect(rendered.html).toContain("Resource Fixture");
+      expect(rendered.html).toContain("blocked");
+      expect(secondFixture.requests.some((path) => path === "/image.png")).toBe(false);
+      expect(secondFixture.requests.some((path) => path === "/fetch")).toBe(false);
+    } finally {
+      await restricted.close();
+    }
+  });
+
   it("scrapes a JavaScript page through automatic browser fallback", async () => {
     const result = await scraper.scrape(
       ScrapeRequestSchema.parse({

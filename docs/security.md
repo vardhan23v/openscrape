@@ -34,17 +34,17 @@ Every HTTP fetch calls `validateUrlForFetch`:
 5. Enforce the allowed-port list (default `80,443`) unless private networking or a host allowlist applies.
 6. Reject blocked hostnames: `localhost`, `*.localhost`, `*.local`, `metadata.google.internal`, etc.
 7. Detect IPv4 obfuscation: integer (`2130706433`), hex (`0x7f.0.0.1`) and octal (`0177.0.0.1`).
-8. Classify IPv4/IPv6 addresses: loopback, private, link-local, CGNAT, multicast, documentation, benchmarking, Teredo, NAT64, 6to4, ULA and more.
+8. Classify IPv4/IPv6 addresses: loopback, private, link-local, CGNAT, multicast, documentation, benchmarking, Teredo, NAT64, 6to4, ULA, and IPv4 embedded in IPv6 (mapped, compatible, translated and 6to4 forms).
 9. Resolve DNS and reject if **any** answer is private/reserved.
 10. Pin validated addresses for the actual connection through a guarded lookup.
 
-Redirects are followed manually. **Every hop is re-validated**, so an external URL cannot redirect into the internal network.
+Redirects are followed manually. **Every hop is re-validated**, so an external URL cannot redirect into the internal network. When a redirect changes origin, caller-supplied `Authorization`, `Cookie` and proxy credentials are dropped.
 
-Browser rendering applies the same rules to the top-level URL and every subresource via route interception. Unsafe schemes, private hosts, metadata addresses and ad/tracker hosts are aborted.
+Browser rendering applies the same rules to the top-level URL and every subresource. Chromium is launched through a loopback forward proxy that resolves and pins the validated address for each HTTP request, CONNECT tunnel and WebSocket upgrade; Playwright route interception remains as defense in depth.
 
 ## DNS rebinding
 
-A naive check resolves DNS, validates, then lets the HTTP stack resolve again — allowing a rebinding attack. OpenScrape installs a custom Undici lookup that re-validates the address at connection time and returns only validated IPs. The browser route guard validates each request host, with a short-lived host decision cache.
+A naive check resolves DNS, validates, then lets the HTTP stack resolve again — allowing a rebinding attack. OpenScrape installs a custom Undici lookup that re-validates the address at connection time and returns only validated IPs. For the browser, the forward proxy resolves each hostname, validates it, and connects to the exact vetted IP, so Chromium never performs its own DNS lookup for proxied traffic. The Playwright route guard validates each request host as a second layer.
 
 ## Resource limits
 

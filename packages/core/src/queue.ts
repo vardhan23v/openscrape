@@ -70,6 +70,7 @@ export class RedisJobRunner implements JobRunner {
     concurrency: number,
     handler: (jobId: string) => Promise<void>,
     logger: Logger,
+    onFailure?: (jobId: string, message: string) => Promise<void> | void,
   ): Promise<RedisJobRunner> {
     let bullmq: typeof import("bullmq");
     let ioredisModule: Record<string, unknown>;
@@ -110,12 +111,36 @@ export class RedisJobRunner implements JobRunner {
       },
       { connection: connection as never, concurrency: Math.max(1, concurrency) },
     );
-    worker.on("failed", (job: { id?: string } | undefined, error: Error) => {
-      logger.error("Queued crawl job failed", {
-        jobId: job?.id,
-        error: error.message,
-      });
-    });
+    worker.on(
+      "failed",
+      (job: { id?: string; data?: { jobId?: string } } | undefined, error: Error) => {
+        const jobId = job?.data?.jobId;
+        logger.error("Queued crawl job failed", {
+          jobId: jobId ?? job?.id,
+          error: error.message,
+        });
+        if (jobId && onFailure) {
+          void Promise.resolve(onFailure(jobId, error.message)).catch((failureError) => {
+            logger.error("Could not persist failed crawl job", {
+              jobId,
+              error:
+                failureError instanceof Error ? failureError.message : String(failureError),
+            });
+          });
+        }
+      },
+    );
+    worker.on(
+      "stalled",
+      (jobId: string) => {
+        logger.error("Queued crawl job stalled", { jobId });
+        if (onFailure) {
+          void Promise.resolve(
+            onFailure(jobId, "Crawl worker stalled; the job was abandoned."),
+          ).catch(() => undefined);
+        }
+      },
+    );
     worker.on("error", (error: Error) => {
       logger.error("Queue worker error", { error: error.message });
     });

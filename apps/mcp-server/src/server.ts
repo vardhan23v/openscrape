@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -61,9 +61,10 @@ function textResult(value: unknown, extraNote?: string): {
 
 function errorResult(error: unknown): never {
   if (isOpenScrapeError(error)) {
-    throw new Error(`[${error.code}] ${error.message}`);
+    const message = error.expose ? error.message : "Internal server error";
+    throw new Error(`[${error.code}] ${message}`);
   }
-  throw new Error(error instanceof Error ? error.message : String(error));
+  throw new Error("Internal server error");
 }
 
 function summarizeCrawl(job: {
@@ -101,14 +102,25 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
     name: string,
     description: string,
     inputSchema: Record<string, z.ZodType>,
-    handler: (args: Record<string, unknown>) => Promise<unknown>,
+    handler: (args: Record<string, unknown>, extra?: { signal?: AbortSignal }) => Promise<unknown>,
+    annotations?: {
+      readOnlyHint?: boolean;
+      destructiveHint?: boolean;
+      idempotentHint?: boolean;
+      openWorldHint?: boolean;
+    },
   ): void => {
     server.registerTool(
       name,
-      { title: name, description, inputSchema },
-      async (args: Record<string, unknown>) => {
+      {
+        title: name,
+        description,
+        inputSchema,
+        ...(annotations ? { annotations } : {}),
+      },
+      async (args: Record<string, unknown>, extra: { signal?: AbortSignal }) => {
         try {
-          const result = await handler(args ?? {});
+          const result = await handler(args ?? {}, extra);
           if (
             result &&
             typeof result === "object" &&
@@ -134,6 +146,7 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
       const result = await engine.scrape(request);
       return textResult(result, UNTRUSTED_NOTE);
     },
+    { readOnlyHint: true, openWorldHint: true },
   );
 
   tool(
@@ -145,6 +158,7 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
       const job = await engine.crawl(request);
       return textResult(job, summarizeCrawl(job));
     },
+    { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   );
 
   tool(
@@ -153,8 +167,9 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
     MapRequestSchema.shape as Record<string, z.ZodType>,
     async (args) => {
       const request = MapRequestSchema.parse(args);
-      return textResult(await engine.map(request));
+      return textResult(await engine.map(request), UNTRUSTED_NOTE);
     },
+    { readOnlyHint: true, openWorldHint: true },
   );
 
   tool(
@@ -163,8 +178,9 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
     SearchRequestSchema.shape as Record<string, z.ZodType>,
     async (args) => {
       const request = SearchRequestSchema.parse(args);
-      return textResult(await engine.search(request));
+      return textResult(await engine.search(request), UNTRUSTED_NOTE);
     },
+    { readOnlyHint: true, openWorldHint: true },
   );
 
   tool(
@@ -173,8 +189,9 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
     ExtractRequestSchema.shape as Record<string, z.ZodType>,
     async (args) => {
       const request = ExtractRequestSchema.parse(args);
-      return textResult(await engine.extract(request));
+      return textResult(await engine.extract(request), UNTRUSTED_NOTE);
     },
+    { readOnlyHint: true, openWorldHint: true },
   );
 
   tool(
@@ -199,6 +216,7 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
       });
       return textResult(result, UNTRUSTED_NOTE);
     },
+    { readOnlyHint: true },
   );
 
   tool(
@@ -209,8 +227,9 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
     },
     async (args) => {
       const id = z.string().min(1).parse(args.id);
-      return textResult(await engine.cancelCrawl(id));
+      return textResult(await engine.cancelCrawl(id), UNTRUSTED_NOTE);
     },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
   );
 
   tool(
@@ -219,8 +238,9 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
     LinksRequestSchema.shape as Record<string, z.ZodType>,
     async (args) => {
       const request = LinksRequestSchema.parse(args);
-      return textResult(await engine.getLinks(request));
+      return textResult(await engine.getLinks(request), UNTRUSTED_NOTE);
     },
+    { readOnlyHint: true, openWorldHint: true },
   );
 
   tool(
@@ -231,6 +251,7 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
       const request = BrowserActionRequestSchema.parse(args);
       return textResult(await engine.browserAction(request), UNTRUSTED_NOTE);
     },
+    { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   );
 
   tool(
@@ -251,10 +272,13 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
         bytes: Math.round((result.screenshot.base64.length * 3) / 4),
         tookMs: result.tookMs,
         warnings: result.warnings,
+        untrusted: true,
+        note: UNTRUSTED_NOTE,
       };
       return {
         content: [
           { type: "text" as const, text: JSON.stringify(meta, null, 2) },
+          { type: "text" as const, text: UNTRUSTED_NOTE },
           {
             type: "image" as const,
             data: result.screenshot.base64,
@@ -264,16 +288,21 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
         structuredContent: meta as unknown as Record<string, unknown>,
       };
     },
+    { readOnlyHint: true, openWorldHint: true },
   );
 
   return { server, engine };
 }
 
 function safeCompare(a: string, b: string): boolean {
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  if (left.length !== right.length) return false;
+  // Hash first so the comparison never leaks key length through timing.
+  const left = createHash("sha256").update(a).digest();
+  const right = createHash("sha256").update(b).digest();
   return timingSafeEqual(left, right);
+}
+
+function isLoopbackHost(host: string): boolean {
+  return host === "127.0.0.1" || host === "::1" || host === "localhost";
 }
 
 function readBody(req: IncomingMessage, maxBytes = 4 * 1024 * 1024): Promise<string> {
@@ -281,26 +310,31 @@ function readBody(req: IncomingMessage, maxBytes = 4 * 1024 * 1024): Promise<str
     let size = 0;
     let settled = false;
     const chunks: Buffer[] = [];
+    const finish = (error?: unknown): void => {
+      if (settled) return;
+      settled = true;
+      if (error) reject(error);
+      else resolve(Buffer.concat(chunks).toString("utf8"));
+    };
     req.on("data", (chunk: Buffer) => {
       if (settled) return;
       size += chunk.length;
       if (size > maxBytes) {
-        settled = true;
-        req.pause();
-        reject(new OpenScrapeError("TOO_LARGE", "Request body is too large"));
+        finish(new OpenScrapeError("TOO_LARGE", "Request body is too large"));
+        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on("end", () => {
-      if (settled) return;
-      settled = true;
-      resolve(Buffer.concat(chunks).toString("utf8"));
-    });
-    req.on("error", (error) => {
-      if (settled) return;
-      settled = true;
-      reject(error);
+    req.on("end", () => finish());
+    req.on("error", (error) => finish(error));
+    req.on("aborted", () =>
+      finish(new OpenScrapeError("CANCELLED", "Client aborted the request")),
+    );
+    req.on("close", () => {
+      if (!req.complete) {
+        finish(new OpenScrapeError("CANCELLED", "Client closed the connection"));
+      }
     });
   });
 }
@@ -333,12 +367,25 @@ export async function startHttpMcpServer(
     server: McpServer;
     createdAt: number;
     lastUsed: number;
+    /** Requests currently executing; active sessions are never swept or evicted. */
+    inFlight: number;
   }
   const transports = new Map<string, SessionEntry>();
   const stateful = config.mcp.sessionMode !== "stateless";
-  const requireAuth = config.auth.apiKeys.length > 0;
+  const requireAuth = config.auth.required;
   const idleTimeoutMs = config.mcp.sessionIdleTimeoutMs;
   const maxSessions = config.mcp.maxSessions;
+
+  if (
+    !requireAuth &&
+    !config.auth.allowUnauthenticated &&
+    !isLoopbackHost(config.mcp.host)
+  ) {
+    throw new Error(
+      `Refusing to start an unauthenticated MCP HTTP listener on ${config.mcp.host}. ` +
+        "Set OPENSCRAPE_API_KEYS, or set OPENSCRAPE_ALLOW_UNAUTHENTICATED=true to explicitly opt in.",
+    );
+  }
 
   if (!requireAuth) {
     logger.warn(
@@ -359,6 +406,7 @@ export async function startHttpMcpServer(
     let oldestKey: string | undefined;
     let oldest = Number.POSITIVE_INFINITY;
     for (const [key, entry] of transports) {
+      if (entry.inFlight > 0) continue;
       if (entry.lastUsed < oldest) {
         oldest = entry.lastUsed;
         oldestKey = key;
@@ -372,6 +420,8 @@ export async function startHttpMcpServer(
   const sweep = setInterval(() => {
     const cutoff = Date.now() - idleTimeoutMs;
     for (const [key, entry] of transports) {
+      // Never terminate a session while a tool call or SSE stream is active.
+      if (entry.inFlight > 0) continue;
       if (entry.lastUsed < cutoff) {
         void closeSession(key);
       }
@@ -392,8 +442,36 @@ export async function startHttpMcpServer(
     return config.auth.apiKeys.some((candidate) => safeCompare(candidate, key));
   };
 
-  const cors = (res: ServerResponse): void => {
-    res.setHeader("access-control-allow-origin", "*");
+  const corsOrigins =
+    config.server.corsOrigins.length > 0
+      ? config.server.corsOrigins
+      : config.mcp.allowedOrigins ?? [];
+  const defaultAllowedHosts = [
+    "localhost",
+    "127.0.0.1",
+    "::1",
+    `localhost:${config.mcp.port}`,
+    `127.0.0.1:${config.mcp.port}`,
+    `[::1]:${config.mcp.port}`,
+  ];
+  if (!["0.0.0.0", "::", "127.0.0.1", "::1", "localhost"].includes(config.mcp.host)) {
+    defaultAllowedHosts.push(config.mcp.host, `${config.mcp.host}:${config.mcp.port}`);
+  }
+  const allowedHosts =
+    (config.mcp.allowedHosts?.length ?? 0) > 0
+      ? config.mcp.allowedHosts!
+      : defaultAllowedHosts;
+  const allowedOrigins =
+    config.server.corsOrigins.length > 0
+      ? config.server.corsOrigins
+      : config.mcp.allowedOrigins ?? [];
+  const cors = (res: ServerResponse, origin?: string): void => {
+    // Only reflect an explicit allowlist. Omitting Access-Control-Allow-Origin
+    // prevents arbitrary websites from reading MCP responses.
+    if (origin && corsOrigins.includes(origin)) {
+      res.setHeader("access-control-allow-origin", origin);
+      res.setHeader("vary", "origin");
+    }
     res.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
     res.setHeader(
       "access-control-allow-headers",
@@ -403,7 +481,7 @@ export async function startHttpMcpServer(
   };
 
   const httpServer = createServer(async (req, res) => {
-    cors(res);
+    cors(res, typeof req.headers.origin === "string" ? req.headers.origin : undefined);
     try {
       const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
 
@@ -414,6 +492,15 @@ export async function startHttpMcpServer(
       }
 
       if (url.pathname === "/health") {
+        // Keep the probe public for orchestrators, but only expose capability
+        // details to authenticated callers.
+        if (!authorized(req)) {
+          sendJson(res, 200, {
+            success: true,
+            data: { status: "ok", version: config.version },
+          });
+          return;
+        }
         sendJson(res, 200, { success: true, data: await engine.health() });
         return;
       }
@@ -437,15 +524,27 @@ export async function startHttpMcpServer(
           rpcError(res, 405, -32000, "Method not allowed in stateless mode");
           return;
         }
-        const existing = sessionKey ? transports.get(sessionKey) : undefined;
-        if (!existing || !sessionKey) {
+        if (!sessionKey) {
+          // Streamable HTTP distinguishes a missing session id (400) from an
+          // unknown/expired one (404).
+          rpcError(res, 400, -32000, "Bad Request: missing mcp-session-id header");
+          return;
+        }
+        const existing = transports.get(sessionKey);
+        if (!existing) {
           rpcError(res, 404, -32001, "Session not found");
           return;
         }
         existing.lastUsed = Date.now();
-        await existing.transport.handleRequest(req, res);
-        if (req.method === "DELETE") {
-          await closeSession(sessionKey);
+        existing.inFlight += 1;
+        try {
+          await existing.transport.handleRequest(req, res);
+        } finally {
+          existing.inFlight = Math.max(0, existing.inFlight - 1);
+          existing.lastUsed = Date.now();
+          if (req.method === "DELETE") {
+            await closeSession(sessionKey);
+          }
         }
         return;
       }
@@ -480,7 +579,13 @@ export async function startHttpMcpServer(
       if (stateful && sessionKey && transports.has(sessionKey)) {
         const existing = transports.get(sessionKey)!;
         existing.lastUsed = Date.now();
-        await existing.transport.handleRequest(req, res, body);
+        existing.inFlight += 1;
+        try {
+          await existing.transport.handleRequest(req, res, body);
+        } finally {
+          existing.inFlight = Math.max(0, existing.inFlight - 1);
+          existing.lastUsed = Date.now();
+        }
         return;
       }
 
@@ -500,6 +605,9 @@ export async function startHttpMcpServer(
       const bundle = createMcpServer({ engine, logger });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: stateful ? () => randomUUID() : undefined,
+        enableDnsRebindingProtection: true,
+        allowedHosts,
+        ...(allowedOrigins.length > 0 ? { allowedOrigins } : {}),
         ...(stateful
           ? {
               onsessioninitialized: (id: string) => {
@@ -509,6 +617,7 @@ export async function startHttpMcpServer(
                   server: bundle.server,
                   createdAt: now,
                   lastUsed: now,
+                  inFlight: 1,
                 });
                 logger.debug("MCP session initialized", { sessionId: id });
               },
@@ -531,6 +640,14 @@ export async function startHttpMcpServer(
         await transport.close().catch(() => undefined);
         await bundle.server.close().catch(() => undefined);
         throw error;
+      }
+
+      if (stateful && transport.sessionId) {
+        const entry = transports.get(transport.sessionId);
+        if (entry) {
+          entry.inFlight = Math.max(0, entry.inFlight - 1);
+          entry.lastUsed = Date.now();
+        }
       }
 
       if (!stateful) {
@@ -566,6 +683,9 @@ export async function startHttpMcpServer(
     httpServer.once("error", reject);
     httpServer.listen(config.mcp.port, config.mcp.host, () => resolve());
   });
+  httpServer.headersTimeout = 15_000;
+  httpServer.requestTimeout = 180_000;
+  httpServer.keepAliveTimeout = 5_000;
 
   logger.info("OpenScrape MCP HTTP server listening", {
     host: config.mcp.host,
@@ -590,7 +710,10 @@ export async function startHttpMcpServer(
 
 export async function runMcpServer(): Promise<void> {
   const config = loadConfig();
-  const logger = createLogger(config);
+  // stdout is reserved for the JSON-RPC stream on stdio transports.
+  const logger = createLogger(config, {
+    destination: config.mcp.transport === "stdio" ? "stderr" : "stdout",
+  });
   const engine = await createEngine({ config, logger });
   await engine.recoverCrawls().catch((error: unknown) => {
     logger.warn("Could not recover persisted crawl jobs", {
@@ -612,8 +735,10 @@ export async function runMcpServer(): Promise<void> {
 
   const bundle = createMcpServer({ engine, logger });
   const transport = new StdioServerTransport();
+  transport.onclose = () => {
+    void engine.close().catch(() => undefined);
+  };
   await bundle.server.connect(transport);
-  // stdout is reserved for the JSON-RPC protocol; logs go to stderr.
   logger.info("OpenScrape MCP server connected over stdio");
 
   const shutdown = async (): Promise<void> => {

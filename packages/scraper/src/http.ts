@@ -1,4 +1,5 @@
 import { Agent, fetch as undiciFetch } from "undici";
+import { gunzipSync } from "node:zlib";
 import {
   OpenScrapeError,
   createGuardedLookup,
@@ -22,6 +23,25 @@ const TEXT_CONTENT_TYPES = [
   "text/csv",
   "application/pdf",
 ];
+
+/** Headers that must never be forwarded verbatim, regardless of redirect. */
+const HOP_BY_HOP_HEADERS = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-connection",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+  "proxy-authorization",
+  "proxy-authenticate",
+  "host",
+  "content-length",
+  "expect",
+]);
+
+/** Caller credentials that are dropped when a redirect changes origin. */
+const CREDENTIAL_HEADERS = new Set(["authorization", "cookie", "cookie2"]);
 
 export interface HttpFetchOptions {
   timeoutMs: number;
@@ -76,8 +96,29 @@ function headerCharset(contentType: string): string | undefined {
   return match?.[1];
 }
 
+function bomCharset(buffer: Buffer): string | undefined {
+  if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
+    return "utf-8";
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) return "utf-16le";
+  if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) return "utf-16be";
+  return undefined;
+}
+
+function metaCharset(buffer: Buffer): string | undefined {
+  // Only scan the ASCII-compatible head; the declaration must appear early.
+  const head = buffer.subarray(0, 4096).toString("latin1");
+  const direct = head.match(/<meta[^>]+charset\s*=\s*["']?\s*([a-z0-9_-]+)/i);
+  if (direct) return direct[1]?.toLowerCase();
+  const equiv = head.match(
+    /<meta[^>]+http-equiv\s*=\s*["']?content-type["']?[^>]*content\s*=\s*["'][^"']*charset\s*=\s*([a-z0-9_-]+)/i,
+  );
+  return equiv?.[1]?.toLowerCase();
+}
+
 export function decodeBody(buffer: Buffer, contentType: string): string {
-  const charset = headerCharset(contentType)?.toLowerCase();
+  const charset =
+    bomCharset(buffer) ?? headerCharset(contentType)?.toLowerCase() ?? metaCharset(buffer);
   const candidates = charset ? [charset, "utf-8"] : ["utf-8"];
   for (const candidate of candidates) {
     try {
@@ -87,6 +128,22 @@ export function decodeBody(buffer: Buffer, contentType: string): string {
     }
   }
   return buffer.toString("utf8");
+}
+
+/** Best-effort HTML detection independent of the declared Content-Type. */
+export function looksLikeHtml(buffer: Buffer): boolean {
+  const sample = buffer
+    .subarray(0, 512)
+    .toString("utf8")
+    .replace(/^\uFEFF/, "")
+    .trimStart()
+    .toLowerCase();
+  return (
+    sample.startsWith("<!doctype html") ||
+    sample.startsWith("<html") ||
+    /<head[\s>]/.test(sample) ||
+    /<body[\s>]/.test(sample)
+  );
 }
 
 function mapNetworkError(error: unknown, url: string): OpenScrapeError {
@@ -150,20 +207,36 @@ function createDeadline(
 }
 
 export class SafeHttpClient {
-  private readonly agent: Agent;
+  private readonly agents = new Map<string, Agent>();
+  private readonly defaultOptions: HttpFetchOptions;
 
-  constructor(private readonly defaultOptions: HttpFetchOptions) {
-    this.agent = new Agent({
-      connect: {
-        timeout: Math.min(defaultOptions.timeoutMs, 30_000),
-        lookup: createGuardedLookup(defaultOptions.security) as never,
-      },
-      headersTimeout: defaultOptions.timeoutMs,
-      bodyTimeout: defaultOptions.timeoutMs,
-      keepAliveTimeout: 10_000,
-      keepAliveMaxTimeout: 30_000,
-      connections: 32,
-    });
+  constructor(defaultOptions: HttpFetchOptions) {
+    this.defaultOptions = defaultOptions;
+  }
+
+  private agentFor(security: UrlSecurityOptions, timeoutMs: number): Agent {
+    const connectTimeout = Math.min(timeoutMs, 30_000);
+    const key = `${connectTimeout}|${JSON.stringify({
+      allowPrivateNetwork: security.allowPrivateNetwork === true,
+      allowedPorts: [...(security.allowedPorts ?? [])].sort((a, b) => a - b),
+      allowedHosts: [...(security.allowedHosts ?? [])].map((host) => host.toLowerCase()).sort(),
+    })}`;
+    let agent = this.agents.get(key);
+    if (!agent) {
+      agent = new Agent({
+        connect: {
+          timeout: connectTimeout,
+          lookup: createGuardedLookup(security) as never,
+        },
+        headersTimeout: timeoutMs,
+        bodyTimeout: timeoutMs,
+        keepAliveTimeout: 10_000,
+        keepAliveMaxTimeout: 30_000,
+        connections: 32,
+      });
+      this.agents.set(key, agent);
+    }
+    return agent;
   }
 
   async fetchPage(url: string, options: Partial<HttpFetchOptions> = {}): Promise<HttpFetchResult> {
@@ -172,11 +245,23 @@ export class SafeHttpClient {
     let currentUrl = url;
     let method = config.method ?? "GET";
     let requestBody = config.body;
+    const chainStartedAt = Date.now();
+    let initialOrigin: string | undefined;
 
     for (let hop = 0; hop <= config.maxRedirects; hop += 1) {
       // Validate the initial URL and every redirect target (SSRF protection).
       await validateUrlForFetch(currentUrl, config.security);
-      const { signal, cleanup } = createDeadline(config.timeoutMs, config.signal);
+      initialOrigin ??= new URL(currentUrl).origin;
+      // Bound the whole redirect chain by the advertised timeout, not each hop.
+      const remaining = config.timeoutMs - (Date.now() - chainStartedAt);
+      if (remaining <= 0) {
+        throw new OpenScrapeError(
+          "TIMEOUT",
+          `Request timed out after ${config.timeoutMs}ms`,
+          { retryable: true },
+        );
+      }
+      const { signal, cleanup } = createDeadline(remaining, config.signal);
       try {
         const headers: Record<string, string> = {
           "user-agent": config.userAgent,
@@ -191,9 +276,17 @@ export class SafeHttpClient {
             throw new OpenScrapeError("VALIDATION_ERROR", `Invalid header value for ${key}`);
           }
         }
-        // Never allow callers to override the connection target.
-        delete headers.host;
-        delete headers.Host;
+        // Strip framing/hop-by-hop headers, and drop caller credentials when a
+        // redirect leaves the original origin.
+        const crossOrigin = new URL(currentUrl).origin !== initialOrigin;
+        for (const key of Object.keys(headers)) {
+          const lower = key.toLowerCase();
+          if (HOP_BY_HOP_HEADERS.has(lower)) {
+            delete headers[key];
+          } else if (crossOrigin && CREDENTIAL_HEADERS.has(lower)) {
+            delete headers[key];
+          }
+        }
 
         let response: Awaited<ReturnType<typeof undiciFetch>>;
         try {
@@ -202,7 +295,7 @@ export class SafeHttpClient {
             headers,
             body: requestBody,
             redirect: "manual",
-            dispatcher: this.agent,
+            dispatcher: this.agentFor(config.security, config.timeoutMs),
             signal,
           });
         } catch (error) {
@@ -271,24 +364,53 @@ export class SafeHttpClient {
         const chunks: Uint8Array[] = [];
         let total = 0;
         if (reader) {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            total += value.byteLength;
-            if (total > config.maxBytes) {
-              await reader.cancel().catch(() => undefined);
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              total += value.byteLength;
+              if (total > config.maxBytes) {
+                await reader.cancel().catch(() => undefined);
+                throw new OpenScrapeError(
+                  "TOO_LARGE",
+                  `Response exceeds the ${config.maxBytes} byte limit`,
+                  { details: { maxBytes: config.maxBytes } },
+                );
+              }
+              chunks.push(value);
+            }
+          } catch (error) {
+            if (error instanceof OpenScrapeError) throw error;
+            if (signal.aborted) {
+              if (config.signal?.aborted) {
+                throw new OpenScrapeError("CANCELLED", "Request cancelled", { cause: error });
+              }
               throw new OpenScrapeError(
-                "TOO_LARGE",
-                `Response exceeds the ${config.maxBytes} byte limit`,
-                { details: { maxBytes: config.maxBytes } },
+                "TIMEOUT",
+                `Request timed out after ${config.timeoutMs}ms`,
+                { cause: error, retryable: true },
               );
             }
-            chunks.push(value);
+            throw mapNetworkError(error, currentUrl);
           }
         }
         const buffer = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
+        let bodyBuffer = buffer;
+        // Sitemaps are often served as pre-compressed .xml.gz without
+        // Content-Encoding. Inflate by magic bytes, with a hard output cap.
+        if (buffer.length >= 2 && buffer[0] === 0x1f && buffer[1] === 0x8b) {
+          try {
+            bodyBuffer = gunzipSync(buffer, { maxOutputLength: config.maxBytes });
+          } catch (error) {
+            throw new OpenScrapeError(
+              "UNSUPPORTED_CONTENT",
+              "Response declared gzip but could not be decompressed within the size limit.",
+              { cause: error, details: { contentType } },
+            );
+          }
+        }
 
-        if (!isTextContentType(contentType) && !looksLikeText(buffer)) {
+        if (!isTextContentType(contentType) && !looksLikeText(bodyBuffer)) {
           throw new OpenScrapeError(
             "UNSUPPORTED_CONTENT",
             `Unsupported content type: ${contentType || "unknown"}. Supported formats are HTML, text, XML, JSON and PDF.`,
@@ -296,7 +418,7 @@ export class SafeHttpClient {
           );
         }
 
-        if (isPdfContentType(contentType) && !buffer.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+        if (isPdfContentType(contentType) && !bodyBuffer.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
           throw new OpenScrapeError(
             "UNSUPPORTED_CONTENT",
             "Response declared application/pdf but the body does not start with %PDF-.",
@@ -314,8 +436,8 @@ export class SafeHttpClient {
           finalUrl: currentUrl,
           headers: headersObject,
           contentType,
-          body: isPdfContentType(contentType) ? "" : sanitizeText(decodeBody(buffer, contentType)),
-          bodyBuffer: buffer,
+          body: isPdfContentType(contentType) ? "" : sanitizeText(decodeBody(bodyBuffer, contentType)),
+          bodyBuffer,
           redirects,
         };
       } finally {
@@ -327,6 +449,8 @@ export class SafeHttpClient {
   }
 
   async close(): Promise<void> {
-    await this.agent.close();
+    const agents = [...this.agents.values()];
+    this.agents.clear();
+    await Promise.all(agents.map((agent) => agent.close()));
   }
 }

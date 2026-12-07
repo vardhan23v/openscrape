@@ -16,6 +16,8 @@ export interface StorageAdapter {
   init(): Promise<void>;
   createCrawlJob(job: CrawlJob): Promise<void>;
   updateCrawlJob(job: CrawlJob): Promise<void>;
+  /** Atomically transitions a queued job to running. Returns null if another worker won. */
+  claimCrawlJob(id: string): Promise<CrawlJob | null>;
   getCrawlJob(id: string): Promise<CrawlJob | null>;
   listCrawlJobs(limit: number): Promise<CrawlJobSummary[]>;
   deleteCrawlJob(id: string): Promise<boolean>;
@@ -31,6 +33,8 @@ export interface StorageOptions {
   databaseUrl?: string;
   /** Maximum number of cached responses retained (LRU-ish eviction). */
   cacheMaxEntries?: number;
+  /** Maximum number of crawl job records retained (oldest terminal jobs are pruned). */
+  maxCrawlJobs?: number;
 }
 
 function emptyProgress(): CrawlProgress {
@@ -58,9 +62,11 @@ export class MemoryStorage implements StorageAdapter {
   private readonly jobs = new Map<string, CrawlJob>();
   private readonly cache = new Map<string, { value: string; expiresAt: number }>();
   private readonly cacheMaxEntries: number;
+  private readonly maxCrawlJobs: number;
 
-  constructor(options: { cacheMaxEntries?: number } = {}) {
+  constructor(options: { cacheMaxEntries?: number; maxCrawlJobs?: number } = {}) {
     this.cacheMaxEntries = Math.max(1, options.cacheMaxEntries ?? 500);
+    this.maxCrawlJobs = Math.max(1, options.maxCrawlJobs ?? 1000);
   }
 
   async init(): Promise<void> {
@@ -69,10 +75,37 @@ export class MemoryStorage implements StorageAdapter {
 
   async createCrawlJob(job: CrawlJob): Promise<void> {
     this.jobs.set(job.id, structuredClone(job));
+    if (this.jobs.size > this.maxCrawlJobs) {
+      const terminal = [...this.jobs.values()]
+        .filter((entry) => ["completed", "failed", "cancelled"].includes(entry.status))
+        .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+      let excess = this.jobs.size - this.maxCrawlJobs;
+      for (const entry of terminal) {
+        if (excess <= 0) break;
+        this.jobs.delete(entry.id);
+        excess -= 1;
+      }
+    }
   }
 
   async updateCrawlJob(job: CrawlJob): Promise<void> {
-    this.jobs.set(job.id, structuredClone(job));
+    const existing = this.jobs.get(job.id);
+    const next = structuredClone(job);
+    // Cancellation is sticky: a stale writer must never clear a flag another
+    // process (or request) already set.
+    if (existing?.cancelRequested) next.cancelRequested = true;
+    this.jobs.set(job.id, next);
+  }
+
+  async claimCrawlJob(id: string): Promise<CrawlJob | null> {
+    const stored = this.jobs.get(id);
+    if (!stored || stored.status !== "queued" || stored.cancelRequested) return null;
+    const claimed = structuredClone(stored);
+    claimed.status = "running";
+    claimed.startedAt = new Date().toISOString();
+    claimed.updatedAt = claimed.startedAt;
+    this.jobs.set(id, claimed);
+    return structuredClone(claimed);
   }
 
   async getCrawlJob(id: string): Promise<CrawlJob | null> {
@@ -137,6 +170,7 @@ CREATE TABLE IF NOT EXISTS crawl_jobs (
   status TEXT NOT NULL,
   start_url TEXT NOT NULL,
   data TEXT NOT NULL,
+  summary TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -153,12 +187,14 @@ export class SqliteStorage implements StorageAdapter {
   readonly name = "sqlite";
   private db: DatabaseSyncType | null = null;
   private readonly cacheMaxEntries: number;
+  private readonly maxCrawlJobs: number;
 
   constructor(
     private readonly path: string,
-    options: { cacheMaxEntries?: number } = {},
+    options: { cacheMaxEntries?: number; maxCrawlJobs?: number } = {},
   ) {
     this.cacheMaxEntries = Math.max(1, options.cacheMaxEntries ?? 500);
+    this.maxCrawlJobs = Math.max(1, options.maxCrawlJobs ?? 1000);
   }
 
   async init(): Promise<void> {
@@ -168,6 +204,11 @@ export class SqliteStorage implements StorageAdapter {
     db.exec("PRAGMA busy_timeout = 5000;");
     db.exec("PRAGMA foreign_keys = ON;");
     db.exec(SQLITE_SCHEMA);
+    try {
+      db.exec("ALTER TABLE crawl_jobs ADD COLUMN summary TEXT");
+    } catch {
+      // Already migrated.
+    }
     this.db = db;
   }
 
@@ -179,17 +220,60 @@ export class SqliteStorage implements StorageAdapter {
   async createCrawlJob(job: CrawlJob): Promise<void> {
     this.database
       .prepare(
-        "INSERT OR REPLACE INTO crawl_jobs (id, status, start_url, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO crawl_jobs (id, status, start_url, data, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       )
-      .run(job.id, job.status, job.startUrl, JSON.stringify(job), job.createdAt, job.updatedAt);
+      .run(
+        job.id,
+        job.status,
+        job.startUrl,
+        JSON.stringify(job),
+        JSON.stringify(toSummary(job)),
+        job.createdAt,
+        job.updatedAt,
+      );
+    this.pruneJobs();
+  }
+
+  private pruneJobs(): void {
+    const row = this.database.prepare("SELECT COUNT(*) AS count FROM crawl_jobs").get() as
+      | { count: number }
+      | undefined;
+    const excess = Number(row?.count ?? 0) - this.maxCrawlJobs;
+    if (excess <= 0) return;
+    this.database
+      .prepare(
+        `DELETE FROM crawl_jobs WHERE id IN (
+           SELECT id FROM crawl_jobs
+           WHERE status IN ('completed', 'failed', 'cancelled')
+           ORDER BY updated_at ASC LIMIT ?
+         )`,
+      )
+      .run(excess);
   }
 
   async updateCrawlJob(job: CrawlJob): Promise<void> {
+    // Preserve a cancellation flag set by another writer.
+    const existing = this.database
+      .prepare("SELECT data FROM crawl_jobs WHERE id = ?")
+      .get(job.id) as { data: string } | undefined;
+    const merged: CrawlJob = { ...job };
+    if (existing) {
+      const current = JSON.parse(existing.data) as CrawlJob;
+      if (current.cancelRequested) merged.cancelRequested = true;
+    }
     this.database
       .prepare(
-        "INSERT INTO crawl_jobs (id, status, start_url, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status=excluded.status, data=excluded.data, updated_at=excluded.updated_at",
+        "INSERT INTO crawl_jobs (id, status, start_url, data, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status=excluded.status, data=excluded.data, summary=excluded.summary, updated_at=excluded.updated_at",
       )
-      .run(job.id, job.status, job.startUrl, JSON.stringify(job), job.createdAt, job.updatedAt);
+      .run(
+        merged.id,
+        merged.status,
+        merged.startUrl,
+        JSON.stringify(merged),
+        JSON.stringify(toSummary(merged)),
+        merged.createdAt,
+        merged.updatedAt,
+      );
   }
 
   async getCrawlJob(id: string): Promise<CrawlJob | null> {
@@ -200,11 +284,34 @@ export class SqliteStorage implements StorageAdapter {
     return JSON.parse(row.data) as CrawlJob;
   }
 
+  async claimCrawlJob(id: string): Promise<CrawlJob | null> {
+    const row = this.database.prepare("SELECT data FROM crawl_jobs WHERE id = ?").get(id) as
+      | { data: string }
+      | undefined;
+    if (!row) return null;
+    const job = JSON.parse(row.data) as CrawlJob;
+    if (job.status !== "queued" || job.cancelRequested) return null;
+    job.status = "running";
+    job.startedAt = new Date().toISOString();
+    job.updatedAt = job.startedAt;
+    // The status predicate makes the claim atomic across processes: only one
+    // updater can transition queued -> running.
+    const result = this.database
+      .prepare(
+        "UPDATE crawl_jobs SET status = 'running', data = ?, summary = ?, updated_at = ? WHERE id = ? AND status = 'queued'",
+      )
+      .run(JSON.stringify(job), JSON.stringify(toSummary(job)), job.updatedAt, id);
+    return Number(result.changes) === 1 ? job : null;
+  }
+
   async listCrawlJobs(limit: number): Promise<CrawlJobSummary[]> {
+    const bounded = Math.max(1, Math.min(Math.floor(limit), 1000));
     const rows = this.database
-      .prepare("SELECT data FROM crawl_jobs ORDER BY updated_at DESC LIMIT ?")
-      .all(limit) as Array<{ data: string }>;
-    return rows.map((row) => toSummary(JSON.parse(row.data) as CrawlJob));
+      .prepare(
+        "SELECT COALESCE(summary, data) AS summary FROM crawl_jobs ORDER BY updated_at DESC LIMIT ?",
+      )
+      .all(bounded) as Array<{ summary: string }>;
+    return rows.map((row) => toSummary(JSON.parse(row.summary) as CrawlJob));
   }
 
   async deleteCrawlJob(id: string): Promise<boolean> {
@@ -258,6 +365,7 @@ CREATE TABLE IF NOT EXISTS crawl_jobs (
   status TEXT NOT NULL,
   start_url TEXT NOT NULL,
   data TEXT NOT NULL,
+  summary TEXT,
   created_at TIMESTAMPTZ NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL
 );
@@ -274,12 +382,14 @@ export class PostgresStorage implements StorageAdapter {
   readonly name = "postgres";
   private pool: pg.Pool | null = null;
   private readonly cacheMaxEntries: number;
+  private readonly maxCrawlJobs: number;
 
   constructor(
     private readonly connectionString: string,
-    options: { cacheMaxEntries?: number } = {},
+    options: { cacheMaxEntries?: number; maxCrawlJobs?: number } = {},
   ) {
     this.cacheMaxEntries = Math.max(1, options.cacheMaxEntries ?? 500);
+    this.maxCrawlJobs = Math.max(1, options.maxCrawlJobs ?? 1000);
   }
 
   async init(): Promise<void> {
@@ -291,6 +401,7 @@ export class PostgresStorage implements StorageAdapter {
     });
     try {
       await pool.query(POSTGRES_SCHEMA);
+      await pool.query("ALTER TABLE crawl_jobs ADD COLUMN IF NOT EXISTS summary TEXT");
       this.pool = pool;
     } catch (error) {
       await pool.end().catch(() => undefined);
@@ -305,19 +416,61 @@ export class PostgresStorage implements StorageAdapter {
 
   async createCrawlJob(job: CrawlJob): Promise<void> {
     await this.database.query(
-      `INSERT INTO crawl_jobs (id, status, start_url, data, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (id) DO UPDATE SET status=$2, data=$4, updated_at=$6`,
-      [job.id, job.status, job.startUrl, JSON.stringify(job), job.createdAt, job.updatedAt],
+      `INSERT INTO crawl_jobs (id, status, start_url, data, summary, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (id) DO UPDATE SET status=$2, data=$4, summary=$5, updated_at=$7`,
+      [
+        job.id,
+        job.status,
+        job.startUrl,
+        JSON.stringify(job),
+        JSON.stringify(toSummary(job)),
+        job.createdAt,
+        job.updatedAt,
+      ],
+    );
+    await this.pruneJobs();
+  }
+
+  private async pruneJobs(): Promise<void> {
+    const count = await this.database.query<{ count: string }>(
+      "SELECT COUNT(*)::text AS count FROM crawl_jobs",
+    );
+    const excess = Number(count.rows[0]?.count ?? 0) - this.maxCrawlJobs;
+    if (excess <= 0) return;
+    await this.database.query(
+      `DELETE FROM crawl_jobs WHERE id IN (
+         SELECT id FROM crawl_jobs
+         WHERE status IN ('completed', 'failed', 'cancelled')
+         ORDER BY updated_at ASC LIMIT $1
+       )`,
+      [excess],
     );
   }
 
   async updateCrawlJob(job: CrawlJob): Promise<void> {
+    const existing = await this.database.query<{ data: string }>(
+      "SELECT data FROM crawl_jobs WHERE id = $1",
+      [job.id],
+    );
+    const merged: CrawlJob = { ...job };
+    if (existing.rowCount && existing.rows[0]) {
+      const current = JSON.parse(existing.rows[0].data) as CrawlJob;
+      if (current.cancelRequested) merged.cancelRequested = true;
+    }
     await this.database.query(
-      `INSERT INTO crawl_jobs (id, status, start_url, data, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (id) DO UPDATE SET status=$2, data=$4, updated_at=$6`,
-      [job.id, job.status, job.startUrl, JSON.stringify(job), job.createdAt, job.updatedAt],
+      `INSERT INTO crawl_jobs (id, status, start_url, data, summary, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (id) DO UPDATE SET status=$2, data=$4, summary=$5, updated_at=$7`,
+      [
+        merged.id,
+        merged.status,
+        merged.startUrl,
+        JSON.stringify(merged),
+        JSON.stringify(toSummary(merged)),
+        merged.createdAt,
+        merged.updatedAt,
+      ],
     );
   }
 
@@ -330,12 +483,32 @@ export class PostgresStorage implements StorageAdapter {
     return JSON.parse(result.rows[0]!.data) as CrawlJob;
   }
 
-  async listCrawlJobs(limit: number): Promise<CrawlJobSummary[]> {
+  async claimCrawlJob(id: string): Promise<CrawlJob | null> {
     const result = await this.database.query<{ data: string }>(
-      "SELECT data FROM crawl_jobs ORDER BY updated_at DESC LIMIT $1",
-      [limit],
+      "SELECT data FROM crawl_jobs WHERE id = $1",
+      [id],
     );
-    return result.rows.map((row) => toSummary(JSON.parse(row.data) as CrawlJob));
+    if (result.rowCount === 0) return null;
+    const job = JSON.parse(result.rows[0]!.data) as CrawlJob;
+    if (job.status !== "queued" || job.cancelRequested) return null;
+    job.status = "running";
+    job.startedAt = new Date().toISOString();
+    job.updatedAt = job.startedAt;
+    const updated = await this.database.query(
+      `UPDATE crawl_jobs SET status = 'running', data = $2, summary = $3, updated_at = $4
+       WHERE id = $1 AND status = 'queued'`,
+      [id, JSON.stringify(job), JSON.stringify(toSummary(job)), job.updatedAt],
+    );
+    return (updated.rowCount ?? 0) === 1 ? job : null;
+  }
+
+  async listCrawlJobs(limit: number): Promise<CrawlJobSummary[]> {
+    const bounded = Math.max(1, Math.min(Math.floor(limit), 1000));
+    const result = await this.database.query<{ summary: string }>(
+      "SELECT COALESCE(summary, data) AS summary FROM crawl_jobs ORDER BY updated_at DESC LIMIT $1",
+      [bounded],
+    );
+    return result.rows.map((row) => toSummary(JSON.parse(row.summary) as CrawlJob));
   }
 
   async deleteCrawlJob(id: string): Promise<boolean> {
@@ -393,11 +566,15 @@ export async function createStorage(options: StorageOptions): Promise<StorageAda
   let storage: StorageAdapter;
   switch (options.type) {
     case "memory":
-      storage = new MemoryStorage({ cacheMaxEntries: options.cacheMaxEntries });
+      storage = new MemoryStorage({
+        cacheMaxEntries: options.cacheMaxEntries,
+        maxCrawlJobs: options.maxCrawlJobs,
+      });
       break;
     case "sqlite":
       storage = new SqliteStorage(options.sqlitePath ?? ".openscrape/openscrape.db", {
         cacheMaxEntries: options.cacheMaxEntries,
+        maxCrawlJobs: options.maxCrawlJobs,
       });
       break;
     case "postgres":
@@ -406,6 +583,7 @@ export async function createStorage(options: StorageOptions): Promise<StorageAda
       }
       storage = new PostgresStorage(options.databaseUrl, {
         cacheMaxEntries: options.cacheMaxEntries,
+        maxCrawlJobs: options.maxCrawlJobs,
       });
       break;
     default:

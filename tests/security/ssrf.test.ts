@@ -110,4 +110,35 @@ describe("URL security", () => {
     expect(isPrivateAddress("8.8.8.8")).toBe(false);
     expect(isPrivateAddress("1.1.1.1")).toBe(false);
   });
+
+  it("blocks IPv4 addresses embedded in IPv6 forms", async () => {
+    const embedded = [
+      "::ffff:127.0.0.1",
+      "::ffff:7f00:1",
+      "::127.0.0.1",
+      "::7f00:1",
+      "::ffff:0:127.0.0.1",
+      "::ffff:0:7f00:1",
+      "64:ff9b::127.0.0.1",
+      "64:ff9b::7f00:1",
+      "2002:7f00:1::",
+    ];
+    for (const address of embedded) {
+      expect(isPrivateAddress(address), address).toBe(true);
+    }
+    for (const address of [
+      "::ffff:7f00:1",
+      "::7f00:1",
+      "::ffff:0:7f00:1",
+      "64:ff9b::7f00:1",
+      "2002:7f00:1::",
+    ]) {
+      await expect(
+        validateUrlForFetch(`http://[${address}]/`),
+        address,
+      ).rejects.toMatchObject({ code: "BLOCKED_HOST" });
+    }
+    // Unparseable IPv6 must fail closed.
+    expect(isPrivateAddress("2001:zzzz::1")).toBe(true);
+  });
 });

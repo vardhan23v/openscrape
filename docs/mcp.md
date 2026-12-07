@@ -88,7 +88,8 @@ node apps/mcp-server/dist/index.js
 - Health: `http://localhost:3333/health`
 - Auth: `Authorization: Bearer dev-secret` (or `x-api-key`) when `OPENSCRAPE_API_KEYS` is non-empty.
 - Sessions: `OPENSCRAPE_MCP_SESSION_MODE=stateful` (default) or `stateless`.
-- CORS headers are included for browser-based clients.
+- CORS: no `Access-Control-Allow-Origin` header is emitted unless `OPENSCRAPE_CORS_ORIGINS` (or `OPENSCRAPE_MCP_ALLOWED_ORIGINS`) lists the request origin.
+- Host/Origin checking: loopback hosts are accepted by default; add public hostnames with `OPENSCRAPE_MCP_ALLOWED_HOSTS`/`OPENSCRAPE_MCP_ALLOWED_ORIGINS`.
 
 Example initialize:
 
@@ -112,7 +113,7 @@ Use the returned `mcp-session-id` on subsequent requests. Clients that support M
 ## Security notes
 
 - **No OAuth in 0.1.0.** Authentication is static Bearer keys (`Authorization: Bearer ...` or `x-api-key`). Use static keys on a private network, or put the server behind an OAuth-aware gateway/reverse proxy.
-- Bind to `127.0.0.1` or a private network when exposing MCP without auth.
+- Bind to `127.0.0.1` or a private network when exposing MCP without auth. The server refuses to start an unauthenticated HTTP listener on a non-loopback host unless `OPENSCRAPE_ALLOW_UNAUTHENTICATED=true` is set deliberately.
 - The MCP server shares the same config/security defaults as the REST API: SSRF protection, private-network blocking, robots.txt and browser route guards.
 - Screenshots can be large. Use viewport screenshots unless full-page output is needed.
 - HTTP sessions are bounded: `OPENSCRAPE_MCP_SESSION_IDLE_MS` (default 30 minutes) expires idle sessions and `OPENSCRAPE_MCP_MAX_SESSIONS` (default 100) caps concurrent sessions, evicting the least recently used.
@@ -130,7 +131,7 @@ ChatGPT connects to **remote** MCP servers only. It cannot launch a local stdio 
 **OpenScrape 0.1.0 implements static Bearer authentication, not OAuth.** Therefore:
 
 - A ChatGPT connection that requires OAuth cannot talk to OpenScrape directly; terminate OAuth at a gateway/reverse proxy (or add OAuth to the MCP server) and forward a Bearer key upstream.
-- ChatGPT's **No authentication** option works only when the endpoint is reachable but otherwise protected (for example a Secure MCP Tunnel or a network-restricted proxy), because OpenScrape also accepts requests when `OPENSCRAPE_API_KEYS` is empty. Do not expose an unauthenticated public endpoint.
+- ChatGPT's **No authentication** option works only when the endpoint is reachable but otherwise protected (for example a Secure MCP Tunnel or a network-restricted proxy). OpenScrape refuses to start an unauthenticated non-loopback listener unless `OPENSCRAPE_ALLOW_UNAUTHENTICATED=true` is explicitly set; do not expose an unauthenticated public endpoint.
 - Streamable HTTP, sessions, tool schemas, structured content and error responses are implemented and covered by protocol-level tests, so the remaining gap for a full ChatGPT remote integration is the OAuth authorization server, not the MCP transport.
 
 ## Client compatibility

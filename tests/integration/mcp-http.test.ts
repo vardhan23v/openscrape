@@ -154,4 +154,67 @@ describe("MCP Streamable HTTP", () => {
     });
     expect(response.status).toBe(400);
   });
+
+  it("distinguishes a missing session id from an unknown one on GET and DELETE", async () => {
+    for (const method of ["GET", "DELETE"]) {
+      const missing = await fetch(url, {
+        method,
+        headers: { authorization: `Bearer ${apiKey}` },
+      });
+      expect(missing.status, `${method} without session`).toBe(400);
+
+      const unknown = await fetch(url, {
+        method,
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          "mcp-session-id": "does-not-exist",
+        },
+      });
+      expect(unknown.status, `${method} with unknown session`).toBe(404);
+    }
+  });
+
+  it("keeps the health probe public but hides capability details", async () => {
+    const anonymous = await fetch(new URL("/health", url));
+    expect(anonymous.status).toBe(200);
+    const anonymousBody = (await anonymous.json()) as {
+      data: { status: string; features?: unknown; browser?: unknown };
+    };
+    expect(anonymousBody.data.status).toBe("ok");
+    expect(anonymousBody.data.features).toBeUndefined();
+    expect(anonymousBody.data.browser).toBeUndefined();
+
+    const authenticated = await fetch(new URL("/health", url), {
+      headers: { authorization: `Bearer ${apiKey}` },
+    });
+    const authenticatedBody = (await authenticated.json()) as {
+      data: { features?: Record<string, boolean> };
+    };
+    expect(authenticatedBody.data.features?.httpScraping).toBe(true);
+  });
+});
+
+describe("MCP HTTP startup safety", () => {
+  it("refuses an unauthenticated non-loopback listener unless explicitly allowed", async () => {
+    const config = testConfig(fixture.port, {
+      auth: { apiKeys: [], required: false },
+      mcp: {
+        transport: "http",
+        host: "0.0.0.0",
+        port: await freePort(),
+        sessionMode: "stateful",
+        sessionIdleTimeoutMs: 60_000,
+        maxSessions: 10,
+      },
+    });
+    const logger = createLogger(config);
+    const localEngine = await createEngine({ config, browser: null, logger });
+    try {
+      await expect(startHttpMcpServer(config, localEngine, logger)).rejects.toThrow(
+        /Refusing to start an unauthenticated MCP HTTP listener/,
+      );
+    } finally {
+      await localEngine.close();
+    }
+  });
 });

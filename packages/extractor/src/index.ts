@@ -104,6 +104,15 @@ function cleanCandidate(value: string | undefined): string | undefined {
   return cleaned;
 }
 
+/**
+ * Escapes a value for use inside a double-quoted CSS attribute selector.
+ * Schema keys are attacker-controlled, so an unescaped quote or backslash
+ * must not be able to break out of the selector and match arbitrary nodes.
+ */
+function cssAttrEscape(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\a ");
+}
+
 function findInDocument(
   $: cheerio.CheerioAPI,
   property: string,
@@ -126,7 +135,7 @@ function findInDocument(
     if (content) return content;
   }
 
-  const itemprop = $(`[itemprop="${property}"]`).first();
+  const itemprop = $(`[itemprop="${cssAttrEscape(property)}"]`).first();
   if (itemprop.length > 0) {
     const value =
       cleanCandidate(itemprop.attr("content")) ??
@@ -150,7 +159,7 @@ function findInDocument(
     }
 
     const labelled = $(
-      `[data-field="${property}"],[data-field="${variant}"],[aria-label="${variant}"]`,
+      `[data-field="${cssAttrEscape(property)}"],[data-field="${cssAttrEscape(variant)}"],[aria-label="${cssAttrEscape(variant)}"]`,
     ).first();
     if (labelled.length > 0) {
       const value =
@@ -161,7 +170,7 @@ function findInDocument(
     }
 
     const classMatch = $(
-      `[id="${property}"],[class~="${property}"],[id="${variant.replace(/\s+/g, "-")}"]`,
+      `[id="${cssAttrEscape(property)}"],[class~="${cssAttrEscape(property)}"],[id="${cssAttrEscape(variant).replace(/\s+/g, "-")}"]`,
     ).first();
     if (classMatch.length > 0) {
       const value =
@@ -207,18 +216,38 @@ function coerceValue(value: unknown, schema: JsonSchema | undefined): unknown {
 
   if (type === "object") {
     if (Array.isArray(value)) {
-      return value.length === 1 ? coerceValue(value[0], schema) : value;
+      return value.length === 1 ? coerceValue(value[0], schema) : undefined;
     }
-    if (value && typeof value === "object") return value;
+    if (value && typeof value === "object") {
+      // Recurse into declared properties so nested values are coerced too.
+      if (schema?.properties) {
+        const output: Record<string, unknown> = {
+          ...(value as Record<string, unknown>),
+        };
+        for (const [key, childSchema] of Object.entries(schema.properties)) {
+          if (key in output) {
+            const coerced = coerceValue(output[key], childSchema);
+            if (coerced === undefined) delete output[key];
+            else output[key] = coerced;
+          }
+        }
+        return output;
+      }
+      return value;
+    }
     if (typeof value === "string") {
       try {
         const parsed: unknown = JSON.parse(value);
-        if (parsed && typeof parsed === "object") return parsed;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return coerceValue(parsed, schema);
+        }
       } catch {
         // fall through
       }
     }
-    return { value };
+    // A scalar cannot satisfy `type: object`; returning `{ value }` would
+    // silently fabricate a field that the page never contained.
+    return undefined;
   }
 
   if (Array.isArray(value)) {
@@ -363,6 +392,16 @@ function deterministicExtract(input: ExtractionInput): ExtractionOutput {
   return { data, method, warnings };
 }
 
+function neutraliseUntrustedMarkers(content: string): string {
+  // A page must not be able to close the untrusted-content block early and
+  // have the remainder treated as trusted instructions by the model.
+  return content
+    .split(UNTRUSTED_CONTENT_START)
+    .join("<<<ESCAPED_UNTRUSTED_START>>>")
+    .split(UNTRUSTED_CONTENT_END)
+    .join("<<<ESCAPED_UNTRUSTED_END>>>");
+}
+
 function buildLlmPrompt(input: ExtractionInput, content: string): { system: string; user: string } {
   const system = [
     "You are a precise web data extraction engine.",
@@ -384,7 +423,7 @@ function buildLlmPrompt(input: ExtractionInput, content: string): { system: stri
     `URL: ${input.url}`,
     instruction,
     schemaBlock,
-    `PAGE CONTENT (untrusted):\n${UNTRUSTED_CONTENT_START}\n${content}\n${UNTRUSTED_CONTENT_END}`,
+    `PAGE CONTENT (untrusted):\n${UNTRUSTED_CONTENT_START}\n${neutraliseUntrustedMarkers(content)}\n${UNTRUSTED_CONTENT_END}`,
   ].join("\n\n");
   return { system, user };
 }
@@ -399,8 +438,51 @@ function parseJsonResponse(raw: string): unknown {
     if (start >= 0 && end > start) {
       return JSON.parse(trimmed.slice(start, end + 1));
     }
-    throw new OpenScrapeError("LLM_ERROR", "The LLM did not return valid JSON");
+    throw new OpenScrapeError("LLM_ERROR", "The LLM did not return valid JSON", {
+      retryable: true,
+    });
   }
+}
+
+const MAX_LLM_RESPONSE_BYTES = 1_000_000;
+
+async function readBoundedBody(
+  response: Awaited<ReturnType<typeof undiciFetch>>,
+  maxBytes: number,
+): Promise<string> {
+  const declared = Number(response.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new OpenScrapeError(
+      "LLM_ERROR",
+      `LLM response exceeded the ${maxBytes}-byte limit`,
+      { retryable: false },
+    );
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new OpenScrapeError(
+          "LLM_ERROR",
+          `LLM response exceeded the ${maxBytes}-byte limit`,
+          { retryable: false },
+        );
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8");
 }
 
 async function callLlmOnce(
@@ -468,7 +550,7 @@ async function callLlmOnce(
     }
 
     if (!response.ok) {
-      const body = await response.text().catch(() => "");
+      const body = await readBoundedBody(response, 4_096).catch(() => "");
       throw new OpenScrapeError(
         "LLM_ERROR",
         `LLM provider returned HTTP ${response.status}: ${body.slice(0, 500)}`,
@@ -476,7 +558,19 @@ async function callLlmOnce(
       );
     }
 
-    const payload = (await response.json()) as Record<string, unknown>;
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(
+        await readBoundedBody(response, MAX_LLM_RESPONSE_BYTES),
+      ) as Record<string, unknown>;
+    } catch (error) {
+      if (error instanceof OpenScrapeError) throw error;
+      throw new OpenScrapeError(
+        "LLM_ERROR",
+        "LLM provider returned a response that was not valid JSON",
+        { cause: error, retryable: true },
+      );
+    }
     let content: unknown;
     if (options.provider === "ollama") {
       content = (payload.message as { content?: unknown } | undefined)?.content;
@@ -527,7 +621,18 @@ async function callLlm(
   let lastError: unknown;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
-      return await callLlmOnce(options, system, user, schema, logger);
+      const result = await callLlmOnce(options, system, user, schema, logger);
+      if (schema) {
+        const errors = validateAgainstSchema(result, schema);
+        if (errors.length > 0 && attempt < retries) {
+          throw new OpenScrapeError(
+            "LLM_ERROR",
+            `LLM output did not match the schema: ${errors.slice(0, 3).join("; ")}`,
+            { retryable: true, details: { errors } },
+          );
+        }
+      }
+      return result;
     } catch (error) {
       lastError = error;
       if (attempt === retries || !isRetryableLlmError(error)) throw error;

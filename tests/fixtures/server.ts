@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { once } from "node:events";
+import { gzipSync } from "node:zlib";
 
 const LONG_TEXT =
   "OpenScrape is an open-source, agent-agnostic web scraping engine. It fetches pages over HTTP, falls back to a real browser when JavaScript is required, and returns clean Markdown for language models. This paragraph exists so the fixture page has enough main content for readability extraction to treat it as an article rather than a JavaScript shell. It also mentions crawling, sitemaps, structured extraction and screenshots so tests can assert on realistic text.";
@@ -9,6 +10,7 @@ export interface FixtureServer {
   port: number;
   close(): Promise<void>;
   requests: string[];
+  receivedHeaders: Array<Record<string, string | string[] | undefined>>;
 }
 
 /** Builds a minimal single-page PDF for document-extraction tests. */
@@ -64,11 +66,13 @@ function page(title: string, body: string, head = ""): string {
 
 export async function startFixtureServer(): Promise<FixtureServer> {
   const requests: string[] = [];
+  const receivedHeaders: Array<Record<string, string | string[] | undefined>> = [];
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "127.0.0.1"}`);
     const base = `http://${req.headers.host ?? `127.0.0.1`}`;
     requests.push(url.pathname);
+    receivedHeaders.push({ ...req.headers });
     const html = (status: number, body: string, type = "text/html; charset=utf-8"): void => {
       res.writeHead(status, { "content-type": type });
       res.end(body);
@@ -223,6 +227,72 @@ export async function startFixtureServer(): Promise<FixtureServer> {
         res.writeHead(307, { location: "/about" });
         res.end();
         return;
+      case "/redirect-cross-origin": {
+        const origin = new URL(base);
+        res.writeHead(302, {
+          location: `http://localhost:${origin.port}/echo-headers`,
+        });
+        res.end();
+        return;
+      }
+      case "/echo-headers":
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(req.headers));
+        return;
+      case "/charset-header": {
+        // Latin-1 declared only in Content-Type, with a non-ASCII byte.
+        const body = Buffer.from(
+          `<!doctype html><html><head><title>Caf\xe9 Fixture</title></head><body><main><article><h1>Caf\xe9 Fixture</h1><p>${LONG_TEXT}</p><p>R\xe9sum\xe9 content.</p></article></main></body></html>`,
+          "latin1",
+        );
+        res.writeHead(200, {
+          "content-type": "text/html; charset=iso-8859-1",
+          "content-length": body.length,
+        });
+        res.end(body);
+        return;
+      }
+      case "/charset-meta": {
+        // Windows-1252 declared only in a meta tag. 0x93/0x94 are curly quotes.
+        const body = Buffer.from(
+          `<!doctype html><html><head><meta charset="windows-1252"><title>\x93Meta\x94 Fixture</title></head><body><main><article><h1>\x93Meta\x94 Fixture</h1><p>${LONG_TEXT}</p></article></main></body></html>`,
+          "latin1",
+        );
+        res.writeHead(200, {
+          "content-type": "text/html",
+          "content-length": body.length,
+        });
+        res.end(body);
+        return;
+      }
+      case "/bom": {
+        const body = Buffer.concat([
+          Buffer.from([0xef, 0xbb, 0xbf]),
+          Buffer.from(
+            `<!doctype html><html><head><title>BOM Fixture</title></head><body><main><article><h1>BOM Fixture</h1><p>${LONG_TEXT}</p></article></main></body></html>`,
+            "utf8",
+          ),
+        ]);
+        res.writeHead(200, {
+          "content-type": "text/html",
+          "content-length": body.length,
+        });
+        res.end(body);
+        return;
+      }
+      case "/sitemap.xml.gz": {
+        const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>${base}/gz-sitemap-page</loc></url>
+</urlset>`;
+        const body = gzipSync(Buffer.from(xml, "utf8"));
+        res.writeHead(200, {
+          "content-type": "application/gzip",
+          "content-length": body.length,
+        });
+        res.end(body);
+        return;
+      }
       case "/pagination": {
         const current = Number(url.searchParams.get("page") ?? "1");
         const next = current < 3 ? `<a rel="next" href="/pagination?page=${current + 1}">Next page</a>` : "";
@@ -382,6 +452,7 @@ export async function startFixtureServer(): Promise<FixtureServer> {
     baseUrl: `http://127.0.0.1:${port}`,
     port,
     requests,
+    receivedHeaders,
     async close(): Promise<void> {
       server.closeAllConnections?.();
       await new Promise<void>((resolve) => server.close(() => resolve()));

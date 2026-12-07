@@ -17,7 +17,7 @@ It needs **no paid API keys** to start: HTTP scraping, browser rendering, sitema
 | **Untrusted content is labelled** | Scraped pages are data, never instructions. API, MCP and SDK responses carry `untrusted: true`. |
 | **Self-hostable** | SQLite by default (or memory/Postgres), optional Redis queue, Docker and docker compose included. |
 
-> **Status:** `0.1.0`. The core is implemented and covered by an automated test suite (86 TypeScript tests plus 6 Python SDK tests; 3 TypeScript tests are opt-in database/queue tests that skip without external services). Coverage includes HTTP scraping, browser rendering, PDF text, crawling, mapping, extraction, LLM retry/timeout, API, MCP stdio + Streamable HTTP, CLI, storage, restart recovery and SSRF. Redis and PostgreSQL adapters are wired in and were verified against real local servers during the production-readiness audit, but CI only runs the SQLite/in-memory paths. See [Limitations](#limitations).
+> **Status:** `0.1.0`. The core is implemented and covered by an automated test suite (117 TypeScript tests plus 6 Python SDK tests; 3 TypeScript tests are opt-in database/queue tests that skip without external services). Coverage includes HTTP scraping, browser rendering, PDF text, crawling, mapping, extraction, LLM retry/timeout, API, MCP stdio + Streamable HTTP, CLI, storage, restart recovery, cancellation, search fallback and SSRF. Redis and PostgreSQL adapters are wired in, and CI runs them in service containers alongside an external packed-package install. See [Limitations](#limitations).
 
 ---
 
@@ -78,7 +78,8 @@ When `OPENSCRAPE_API_KEYS` is set, HTTP MCP requires `Authorization: Bearer <key
 
 ```bash
 cp .env.example .env
-# edit .env for keys and options, then:
+# Set OPENSCRAPE_API_KEYS to a long random value in .env; Compose refuses to
+# start a public listener without it. Then:
 docker compose up -d --build
 ```
 
@@ -412,12 +413,12 @@ All configuration is environment-driven via `OPENSCRAPE_*` variables, read from 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `OPENSCRAPE_ENV` | `development` | `development`, `production`, `test` |
-| `OPENSCRAPE_HOST` | `0.0.0.0` | API bind host |
+| `OPENSCRAPE_HOST` | `127.0.0.1` | API bind host |
 | `OPENSCRAPE_PORT` | `3000` | REST API port |
 | `OPENSCRAPE_LOG_LEVEL` | `info` | pino level; `silent` disables logs |
 | `OPENSCRAPE_LOG_PRETTY` | true in development | human-readable logs |
 | `OPENSCRAPE_DATA_DIR` | `.openscrape` | data directory |
-| `OPENSCRAPE_CORS_ORIGINS` | empty | comma-separated allowed origins |
+| `OPENSCRAPE_CORS_ORIGINS` | empty | comma-separated allowed origins; empty emits no CORS header |
 | `OPENSCRAPE_TRUST_PROXY` | `false` | trust `X-Forwarded-*` headers |
 
 ### Auth and rate limiting
@@ -427,6 +428,7 @@ All configuration is environment-driven via `OPENSCRAPE_*` variables, read from 
 | `OPENSCRAPE_API_KEYS` | empty | comma-separated API keys |
 | `OPENSCRAPE_API_KEY` | empty | single-key alias |
 | `OPENSCRAPE_REQUIRE_AUTH` | true if keys exist | require a key on non-public routes |
+| `OPENSCRAPE_ALLOW_UNAUTHENTICATED` | `false` | explicitly allow an unauthenticated non-loopback listener |
 | `OPENSCRAPE_RATE_LIMIT_ENABLED` | `true` | enable rate limiter |
 | `OPENSCRAPE_RATE_LIMIT_MAX` | `120` | requests per window |
 | `OPENSCRAPE_RATE_LIMIT_WINDOW_MS` | `60000` | window size in ms |
@@ -524,11 +526,13 @@ Any OpenAI-compatible endpoint works (vLLM, LM Studio, OpenRouter, Azure-compati
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `OPENSCRAPE_MCP_TRANSPORT` | `stdio` | `stdio` or `http` |
-| `OPENSCRAPE_MCP_HOST` | `0.0.0.0` | HTTP bind host |
+| `OPENSCRAPE_MCP_HOST` | `127.0.0.1` | HTTP bind host; non-loopback requires auth |
 | `OPENSCRAPE_MCP_PORT` | `3333` | HTTP port |
 | `OPENSCRAPE_MCP_SESSION_MODE` | `stateful` | `stateful` or `stateless` |
 | `OPENSCRAPE_MCP_SESSION_IDLE_MS` | `1800000` | idle HTTP session expiry (30 min) |
 | `OPENSCRAPE_MCP_MAX_SESSIONS` | `100` | maximum concurrent HTTP sessions |
+| `OPENSCRAPE_MCP_ALLOWED_HOSTS` | empty | extra `Host` values accepted by the HTTP transport |
+| `OPENSCRAPE_MCP_ALLOWED_ORIGINS` | empty | extra `Origin` values accepted by the HTTP transport |
 
 For local development against private hosts, set `OPENSCRAPE_ALLOW_PRIVATE_NETWORK=true` and, if needed, `OPENSCRAPE_ALLOWED_PORTS=3000,8080`.
 
@@ -581,7 +585,7 @@ pnpm install
 pnpm typecheck
 pnpm lint
 pnpm build
-pnpm test                 # 86 TypeScript tests (3 opt-in tests skip without external services)
+pnpm test                 # 117 TypeScript tests (3 opt-in tests skip without external services)
 pnpm test:unit
 pnpm test:integration
 pnpm test:security
@@ -601,7 +605,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Honest notes for `0.1.0`:
 
-- **Redis queue and PostgreSQL storage are implemented and were verified against real local Redis/PostgreSQL servers, but CI only exercises SQLite and in-memory adapters.** Use the `OPENSCRAPE_TEST_REDIS_URL` and `OPENSCRAPE_TEST_POSTGRES_URL` test hooks to run them yourself.
+- **Redis queue and PostgreSQL storage are implemented and exercised in CI with service containers.** Locally, set `OPENSCRAPE_TEST_REDIS_URL` and `OPENSCRAPE_TEST_POSTGRES_URL` to run the same opt-in tests.
 - **MCP HTTP OAuth is not implemented.** Static Bearer keys only; use a reverse proxy/gateway for multi-user OAuth. See the ChatGPT remote-MCP notes in [docs/mcp.md](docs/mcp.md).
 - **Search is best-effort.** DuckDuckGo HTML can rate-limit or change markup. Configure SearXNG/Tavily/Brave for reliability. Search results are metadata, not page content.
 - **LLM extraction is optional and provider-dependent.** Deterministic extraction does not understand arbitrary prose; a prompt without an LLM falls back to generic page data.
