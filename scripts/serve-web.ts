@@ -2,7 +2,8 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join } from "node:path";
 
-const ROOT = new URL(".", import.meta.url).pathname;
+
+const ROOT = join(process.cwd(), "apps", "web", "public");
 const PORT = Number(process.env.PORT ?? 4321);
 
 const TYPES: Record<string, string> = {
@@ -20,7 +21,8 @@ const TYPES: Record<string, string> = {
 
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
-  const pathname = url.pathname === "/" ? "/index.html" : url.pathname;
+  const rawPathname = url.pathname === "/" ? "/index.html" : url.pathname;
+  const pathname = rawPathname.endsWith("/") ? `${rawPathname.slice(0, -1)}/index.html` : rawPathname;
   const filePath = join(ROOT, pathname);
   if (!filePath.startsWith(ROOT) || !existsSync(filePath) || !statSync(filePath).isFile()) {
     response.writeHead(404, { "content-type": "text/plain" });
