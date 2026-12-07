@@ -72,6 +72,7 @@ export async function startFixtureServer(): Promise<FixtureServer> {
   const requests: string[] = [];
   const receivedHeaders: Array<Record<string, string | string[] | undefined>> = [];
   const webhookDeliveries: FixtureServer["webhookDeliveries"] = [];
+  let changingText = "Version: 1";
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "127.0.0.1"}`);
@@ -107,6 +108,16 @@ export async function startFixtureServer(): Promise<FixtureServer> {
              <p>Second paragraph with <strong>useful content</strong> and a <a href="/page-2">second page link</a>.</p>
              <ul><li>HTTP-first scraping</li><li>Browser fallback</li><li>SSRF protection</li></ul>`,
           ),
+        );
+        return;
+      case "/set-changing":
+        changingText = url.searchParams.get("text") ?? changingText;
+        html(200, changingText, "text/plain; charset=utf-8");
+        return;
+      case "/changing":
+        html(
+          200,
+          page("Changing Fixture", `<p>${LONG_TEXT}</p><p>${changingText}</p>`),
         );
         return;
       case "/search":

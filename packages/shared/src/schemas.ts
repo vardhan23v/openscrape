@@ -52,6 +52,14 @@ const HttpUrlSchema = z
     }
   }, "Must be an absolute http(s) URL");
 
+export const ChangeTrackingSchema = z.union([
+  z.boolean(),
+  z.object({
+    modes: z.array(z.enum(["diff", "snapshot"])).min(1).max(2),
+    maxDiffChars: z.number().int().min(500).max(200_000),
+  }),
+]);
+
 export const ScrapeRequestSchema = z.object({
   url: HttpUrlSchema.describe("Absolute http(s) URL to scrape"),
   formats: z
@@ -98,6 +106,7 @@ export const ScrapeRequestSchema = z.object({
       height: z.number().int().min(200).max(2160),
     })
     .optional(),
+  changeTracking: ChangeTrackingSchema.optional(),
 });
 
 export const MAX_BATCH_URLS = 50;

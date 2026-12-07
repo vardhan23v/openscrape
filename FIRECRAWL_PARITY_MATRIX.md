@@ -56,7 +56,7 @@ recorded in `AUDIT_REPORT.md`.
 | PII redaction | `redactPII` | — | ❌ | Deterministic redactor is feasible |
 | Prompt-injection check | `checkPromptInjection` | Untrusted-content wrappers | 🟡 | Flags untrusted content; no injection classifier |
 | Batch scrape | `POST /batch/scrape` (async job) | `POST /v1/batch/scrape` (sync) | 🟡 | Bounded concurrency, per-item failure, 50-URL cap; `/v2/batch/scrape` returns an explicit 501 rather than faking async semantics |
-| Change tracking | `changeTracking` | — | ❌ | Requires snapshots + diff |
+| Change tracking | `changeTracking` (diff/git-diff) | `changeTracking` (deterministic diff + snapshot) | 🟡 | Implemented diff and snapshot hash; no LLM `git-diff` mode or meaningful-change judgement |
 | Branding extraction | `branding` | — | ❌ | Deterministic CSS/meta analysis is feasible |
 | Product extraction | `product` | — | ❌/🔌 | Upstream needs a dedicated service; deterministic JSON-LD path feasible |
 | Audio / video extraction | `audio`, `video` | — | ☁️/🔌 | Signed storage + media tooling; out of core scope |

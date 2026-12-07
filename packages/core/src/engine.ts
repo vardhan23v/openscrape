@@ -13,6 +13,7 @@ import {
 import { createExtractorService, ExtractorService } from "@openscrape/extractor";
 import { createScraperService, ScraperService } from "@openscrape/scraper";
 import { WebhookDispatcher } from "./webhooks.js";
+import { createTextDiff } from "./change.js";
 import { createStorage, toSummary, type StorageAdapter } from "@openscrape/storage";
 import {
   BatchScrapeRequestSchema,
@@ -35,6 +36,7 @@ import {
   type BatchScrapeRequestInput,
   type BatchScrapeResult,
   type CapabilitiesResult,
+  type ChangeTrackingResult,
   type CrawlErrorsResult,
   type CrawlJob,
   type CrawlJobSummary,
@@ -229,6 +231,70 @@ export class OpenScrapeEngine {
     })}`;
   }
 
+  private async trackChange(
+    request: ScrapeRequest,
+    result: ScrapeResult,
+  ): Promise<ChangeTrackingResult> {
+    const options =
+      typeof request.changeTracking === "object" ? request.changeTracking : {};
+    const modes = options.modes ?? ["diff"];
+    const maxDiffChars = options.maxDiffChars ?? 20_000;
+    const content = result.markdown ?? result.text ?? "";
+    const key = `change:v1:${stableHash({
+      url: result.finalUrl,
+      formats: request.formats,
+      mode: request.mode,
+      onlyMainContent: request.onlyMainContent,
+    })}`;
+    const now = new Date().toISOString();
+    const currentHash = stableHash(content);
+    let previous: { at?: string; hash?: string; content?: string } | undefined;
+    try {
+      const raw = await this.storage.cacheGet(key);
+      if (raw) previous = JSON.parse(raw) as typeof previous;
+    } catch (error) {
+      this.logger.warn("Change tracking snapshot read failed", {
+        url: result.finalUrl,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    const changeStatus = !previous
+      ? "new"
+      : previous.hash === currentHash
+        ? "same"
+        : "changed";
+    const diff =
+      changeStatus === "changed" && modes.includes("diff")
+        ? createTextDiff(previous?.content ?? "", content, maxDiffChars)
+        : undefined;
+
+    let snapshotStored = false;
+    try {
+      await this.storage.cacheSet(
+        key,
+        JSON.stringify({ at: now, hash: currentHash, content }),
+        30 * 24 * 60 * 60,
+      );
+      snapshotStored = true;
+    } catch (error) {
+      this.logger.warn("Change tracking snapshot write failed", {
+        url: result.finalUrl,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    return {
+      changeStatus,
+      currentScrapedAt: now,
+      ...(previous?.at ? { previousScrapeAt: previous.at } : {}),
+      ...(diff !== undefined ? { diff } : {}),
+      snapshotStored,
+      note:
+        "Deterministic content comparison only. OpenScrape does not judge whether a change is meaningful.",
+    };
+  }
+
   async scrape(input: ScrapeRequestInput | ScrapeRequest): Promise<ScrapeResult> {
     return this.scrapeRequest(this.parseScrape(input));
   }
@@ -305,6 +371,7 @@ export class OpenScrapeEngine {
           const result = JSON.parse(cached) as ScrapeResult;
           result.cached = true;
           result.warnings = [...(result.warnings ?? []), "Served from cache."];
+          if (request.changeTracking) result.changeTracking = await this.trackChange(request, result);
           return result;
         }
       } catch (error) {
@@ -315,6 +382,10 @@ export class OpenScrapeEngine {
     }
 
     const result = await this.scraper.scrape(request, signal);
+
+    if (request.changeTracking && result.success) {
+      result.changeTracking = await this.trackChange(request, result);
+    }
 
     if (cacheable && key && result.success && !result.screenshot) {
       try {
@@ -1016,6 +1087,7 @@ export class OpenScrapeEngine {
       features: {
         ...health.features,
         batchScrape: true,
+        changeTracking: true,
         searchScrapeOptions: true,
         crawlErrors: true,
         webhooks: true,
