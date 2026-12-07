@@ -30,6 +30,7 @@ import {
   type Logger,
 } from "@openscrape/shared";
 import { ZodError } from "zod";
+import { registerV2Routes } from "./v2.js";
 
 export interface ApiServerOptions {
   config?: OpenScrapeConfig;
@@ -122,7 +123,7 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
     // Reflect an allowlist only. With no allowlist, omit CORS headers entirely
     // rather than reflecting every origin (which lets any website read responses).
     origin: config.server.corsOrigins.length > 0 ? config.server.corsOrigins : false,
-    methods: ["GET", "POST", "OPTIONS"],
+    methods: ["GET", "POST", "DELETE", "OPTIONS"],
     allowedHeaders: ["content-type", "authorization", "x-api-key"],
     exposedHeaders: ["location", "x-request-id"],
   });
@@ -164,6 +165,7 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
         { name: "extract", description: "Schema-guided structured extraction" },
         { name: "browser", description: "Browser interaction and screenshots" },
         { name: "system", description: "Health and metadata" },
+        { name: "v2", description: "Firecrawl-compatible adapter over the same engine" },
       ],
       components: {
         securitySchemes: {
@@ -183,7 +185,7 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
     request.headers["x-request-id"] = request.id;
     reply.header("x-request-id", request.id);
     if (request.method === "OPTIONS") return;
-    if (!request.url.startsWith("/v1/")) return;
+    if (!request.url.startsWith("/v1/") && !request.url.startsWith("/v2/")) return;
     if (isPublicPath(request.url)) return;
     if (!config.auth.required) return;
 
@@ -201,6 +203,41 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
   app.setErrorHandler((error, request, reply) => {
     const rawStatus =
       (error as { statusCode?: number }).statusCode ?? (error as { status?: number }).status;
+    if (request.url.startsWith("/v2/")) {
+      const fastifyValidation = error as { validation?: unknown; code?: string; message?: string };
+      if (rawStatus === 429 || (error as { code?: string }).code === "FST_ERR_RATE_LIMIT") {
+        reply.status(429).send({ success: false, error: "Rate limit exceeded" });
+        return;
+      }
+      if (error instanceof ZodError) {
+        reply.status(400).send({
+          success: false,
+          error: `Request validation failed: ${zodIssues(error)
+            .map((issue) => `${issue.path}: ${issue.message}`)
+            .join("; ")}`,
+        });
+        return;
+      }
+      if (fastifyValidation.validation || fastifyValidation.code === "FST_ERR_VALIDATION") {
+        reply.status(400).send({ success: false, error: "Request validation failed" });
+        return;
+      }
+      const normalized = toOpenScrapeError(error);
+      const status = rawStatus ?? normalized.statusCode;
+      if (status >= 500) {
+        logger.error("API v2 request failed", {
+          requestId: request.id,
+          method: request.method,
+          url: request.url,
+          error: normalized.message,
+        });
+      }
+      reply.status(status).send({
+        success: false,
+        error: normalized.expose ? normalized.message : "Internal server error",
+      });
+      return;
+    }
     if (rawStatus === 429 || (error as { code?: string }).code === "FST_ERR_RATE_LIMIT") {
       reply.status(429).send({
         success: false,
@@ -657,6 +694,8 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
       return ok(await engine.browserAction(input));
     },
   );
+
+  registerV2Routes(app, engine);
 
   const close = async (): Promise<void> => {
     await app.close();
