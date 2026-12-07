@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="OpenScrape documentation: getting-started." />
-    <title>OpenScrape Docs — getting-started</title>
+    <meta name="description" content="OpenScrape getting started: install, self-host, and run your first scrape." />
+    <title>Getting Started — OpenScrape</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/design-tokens.css" />
   </head>
@@ -26,9 +26,24 @@
     <main id="main" class="section">
       <div class="wrap">
         <p class="eyebrow">Documentation</p>
-        <h2>OpenScrape Docs — getting-started</h2>
-        <p class="sub">Content pending full documentation build-out; this page is part of the site shell and will be filled with verified examples in the next phase.</p>
-        <p><a href="/docs/index.html">Back to docs</a></p>
+        <h2>Getting started</h2>
+        <p class="sub">Self-host without a paid scraping API and run a first scrape in minutes.</p>
+
+        <h3>1. Run OpenScrape</h3>
+        <pre><code>docker compose up -d --build
+# or: pnpm install && pnpm dev</code></pre>
+
+        <h3>2. Configure auth</h3>
+        <pre><code>OPENSCRAPE_API_KEYS=replace-with-a-long-random-key
+OPENSCRAPE_REQUIRE_AUTH=true</code></pre>
+
+        <h3>3. Scrape</h3>
+        <pre><code>curl -X POST http://localhost:3000/v1/scrape \
+  -H "content-type: application/json" \
+  -H "authorization: Bearer $OPENSCRAPE_API_KEY" \
+  -d '{ "url": "https://example.com" }'</code></pre>
+
+        <p><a href="/docs/api.html">REST API reference →</a> · <a href="/docs/self-hosting.html">Self-hosting →</a></p>
       </div>
     </main>
     <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
