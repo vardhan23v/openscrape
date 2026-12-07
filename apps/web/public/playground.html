@@ -28,7 +28,24 @@
         <p class="eyebrow">Playground</p>
         <h2>Try the pipeline</h2>
         <p class="sub">Demo mode is the default when no OpenScrape API is configured. Live requests are only sent when an operator explicitly points the playground at a deployment.</p>
-        <pre><code>{ "operation": "scrape", "url": "https://example.com/article", "formats": ["markdown"] }</code></pre>
+
+        <div class="grid cols-2">
+          <div class="card">
+            <h3>Operations</h3>
+            <ul>
+              <li><a href="/docs/api.html">Scrape</a> — static or rendered, Markdown/JSON.</li>
+              <li><a href="/docs/api.html">Crawl</a> — BFS job.</li>
+              <li><a href="/docs/api.html">Map</a> — URL discovery.</li>
+              <li><a href="/docs/api.html">Extract</a> — schema-guided output.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Sample</h3>
+            <pre><code>{ "operation": "scrape", "url": "https://example.com/article", "formats": ["markdown"] }</code></pre>
+            <p class="muted">Response (conceptual, verified by integration tests):</p>
+            <pre><code>{ "success": true, "data": { "markdown": "…", "metadata": { "title": "…" } } }</code></pre>
+          </div>
+        </div>
       </div>
     </main>
     <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
