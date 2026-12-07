@@ -10,6 +10,10 @@
 > is backed by source code *and* an executed test or command. Everything else is
 > marked **partial**, **unverified**, or **absent**.
 
+> **Snapshot notice:** this report describes the branch as it stood at
+> `99ead0b`. Work landed afterwards is recorded in `REBUILD_ROADMAP.md`; the
+> audit itself is not retroactively edited.
+
 ---
 
 ## 1. Executive summary

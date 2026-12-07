@@ -104,22 +104,28 @@ cleanly; no lost or duplicated pages beyond documented at-least-once semantics.
 
 ---
 
-## Phase 5 — Universal interfaces ⏳
+## Phase 5 — Universal interfaces 🚧
 
 **Goal:** every agent can integrate, and Firecrawl clients can migrate.
 
 Work items:
 
-- [ ] `GET /v1/version`, `/v1/ready`, `/v1/capabilities`.
-- [ ] `GET /v1/crawl/:id/errors`, `GET /v1/crawl/:id/status`,
+- [x] `GET /v1/version`, `/v1/ready`, `/v1/capabilities`.
+- [x] `GET /v1/crawl/:id/errors`, `GET /v1/crawl/:id/status`,
       `DELETE /v1/crawl/:id`.
-- [ ] SDK + Python client updates for every new endpoint.
-- [ ] MCP: `batch_scrape`, `get_page_screenshot`, `get_capabilities`; add
-      Firecrawl-compatible tool name aliases.
+- [x] SDK + Python client updates for every new endpoint.
+- [x] MCP: `batch_scrape`, `get_crawl_errors`, `get_capabilities`
+      (`take_screenshot` already existed); Firecrawl-compatible tool name
+      aliases still pending.
 - [ ] MCP contract tests with independent clients; document tested clients.
 - [ ] `/v2` adapter: scrape, crawl, crawl status, crawl errors, map, search,
       batch scrape. Pure mappers; `/v1` unchanged.
 - [ ] Document exact compatibility boundaries and non-parity explicitly.
+
+**Progress (commit `15a1704`):** system endpoints, crawl error/status/delete
+aliases, batch scrape across REST/MCP/CLI/SDKs, readiness checks storage and
+queue. Verified with `pnpm typecheck`, `pnpm lint`, `pnpm test` (123 passed,
+3 skipped) and `pnpm test:python` (8 passed).
 
 **Exit criteria:** a Firecrawl-shaped request works through `/v2` for supported
 fields; unknown/unsupported fields return a clear, documented response rather
@@ -201,7 +207,7 @@ items remain 🧪 until executed.
 | --- | --- |
 | `pnpm typecheck` | ✅ exit 0 |
 | `pnpm lint` | ✅ exit 0 |
-| `pnpm test` | ✅ 117 passed, 3 skipped |
+| `pnpm test` | ✅ 123 passed, 3 skipped |
 | `pnpm build` | ✅ previously verified |
 | `pnpm smoke` | ✅ previously 8/8 |
 | `pnpm test:python` | ✅ previously 6 passed |

@@ -55,7 +55,7 @@ recorded in `AUDIT_REPORT.md`.
 | Cache window | `maxAge`, `storeInCache`, `minAge` | `cache`, `cacheTtlSeconds` | 🟡 | No maxAge/store/minAge semantics or cache-only 404 |
 | PII redaction | `redactPII` | — | ❌ | Deterministic redactor is feasible |
 | Prompt-injection check | `checkPromptInjection` | Untrusted-content wrappers | 🟡 | Flags untrusted content; no injection classifier |
-| Batch scrape | `POST /batch/scrape` | — | ❌ | Planned Phase 6 |
+| Batch scrape | `POST /batch/scrape` | `POST /v1/batch/scrape` | ✅ | Bounded concurrency, per-item failure, 50-URL cap |
 | Change tracking | `changeTracking` | — | ❌ | Requires snapshots + diff |
 | Branding extraction | `branding` | — | ❌ | Deterministic CSS/meta analysis is feasible |
 | Product extraction | `product` | — | ❌/🔌 | Upstream needs a dedicated service; deterministic JSON-LD path feasible |
@@ -70,9 +70,9 @@ recorded in `AUDIT_REPORT.md`.
 | --- | --- | --- | --- | --- |
 | Async crawl with job ID | Yes | Yes | ✅ | `POST /v1/crawl` → 202 |
 | Poll status | Yes | Yes | ✅ | `GET /v1/crawl/:id` |
-| Status alias endpoint | `GET /crawl/{id}` | — | 🟡 | Router path is the status endpoint; add `/status` alias |
-| Cancel crawl | Yes | `POST /cancel` | 🟡 | Add `DELETE /v1/crawl/:id` |
-| Crawl errors endpoint | `GET /crawl/{id}/errors` | `errors[]` embedded in status | 🟡 | Add dedicated endpoint with `robotsBlocked` split |
+| Status alias endpoint | `GET /crawl/{id}` | `GET /v1/crawl/:id/status` | ✅ | Alias over the same status result |
+| Cancel crawl | Yes | `POST /cancel`, `DELETE /v1/crawl/:id` | ✅ | Both surfaces |
+| Crawl errors endpoint | `GET /crawl/{id}/errors` | `GET /v1/crawl/:id/errors` | ✅ | Separate `errors[]` and `robotsBlocked[]` |
 | Sitemap include/skip/only | Yes | Boolean `sitemap` | 🟡 | Add tri-state mode |
 | Depth limit | `maxDiscoveryDepth` | `maxDepth` | ✅ | |
 | Page limit | default 10,000 | default 50, max 1,000 | 🟡 | Conservative defaults; configurable |
@@ -158,14 +158,14 @@ recorded in `AUDIT_REPORT.md`.
 | MCP stdio | Yes | Yes | ✅ | |
 | MCP Streamable HTTP | Yes | Yes | ✅ | Stateful sessions |
 | MCP tool names | `firecrawl_*` | `scrape_url`, … | 🟡 | Add aliases |
-| MCP batch/screenshot/capabilities | Yes | — | ❌ | Planned |
+| MCP batch/screenshot/capabilities | Yes | `batch_scrape`, `take_screenshot`, `get_capabilities` | ✅ | Batch and capabilities added; `take_screenshot` already existed |
 | CLI | Yes | Yes | 🟡 | Core commands; no monitor/agent |
 | TypeScript SDK | Yes | Yes | ✅ | |
 | Python SDK | Yes | Yes | ✅ | |
 | Health endpoint | Yes | Yes | ✅ | |
-| Readiness endpoint | `/health/readiness` | — | ❌ | Add `/v1/ready` |
-| Capabilities endpoint | Partial | Health features | 🟡 | Add `/v1/capabilities` |
-| Version endpoint | CLI `version` | — | ❌ | Add `/v1/version` |
+| Readiness endpoint | `/health/readiness` | `/v1/ready`, `/ready` | ✅ | Checks storage and queue, 503 when degraded |
+| Capabilities endpoint | Partial | `/v1/capabilities` | ✅ | Features, providers, formats and limits |
+| Version endpoint | CLI `version` | `/v1/version` | ✅ | Name, version, API version, Node version |
 | Auth | API keys / DB auth | Bearer / `x-api-key` | ✅ | Static keys only |
 | OAuth for MCP | Yes | — | ❌ | Roadmap |
 | Rate limiting | Plan-based | In-memory per instance | 🟡 | Not distributed |
@@ -231,8 +231,8 @@ crawl prompts, “meaningful change” judging, and any hosted-index search.
 | Map | 10% | ~85% |
 | Search | 15% | ~55% |
 | Extract | 10% | ~80% |
-| Interfaces (REST/MCP/CLI/SDK) | 10% | ~75% |
-| Operations (webhooks, readiness, metrics) | 10% | ~30% |
+| Interfaces (REST/MCP/CLI/SDK) | 10% | ~85% |
+| Operations (webhooks, readiness, metrics) | 10% | ~45% |
 
 These are **engineering estimates from the matrix above, not benchmarks**.
 They must not be presented as measured parity. After Phase 6 the expected core
