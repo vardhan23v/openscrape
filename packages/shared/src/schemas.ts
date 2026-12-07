@@ -52,6 +52,14 @@ const HttpUrlSchema = z
     }
   }, "Must be an absolute http(s) URL");
 
+export const ChangeTrackingSchema = z.union([
+  z.boolean(),
+  z.object({
+    modes: z.array(z.enum(["diff", "snapshot"])).min(1).max(2),
+    maxDiffChars: z.number().int().min(500).max(200_000),
+  }),
+]);
+
 export const ScrapeRequestSchema = z.object({
   url: HttpUrlSchema.describe("Absolute http(s) URL to scrape"),
   formats: z
@@ -98,6 +106,41 @@ export const ScrapeRequestSchema = z.object({
       height: z.number().int().min(200).max(2160),
     })
     .optional(),
+  changeTracking: ChangeTrackingSchema.optional(),
+});
+
+export const MAX_BATCH_URLS = 50;
+
+export const BatchScrapeRequestSchema = ScrapeRequestSchema.omit({ url: true }).extend({
+  urls: z
+    .array(HttpUrlSchema)
+    .min(1)
+    .max(MAX_BATCH_URLS)
+    .describe(`URLs to scrape (max ${MAX_BATCH_URLS})`),
+  concurrency: z.number().int().min(1).max(10).default(3),
+});
+
+export const CrawlWebhookEventSchema = z.enum([
+  "crawl.started",
+  "crawl.page",
+  "crawl.completed",
+]);
+
+export const CrawlWebhookSchema = z.object({
+  url: HttpUrlSchema.describe("HTTPS endpoint that receives crawl events"),
+  headers: HeaderMapSchema.optional(),
+  events: z
+    .array(CrawlWebhookEventSchema)
+    .min(1)
+    .max(3)
+    .default(["crawl.started", "crawl.page", "crawl.completed"]),
+  secret: z
+    .string()
+    .min(16)
+    .max(200)
+    .optional()
+    .describe("HMAC secret; falls back to OPENSCRAPE_WEBHOOK_SECRET"),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const CrawlRequestSchema = z.object({
@@ -121,6 +164,7 @@ export const CrawlRequestSchema = z.object({
   timeoutMs: z.number().int().min(1000).max(120_000).default(30_000),
   retries: z.number().int().min(0).max(5).default(1),
   useCache: z.boolean().default(true),
+  webhook: CrawlWebhookSchema.optional(),
 });
 
 export const MapRequestSchema = z.object({
@@ -135,6 +179,19 @@ export const MapRequestSchema = z.object({
   timeoutMs: z.number().int().min(1000).max(120_000).default(30_000),
 });
 
+export const SearchScrapeOptionsSchema = z.object({
+  formats: z.array(OutputFormatSchema).min(1).max(4).optional(),
+  mode: OutputModeSchema.optional(),
+  onlyMainContent: z.boolean().optional(),
+  includeLinks: z.boolean().optional(),
+  includeImages: z.boolean().optional(),
+  includeMetadata: z.boolean().optional(),
+  includeStructuredData: z.boolean().optional(),
+  render: RenderModeSchema.optional(),
+  timeoutMs: z.number().int().min(1000).max(120_000).optional(),
+  cache: z.boolean().optional(),
+});
+
 export const SearchRequestSchema = z.object({
   query: z.string().min(1).max(1000),
   limit: z.number().int().min(1).max(20).default(10),
@@ -142,6 +199,10 @@ export const SearchRequestSchema = z.object({
   language: z.string().max(20).optional(),
   country: z.string().max(10).optional(),
   safeSearch: z.boolean().default(false),
+  scrapeOptions: SearchScrapeOptionsSchema.optional().describe(
+    "Scrape each search result and attach the document to it",
+  ),
+  scrapeLimit: z.number().int().min(1).max(10).default(3),
 });
 
 export const JsonSchemaSchema = z
@@ -208,6 +269,7 @@ export const CrawlStatusQuerySchema = z.object({
 });
 
 export type ScrapeRequestParsed = z.infer<typeof ScrapeRequestSchema>;
+export type BatchScrapeRequestParsed = z.infer<typeof BatchScrapeRequestSchema>;
 export type CrawlRequestParsed = z.infer<typeof CrawlRequestSchema>;
 export type MapRequestParsed = z.infer<typeof MapRequestSchema>;
 export type SearchRequestParsed = z.infer<typeof SearchRequestSchema>;

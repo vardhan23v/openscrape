@@ -12,12 +12,16 @@ import {
 } from "@openscrape/crawler";
 import { createExtractorService, ExtractorService } from "@openscrape/extractor";
 import { createScraperService, ScraperService } from "@openscrape/scraper";
+import { WebhookDispatcher } from "./webhooks.js";
+import { createTextDiff } from "./change.js";
 import { createStorage, toSummary, type StorageAdapter } from "@openscrape/storage";
 import {
+  BatchScrapeRequestSchema,
   CrawlRequestSchema,
   ExtractRequestSchema,
   LinksRequestSchema,
   MapRequestSchema,
+  MAX_BATCH_URLS,
   OpenScrapeError,
   ScrapeRequestSchema,
   SearchRequestSchema,
@@ -28,10 +32,17 @@ import {
   generateId,
   isOpenScrapeError,
   stableHash,
+  toOpenScrapeError,
+  type BatchScrapeRequestInput,
+  type BatchScrapeResult,
+  type CapabilitiesResult,
+  type ChangeTrackingResult,
+  type CrawlErrorsResult,
   type CrawlJob,
   type CrawlJobSummary,
   type CrawlRequest,
   type CrawlStatusResult,
+  type CrawlWebhookEvent,
   type ExtractMethod,
   type ExtractPageResult,
   type ExtractRequestInput,
@@ -41,6 +52,8 @@ import {
   type LinksResult,
   type MapRequestInput,
   type MapResult,
+  type ProviderCapability,
+  type ReadinessResult,
   type ScrapeRequest,
   type ScrapeRequestInput,
   type ScrapeResult,
@@ -79,6 +92,7 @@ export class OpenScrapeEngine {
     private readonly searchService: SearchService,
     readonly logger: Logger,
     private readonly jobRunner: JobRunner,
+    private readonly webhooks: WebhookDispatcher,
     private readonly ownsStorage: boolean,
     private readonly ownsBrowser: boolean,
     private readonly ownsScraper: boolean,
@@ -147,6 +161,7 @@ export class OpenScrapeEngine {
       });
 
     const search = new SearchService(config, scraper.http, logger);
+    const webhooks = new WebhookDispatcher(config, scraper.http, logger);
 
     // The queue handler needs the engine instance. A lazily-bound reference
     // avoids the construction cycle.
@@ -177,6 +192,7 @@ export class OpenScrapeEngine {
       search,
       logger,
       jobRunner,
+      webhooks,
       !options.storage,
       options.browser === undefined && browser !== null,
       options.scraper === undefined,
@@ -215,8 +231,128 @@ export class OpenScrapeEngine {
     })}`;
   }
 
+  private async trackChange(
+    request: ScrapeRequest,
+    result: ScrapeResult,
+  ): Promise<ChangeTrackingResult> {
+    const options =
+      typeof request.changeTracking === "object" ? request.changeTracking : {};
+    const modes = options.modes ?? ["diff"];
+    const maxDiffChars = options.maxDiffChars ?? 20_000;
+    const content = result.markdown ?? result.text ?? "";
+    const key = `change:v1:${stableHash({
+      url: result.finalUrl,
+      formats: request.formats,
+      mode: request.mode,
+      onlyMainContent: request.onlyMainContent,
+    })}`;
+    const now = new Date().toISOString();
+    const currentHash = stableHash(content);
+    let previous: { at?: string; hash?: string; content?: string } | undefined;
+    try {
+      const raw = await this.storage.cacheGet(key);
+      if (raw) previous = JSON.parse(raw) as typeof previous;
+    } catch (error) {
+      this.logger.warn("Change tracking snapshot read failed", {
+        url: result.finalUrl,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    const changeStatus = !previous
+      ? "new"
+      : previous.hash === currentHash
+        ? "same"
+        : "changed";
+    const diff =
+      changeStatus === "changed" && modes.includes("diff")
+        ? createTextDiff(previous?.content ?? "", content, maxDiffChars)
+        : undefined;
+
+    let snapshotStored = false;
+    try {
+      await this.storage.cacheSet(
+        key,
+        JSON.stringify({ at: now, hash: currentHash, content }),
+        30 * 24 * 60 * 60,
+      );
+      snapshotStored = true;
+    } catch (error) {
+      this.logger.warn("Change tracking snapshot write failed", {
+        url: result.finalUrl,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    return {
+      changeStatus,
+      currentScrapedAt: now,
+      ...(previous?.at ? { previousScrapeAt: previous.at } : {}),
+      ...(diff !== undefined ? { diff } : {}),
+      snapshotStored,
+      note:
+        "Deterministic content comparison only. OpenScrape does not judge whether a change is meaningful.",
+    };
+  }
+
   async scrape(input: ScrapeRequestInput | ScrapeRequest): Promise<ScrapeResult> {
     return this.scrapeRequest(this.parseScrape(input));
+  }
+
+  async batchScrape(input: BatchScrapeRequestInput): Promise<BatchScrapeResult> {
+    const startedAt = Date.now();
+    const parsed = BatchScrapeRequestSchema.parse(input);
+    const { urls: requestedUrls, concurrency, ...scrapeOptions } = parsed;
+    const urls = [...new Set(requestedUrls)];
+    const warnings: string[] = [];
+    if (urls.length !== requestedUrls.length) {
+      warnings.push("Duplicate URLs were de-duplicated.");
+    }
+    if (urls.length > MAX_BATCH_URLS) {
+      throw new OpenScrapeError(
+        "VALIDATION_ERROR",
+        `Batch scrape accepts at most ${MAX_BATCH_URLS} URLs`,
+      );
+    }
+
+    const limit = createLimiter(concurrency);
+    const items: Array<{ index: number; item: BatchScrapeResult["results"][number] }> = [];
+    await Promise.all(
+      urls.map((url, index) =>
+        limit(async () => {
+          try {
+            const result = await this.scrape({ ...scrapeOptions, url });
+            items.push({ index, item: { url, success: true, result } });
+          } catch (error) {
+            const normalized = toOpenScrapeError(error);
+            items.push({
+              index,
+              item: {
+                url,
+                success: false,
+                error: {
+                  code: normalized.code,
+                  message: normalized.expose ? normalized.message : "Internal server error",
+                },
+              },
+            });
+          }
+        }),
+      ),
+    );
+
+    const results = items.sort((a, b) => a.index - b.index).map((entry) => entry.item);
+    const completed = results.filter((item) => item.success).length;
+    return {
+      success: completed > 0,
+      total: results.length,
+      completed,
+      failed: results.length - completed,
+      results,
+      tookMs: Date.now() - startedAt,
+      warnings,
+      untrusted: true,
+    };
   }
 
   private async scrapeRequest(
@@ -235,6 +371,7 @@ export class OpenScrapeEngine {
           const result = JSON.parse(cached) as ScrapeResult;
           result.cached = true;
           result.warnings = [...(result.warnings ?? []), "Served from cache."];
+          if (request.changeTracking) result.changeTracking = await this.trackChange(request, result);
           return result;
         }
       } catch (error) {
@@ -245,6 +382,10 @@ export class OpenScrapeEngine {
     }
 
     const result = await this.scraper.scrape(request, signal);
+
+    if (request.changeTracking && result.success) {
+      result.changeTracking = await this.trackChange(request, result);
+    }
 
     if (cacheable && key && result.success && !result.screenshot) {
       try {
@@ -284,6 +425,7 @@ export class OpenScrapeEngine {
 
   async crawl(input: CrawlRequestInput | CrawlRequest): Promise<CrawlJobSummary> {
     const request = CrawlRequestSchema.parse(input) as unknown as CrawlRequest;
+    if (request.webhook) this.webhooks.resolveSecret(request.webhook);
     const seeds = resolveSeedUrls(request);
     const now = new Date().toISOString();
     const job: CrawlJob = {
@@ -304,6 +446,7 @@ export class OpenScrapeEngine {
       },
       pages: [],
       errors: [],
+      robotsBlocked: [],
       warnings: [],
       cancelRequested: false,
     };
@@ -351,6 +494,25 @@ export class OpenScrapeEngine {
       return writeChain;
     };
 
+    const webhook = job.options.webhook;
+    const deliver = async (event: CrawlWebhookEvent, data: unknown): Promise<void> => {
+      if (!webhook) return;
+      try {
+        const delivery = await this.webhooks.deliver(job, webhook, event, data);
+        if (delivery) {
+          job.webhookDeliveries ??= [];
+          job.webhookDeliveries.push(delivery);
+          await save();
+        }
+      } catch (error) {
+        this.logger.warn("Webhook delivery failed", {
+          jobId,
+          event,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    };
+
     // Cross-process cancellation: poll persisted state and mirror the flag into
     // the local job before aborting, so the next full-job save cannot clear it.
     const cancelPoll = setInterval(() => {
@@ -374,6 +536,7 @@ export class OpenScrapeEngine {
       this.scraper.fetchDocument(url, options);
 
     try {
+      await deliver("crawl.started", { urls: job.startUrls });
       const outcome = await crawlSite(job.options, {
         scrapePage: (url, request, signal) =>
           this.scrapeRequest(this.crawlScrapeRequest(url, request), signal),
@@ -384,6 +547,7 @@ export class OpenScrapeEngine {
         onPage: async (page) => {
           job.pages.push(page);
           await save();
+          await deliver("crawl.page", [page]);
         },
         onProgress: (progress) => {
           job.progress = progress;
@@ -397,6 +561,7 @@ export class OpenScrapeEngine {
 
       job.pages = outcome.pages;
       job.errors = outcome.errors;
+      job.robotsBlocked = outcome.robotsBlocked;
       job.warnings = outcome.warnings;
       job.progress = outcome.progress;
       job.status = outcome.status;
@@ -428,6 +593,12 @@ export class OpenScrapeEngine {
         // best-effort merge; proceed with the local state
       }
       await save();
+      await deliver("crawl.completed", {
+        status: job.status,
+        pages: job.pages.length,
+        errors: job.errors.length,
+        ...(job.error ? { error: job.error } : {}),
+      });
       this.logger.info("Crawl job finished", { jobId, status: job.status });
     }
   }
@@ -476,6 +647,10 @@ export class OpenScrapeEngine {
       ...toSummary(job),
       pages,
       errors: job.errors,
+      ...(job.robotsBlocked && job.robotsBlocked.length > 0
+        ? { robotsBlocked: job.robotsBlocked }
+        : {}),
+      ...(job.webhookDeliveries ? { webhookDeliveries: job.webhookDeliveries } : {}),
       ...(job.warnings ? { warnings: job.warnings } : {}),
       page,
       pageSize,
@@ -485,6 +660,22 @@ export class OpenScrapeEngine {
 
   async listCrawlJobs(limit = 20): Promise<CrawlJobSummary[]> {
     return this.storage.listCrawlJobs(clamp(limit, 1, 100));
+  }
+
+  async getCrawlErrors(id: string): Promise<CrawlErrorsResult> {
+    const job = await this.getCrawlJob(id);
+    return {
+      success: true,
+      id: job.id,
+      status: job.status,
+      errors: job.errors.map((entry) => ({
+        url: entry.url,
+        error: entry.error,
+      })),
+      robotsBlocked: job.robotsBlocked ?? [],
+      total: job.errors.length + (job.robotsBlocked?.length ?? 0),
+      untrusted: false,
+    };
   }
 
   async cancelCrawl(id: string): Promise<CrawlJobSummary> {
@@ -556,7 +747,35 @@ export class OpenScrapeEngine {
 
   async search(input: SearchRequestInput): Promise<SearchResult> {
     const request = SearchRequestSchema.parse(input);
-    return this.searchService.search(request);
+    const result = await this.searchService.search(request);
+    if (!request.scrapeOptions) return result;
+
+    const selected = result.results.slice(0, request.scrapeLimit);
+    if (selected.length < result.results.length) {
+      result.warnings.push(
+        `Only the first ${selected.length} of ${result.results.length} search results were scraped (scrapeLimit=${request.scrapeLimit}).`,
+      );
+    }
+
+    const limit = createLimiter(2);
+    await Promise.all(
+      selected.map((item) =>
+        limit(async () => {
+          try {
+            item.scraped = await this.scrape({ ...request.scrapeOptions, url: item.url });
+          } catch (error) {
+            const normalized = toOpenScrapeError(error);
+            result.warnings.push(
+              `Failed to scrape search result ${item.url}: ${
+                normalized.expose ? normalized.message : "internal error"
+              }`,
+            );
+          }
+        }),
+      ),
+    );
+
+    return result;
   }
 
   async extract(input: ExtractRequestInput): Promise<ExtractResult> {
@@ -798,6 +1017,132 @@ export class OpenScrapeEngine {
         redisQueue: this.jobRunner.name === "redis",
         caching: true,
       },
+    };
+  }
+
+  async capabilities(): Promise<CapabilitiesResult> {
+    const health = await this.health();
+    const providers: ProviderCapability[] = [
+      {
+        id: this.storage.name,
+        kind: "storage",
+        available: true,
+        requires: this.storage.name === "postgres" ? ["OPENSCRAPE_DATABASE_URL"] : [],
+      },
+      {
+        id: this.jobRunner.name,
+        kind: "queue",
+        available: true,
+        requires: this.jobRunner.name === "redis" ? ["OPENSCRAPE_REDIS_URL"] : [],
+      },
+      {
+        id: "playwright",
+        kind: "browser",
+        available: Boolean(this.browser),
+        requires: ["OPENSCRAPE_BROWSER_ENABLED", "Playwright Chromium"],
+        ...(this.browser ? {} : { detail: "Browser rendering is disabled or unavailable." }),
+      },
+      {
+        id: "duckduckgo",
+        kind: "search",
+        available: true,
+        detail: "Keyless HTML search; best-effort and subject to provider rate limits.",
+      },
+      {
+        id: "searxng",
+        kind: "search",
+        available: Boolean(this.config.search.searxngUrl),
+        requires: ["OPENSCRAPE_SEARXNG_URL"],
+      },
+      {
+        id: "brave",
+        kind: "search",
+        available: Boolean(this.config.search.braveApiKey),
+        requires: ["BRAVE_SEARCH_API_KEY"],
+      },
+      {
+        id: "tavily",
+        kind: "search",
+        available: Boolean(this.config.search.tavilyApiKey),
+        requires: ["TAVILY_API_KEY"],
+      },
+      {
+        id: "mock",
+        kind: "search",
+        available: true,
+        detail: "Deterministic synthetic results for tests.",
+      },
+      {
+        id: this.config.llm.provider === "none" ? "none" : this.config.llm.provider,
+        kind: "llm",
+        available: this.extractor.llmConfigured,
+        requires: ["OPENSCRAPE_LLM_PROVIDER", "OPENSCRAPE_LLM_BASE_URL"],
+      },
+    ];
+
+    return {
+      name: "OpenScrape",
+      version: this.config.version,
+      apiVersion: "v1",
+      features: {
+        ...health.features,
+        batchScrape: true,
+        changeTracking: true,
+        searchScrapeOptions: true,
+        crawlErrors: true,
+        webhooks: true,
+        schedules: false,
+        firecrawlV2Compat: false,
+      },
+      providers,
+      formats: ["markdown", "html", "text", "json"],
+      modes: ["full", "clean", "compact", "structured"],
+      renderModes: ["auto", "http", "browser"],
+      limits: {
+        maxBatchUrls: MAX_BATCH_URLS,
+        maxCrawlLimit: this.config.crawl.maxLimit,
+        maxSearchLimit: 20,
+        maxResponseBytes: this.config.request.maxBytes,
+        maxRedirects: this.config.request.maxRedirects,
+      },
+    };
+  }
+
+  async readiness(): Promise<ReadinessResult> {
+    const checks: ReadinessResult["checks"] = [];
+
+    try {
+      await this.storage.listCrawlJobs(1);
+      checks.push({ name: "storage", ok: true, detail: this.storage.name });
+    } catch (error) {
+      checks.push({
+        name: "storage",
+        ok: false,
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    try {
+      await this.jobRunner.ping?.();
+      checks.push({ name: "queue", ok: true, detail: this.jobRunner.name });
+    } catch (error) {
+      checks.push({
+        name: "queue",
+        ok: false,
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    checks.push({
+      name: "browser",
+      ok: Boolean(this.browser) || !this.config.browser.enabled,
+      detail: this.browser ? "playwright" : this.config.browser.enabled ? "unavailable" : "disabled",
+    });
+
+    return {
+      status: checks.every((check) => check.ok) ? "ready" : "degraded",
+      version: this.config.version,
+      checks,
     };
   }
 

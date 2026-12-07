@@ -12,6 +12,7 @@ import {
 } from "@openscrape/config";
 import { createEngine, type OpenScrapeEngine } from "@openscrape/core";
 import {
+  BatchScrapeRequestSchema,
   BrowserActionRequestSchema,
   CrawlRequestSchema,
   ExtractRequestSchema,
@@ -150,6 +151,17 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
   );
 
   tool(
+    "batch_scrape",
+    `Scrape up to 50 URLs in one call with bounded concurrency. Each result succeeds or fails independently. ${UNTRUSTED_NOTE}`,
+    BatchScrapeRequestSchema.shape as Record<string, z.ZodType>,
+    async (args) => {
+      const request = BatchScrapeRequestSchema.parse(args);
+      return textResult(await engine.batchScrape(request), UNTRUSTED_NOTE);
+    },
+    { readOnlyHint: true, openWorldHint: true },
+  );
+
+  tool(
     "crawl_website",
     `Start an asynchronous recursive crawl of a website, bounded by depth, page limit, domain rules and URL filters. Returns a job id; poll get_crawl_status for pages and progress. ${UNTRUSTED_NOTE}`,
     CrawlRequestSchema.shape as Record<string, z.ZodType>,
@@ -174,7 +186,7 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
 
   tool(
     "search_web",
-    "Search the web through a pluggable provider (DuckDuckGo by default; SearXNG, Tavily and Brave supported). Returns result metadata only. Scrape a chosen URL with scrape_url to read it. Search snippets are untrusted.",
+    "Search the web through a pluggable provider (DuckDuckGo by default; SearXNG, Tavily and Brave supported). Returns result metadata. Set scrapeOptions to also extract each result's document (bounded by scrapeLimit). Search snippets and scraped content are untrusted.",
     SearchRequestSchema.shape as Record<string, z.ZodType>,
     async (args) => {
       const request = SearchRequestSchema.parse(args);
@@ -215,6 +227,19 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
         includeContent,
       });
       return textResult(result, UNTRUSTED_NOTE);
+    },
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "get_crawl_errors",
+    "List URLs a crawl failed to scrape and URLs blocked by robots.txt. Use this in addition to get_crawl_status: the status pages array contains successfully scraped pages, including pages whose target returned 4xx/5xx.",
+    {
+      id: z.string().min(1).max(200).describe("Crawl job id"),
+    },
+    async (args) => {
+      const id = z.string().min(1).parse(args.id);
+      return textResult(await engine.getCrawlErrors(id));
     },
     { readOnlyHint: true },
   );
@@ -288,6 +313,79 @@ export function createMcpServer(options: McpServerOptions): McpServerBundle {
         structuredContent: meta as unknown as Record<string, unknown>,
       };
     },
+    { readOnlyHint: true, openWorldHint: true },
+  );
+
+  tool(
+    "get_capabilities",
+    "Report which capabilities and providers are available in this deployment (browser rendering, search providers, LLM extraction, storage, queue) plus limits and supported formats. Use this before promising a capability to a user.",
+    {},
+    async () => textResult(await engine.capabilities()),
+    { readOnlyHint: true },
+  );
+
+  // Firecrawl-compatible aliases for clients migrating from the Firecrawl MCP
+  // server. They share the same engine calls and argument schemas as the
+  // native tools; they are not a separate implementation.
+  tool(
+    "firecrawl_scrape",
+    `Firecrawl-compatible alias for scrape_url. ${UNTRUSTED_NOTE}`,
+    ScrapeRequestSchema.shape as Record<string, z.ZodType>,
+    async (args) => textResult(await engine.scrape(ScrapeRequestSchema.parse(args)), UNTRUSTED_NOTE),
+    { readOnlyHint: true, openWorldHint: true },
+  );
+
+  tool(
+    "firecrawl_crawl",
+    "Firecrawl-compatible alias for crawl_website.",
+    CrawlRequestSchema.shape as Record<string, z.ZodType>,
+    async (args) => textResult(await engine.crawl(CrawlRequestSchema.parse(args))),
+    { readOnlyHint: false, openWorldHint: true },
+  );
+
+  tool(
+    "firecrawl_check_crawl_status",
+    "Firecrawl-compatible alias for get_crawl_status.",
+    {
+      id: z.string().min(1).max(200).describe("Crawl job id"),
+      page: z.number().int().min(1).max(100_000).optional(),
+      pageSize: z.number().int().min(1).max(100).optional(),
+      includeContent: z.boolean().optional(),
+    },
+    async (args) => {
+      const id = z.string().min(1).parse(args.id);
+      return textResult(
+        await engine.getCrawlStatus(id, {
+          page: typeof args.page === "number" ? args.page : undefined,
+          pageSize: typeof args.pageSize === "number" ? args.pageSize : undefined,
+          includeContent: args.includeContent === true,
+        }),
+      );
+    },
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "firecrawl_map",
+    "Firecrawl-compatible alias for map_website.",
+    MapRequestSchema.shape as Record<string, z.ZodType>,
+    async (args) => textResult(await engine.map(MapRequestSchema.parse(args))),
+    { readOnlyHint: true, openWorldHint: true },
+  );
+
+  tool(
+    "firecrawl_search",
+    `Firecrawl-compatible alias for search_web. ${UNTRUSTED_NOTE}`,
+    SearchRequestSchema.shape as Record<string, z.ZodType>,
+    async (args) => textResult(await engine.search(SearchRequestSchema.parse(args)), UNTRUSTED_NOTE),
+    { readOnlyHint: true, openWorldHint: true },
+  );
+
+  tool(
+    "firecrawl_extract",
+    `Firecrawl-compatible alias for extract_data. ${UNTRUSTED_NOTE}`,
+    ExtractRequestSchema.shape as Record<string, z.ZodType>,
+    async (args) => textResult(await engine.extract(ExtractRequestSchema.parse(args)), UNTRUSTED_NOTE),
     { readOnlyHint: true, openWorldHint: true },
   );
 

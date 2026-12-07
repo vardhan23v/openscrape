@@ -15,6 +15,7 @@
     "dev": "pnpm --filter @openscrape/api dev",
     "dev:mcp": "pnpm --filter @openscrape/mcp-server dev",
     "dev:cli": "pnpm --filter @openscrape/cli dev",
+    "dev:web": "tsx scripts/serve-web.ts",
     "start": "pnpm --filter @openscrape/api start",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint packages apps tests scripts",

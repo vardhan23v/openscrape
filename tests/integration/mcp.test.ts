@@ -35,10 +35,19 @@ describe("MCP server", () => {
     const names = tools.tools.map((tool) => tool.name).sort();
     expect(names).toEqual(
       [
+        "batch_scrape",
         "browser_action",
         "cancel_crawl",
         "crawl_website",
         "extract_data",
+        "firecrawl_check_crawl_status",
+        "firecrawl_crawl",
+        "firecrawl_extract",
+        "firecrawl_map",
+        "firecrawl_scrape",
+        "firecrawl_search",
+        "get_capabilities",
+        "get_crawl_errors",
         "get_crawl_status",
         "get_links",
         "map_website",
@@ -73,6 +82,18 @@ describe("MCP server", () => {
     expect(payload.markdown).toContain("OpenScrape");
     expect(payload.untrusted).toBe(true);
     expect(result.structuredContent).toBeTruthy();
+  });
+
+  it("serves Firecrawl-compatible tool aliases", async () => {
+    const result = await client.callTool({
+      name: "firecrawl_scrape",
+      arguments: { url: fixture.baseUrl, formats: ["markdown"] },
+    });
+    expect(result.isError).toBeFalsy();
+    const content = result.content as Array<{ type: string; text?: string }>;
+    const payload = JSON.parse(content[0]!.text!) as { success: boolean; markdown: string };
+    expect(payload.success).toBe(true);
+    expect(payload.markdown).toContain("OpenScrape");
   });
 
   it("maps a website and searches with the mock provider", async () => {

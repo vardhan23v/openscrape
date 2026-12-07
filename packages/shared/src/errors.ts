@@ -24,6 +24,7 @@ export type ErrorCode =
   | "CANCELLED"
   | "NOT_FOUND"
   | "CONFLICT"
+  | "NOT_IMPLEMENTED"
   | "INTERNAL";
 
 const STATUS_BY_CODE: Record<ErrorCode, number> = {
@@ -52,6 +53,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   CANCELLED: 409,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  NOT_IMPLEMENTED: 501,
   INTERNAL: 500,
 };
 

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="OpenScrape interactive playground. Static demo mode when no OpenScrape API is configured." />
+    <title>Playground — OpenScrape</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/design-tokens.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-nav">
+      <div class="wrap">
+        <a class="brand" href="/index.html">OpenScrape</a>
+        <nav aria-label="Primary">
+          <a href="/features.html">Features</a>
+          <a href="/how-it-works.html">How It Works</a>
+          <a href="/docs/index.html">Docs</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/security.html">Security</a>
+          <a href="/roadmap.html">Roadmap</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main" class="section">
+      <div class="wrap">
+        <p class="eyebrow">Playground</p>
+        <h2>Try the pipeline</h2>
+        <p class="sub">Demo mode is the default when no OpenScrape API is configured. Live requests are only sent when an operator explicitly points the playground at a deployment.</p>
+
+        <div class="grid cols-2">
+          <div class="card">
+            <h3>Operations</h3>
+            <ul>
+              <li><a href="/docs/api.html">Scrape</a> — static or rendered, Markdown/JSON.</li>
+              <li><a href="/docs/api.html">Crawl</a> — BFS job.</li>
+              <li><a href="/docs/api.html">Map</a> — URL discovery.</li>
+              <li><a href="/docs/api.html">Extract</a> — schema-guided output.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Sample</h3>
+            <pre><code>{ "operation": "scrape", "url": "https://example.com/article", "formats": ["markdown"] }</code></pre>
+            <p class="muted">Response (conceptual, verified by integration tests):</p>
+            <pre><code>{ "success": true, "data": { "markdown": "…", "metadata": { "title": "…" } } }</code></pre>
+          </div>
+        </div>
+      </div>
+    </main>
+    <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
+  </body>
+</html>

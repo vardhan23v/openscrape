@@ -44,6 +44,7 @@ export interface CrawlOutcome {
   status: Extract<CrawlStatus, "completed" | "cancelled">;
   pages: CrawlPage[];
   errors: Array<{ url: string; error: string }>;
+  robotsBlocked: string[];
   warnings: string[];
   sitemaps: string[];
   progress: CrawlProgress;
@@ -88,6 +89,7 @@ export async function crawlSite(
   const seedHosts = new Set(seeds.map((seed) => getDomain(seed)));
   const warnings: string[] = [];
   const errors: Array<{ url: string; error: string }> = [];
+  const robotsBlocked: string[] = [];
   const sitemaps: string[] = [];
   if (allSeeds.length > seeds.length) {
     warnings.push(
@@ -317,6 +319,7 @@ export async function crawlSite(
         pages.push(page);
         if (isRobots) {
           skipped += 1;
+          robotsBlocked.push(item.url);
         } else {
           failed += 1;
           errors.push({ url: item.url, error: message });
@@ -385,6 +388,7 @@ export async function crawlSite(
     status: cancelled ? "cancelled" : "completed",
     pages,
     errors,
+    robotsBlocked,
     warnings,
     sitemaps,
     progress: progress(),

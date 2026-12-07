@@ -3,6 +3,7 @@ import { Semaphore, type Logger } from "@openscrape/shared";
 export interface JobRunner {
   readonly name: string;
   enqueue(jobId: string): Promise<void>;
+  ping?(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -38,6 +39,10 @@ export class LocalJobRunner implements JobRunner {
     void promise;
   }
 
+  async ping(): Promise<void> {
+    // The in-process runner has no external dependency to probe.
+  }
+
   async close(): Promise<void> {
     this.closed = true;
     if (this.active.size === 0) return;
@@ -62,7 +67,7 @@ export class RedisJobRunner implements JobRunner {
   private constructor(
     private readonly queue: { close(): Promise<void> },
     private readonly worker: { close(): Promise<void> },
-    private readonly connection: { quit(): Promise<unknown> },
+    private readonly connection: { quit(): Promise<unknown>; ping(): Promise<unknown> },
   ) {}
 
   static async create(
@@ -89,7 +94,7 @@ export class RedisJobRunner implements JobRunner {
       ioredisModule) as new (
       url: string,
       options: Record<string, unknown>,
-    ) => { quit(): Promise<unknown>; on(event: string, listener: (...args: unknown[]) => void): void };
+    ) => { quit(): Promise<unknown>; ping(): Promise<unknown>; on(event: string, listener: (...args: unknown[]) => void): void };
 
     const connection = new RedisConstructor(redisUrl, {
       maxRetriesPerRequest: null,
@@ -167,6 +172,10 @@ export class RedisJobRunner implements JobRunner {
         removeOnFail: 100,
       },
     );
+  }
+
+  async ping(): Promise<void> {
+    await this.connection.ping();
   }
 
   async close(): Promise<void> {

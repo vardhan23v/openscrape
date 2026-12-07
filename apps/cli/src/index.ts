@@ -100,6 +100,61 @@ program
   });
 
 program
+  .command("batch")
+  .description("Scrape multiple URLs in one request")
+  .argument("<urls...>", "URLs to scrape (max 50)")
+  .option("-f, --format <format>", "markdown, text, html or json", "markdown")
+  .option("-c, --concurrency <n>", "parallel requests (1-10)", (value) => Number.parseInt(value, 10), 3)
+  .option("--json-output", "shortcut for --json")
+  .action(async (urls: string[], options, command: Command) => {
+    try {
+      const result = await getClient().batchScrape({
+        urls,
+        formats: [options.format === "html" ? "html" : options.format === "text" ? "text" : options.format === "json" ? "json" : "markdown"],
+        concurrency: options.concurrency,
+      });
+      if (jsonFlag(command) || options.jsonOutput) {
+        printJson(result);
+        return;
+      }
+      process.stdout.write(
+        `Batch: ${result.completed}/${result.total} succeeded, ${result.failed} failed in ${result.tookMs}ms\n`,
+      );
+      for (const item of result.results) {
+        if (!item.success) {
+          process.stdout.write(`- [failed] ${item.url}: ${item.error?.message ?? "unknown error"}\n`);
+          continue;
+        }
+        process.stdout.write(`- [ok] ${item.url} (${item.result?.engine ?? "unknown"})\n`);
+      }
+    } catch (error) {
+      fail(error);
+    }
+  });
+
+program
+  .command("capabilities")
+  .description("Show available capabilities and providers")
+  .option("--json-output", "shortcut for --json")
+  .action(async (options, command: Command) => {
+    try {
+      const result = await getClient().capabilities();
+      if (jsonFlag(command) || options.jsonOutput) {
+        printJson(result);
+        return;
+      }
+      process.stdout.write(`OpenScrape ${result.version} (${result.apiVersion})\n`);
+      for (const provider of result.providers) {
+        process.stdout.write(
+          `- ${provider.kind}/${provider.id}: ${provider.available ? "available" : "unavailable"}${provider.detail ? ` (${provider.detail})` : ""}\n`,
+        );
+      }
+    } catch (error) {
+      fail(error);
+    }
+  });
+
+program
   .command("crawl")
   .description("Crawl a website (starts a job and optionally waits)")
   .argument("<url>", "Seed URL")
@@ -108,6 +163,7 @@ program
   .option("-c, --concurrency <n>", "parallel requests", (value) => Number.parseInt(value, 10), 5)
   .option("--wait", "wait for the crawl to finish and print pages")
   .option("--content", "include page content (with --wait)")
+  .option("--webhook <url>", "send signed crawl events to this URL")
   .option("--json-output", "shortcut for --json")
   .action(async (url: string, options, command: Command) => {
     try {
@@ -116,6 +172,7 @@ program
         limit: options.limit,
         maxDepth: options.maxDepth,
         concurrency: options.concurrency,
+        ...(options.webhook ? { webhook: { url: options.webhook } } : {}),
       });
       if (!options.wait) {
         if (jsonFlag(command) || options.jsonOutput) printJson(job);
@@ -231,6 +288,8 @@ program
   .argument("<query>", "Search query")
   .option("-l, --limit <n>", "maximum results", (value) => Number.parseInt(value, 10), 10)
   .option("-p, --provider <provider>", "duckduckgo, searxng, tavily, brave or mock")
+  .option("--scrape", "scrape the top results and include their Markdown")
+  .option("--scrape-limit <n>", "maximum results to scrape (1-10)", (value) => Number.parseInt(value, 10), 3)
   .option("--json-output", "shortcut for --json")
   .action(async (query: string, options, command: Command) => {
     try {
@@ -238,6 +297,9 @@ program
         query,
         limit: options.limit,
         ...(options.provider ? { provider: options.provider } : {}),
+        ...(options.scrape
+          ? { scrapeOptions: { formats: ["markdown" as const] }, scrapeLimit: options.scrapeLimit }
+          : {}),
       });
       if (jsonFlag(command) || options.jsonOutput) {
         printJson(result);

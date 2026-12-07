@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="How OpenScrape processes a scraping, crawling, mapping or extraction request." />
+    <title>How It Works — OpenScrape</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/design-tokens.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-nav">
+      <div class="wrap">
+        <a class="brand" href="/index.html">OpenScrape</a>
+        <nav aria-label="Primary">
+          <a href="/features.html">Features</a>
+          <a href="/how-it-works.html">How It Works</a>
+          <a href="/docs/index.html">Docs</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/security.html">Security</a>
+          <a href="/roadmap.html">Roadmap</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main" class="section">
+      <div class="wrap">
+        <p class="eyebrow">How It Works</p>
+        <h2>One pipeline, four workflows</h2>
+        <p class="sub">The internal contract is shared by every interface: REST, MCP, CLI and SDKs all call the same orchestration layer.</p>
+        <ol>
+          <li>Validate and normalize the request.</li>
+          <li>Check the target with SSRF safeguards.</li>
+          <li>Fetch, render and clean content.</li>
+          <li>Produce Markdown, JSON or metadata.</li>
+          <li>Return to the caller with untrusted-content markers.</li>
+        </ol>
+        <pre><code>AI agent → interface → engine → fetch/render → clean → document → agent</code></pre>
+      </div>
+    </main>
+    <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
+  </body>
+</html>

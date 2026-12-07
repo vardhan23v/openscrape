@@ -162,4 +162,33 @@ describe("search", () => {
     expect(result.untrusted).toBe(true);
     expect(result.warnings.join(" ")).toContain("synthetic");
   });
+
+  it("scrapes search results when scrapeOptions is set", async () => {
+    const config = testConfig(fixture.port, {
+      search: {
+        ...testConfig(fixture.port).search,
+        provider: "searxng",
+        searxngUrl: fixture.baseUrl,
+      },
+    });
+    const scoped = await createEngine({
+      config,
+      browser: null,
+      logger: createLogger(config),
+    });
+    try {
+      const result = await scoped.search({
+        query: "openscrape",
+        provider: "searxng",
+        limit: 2,
+        scrapeOptions: { formats: ["markdown"], includeMetadata: true },
+        scrapeLimit: 1,
+      });
+      expect(result.results[0]?.scraped?.markdown).toContain("OpenScrape");
+      expect(result.results[1]?.scraped).toBeUndefined();
+      expect(result.warnings.join(" ")).toContain("scrapeLimit=1");
+    } finally {
+      await scoped.close();
+    }
+  });
 });

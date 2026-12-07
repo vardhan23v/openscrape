@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="OpenScrape — open-source, self-hostable web scraping, crawling, mapping and structured extraction infrastructure for AI agents. One interface. Your infrastructure. No mandatory paid scraping API." />
+    <title>OpenScrape — The web, ready for your AI agents</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/design-tokens.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-nav">
+      <div class="wrap">
+        <a class="brand" href="/index.html">OpenScrape</a>
+        <nav aria-label="Primary">
+          <a href="/features.html">Features</a>
+          <a href="/how-it-works.html">How It Works</a>
+          <a href="/docs/index.html">Docs</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/security.html">Security</a>
+          <a href="/roadmap.html">Roadmap</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <div class="wrap">
+          <p class="eyebrow">Open source · Self-hostable · MIT</p>
+          <h1>The web, ready for your <span class="accent">AI agents</span>.</h1>
+          <p>
+            OpenScrape is open-source infrastructure to scrape, crawl, map, and
+            extract web data. One interface. Your infrastructure. No mandatory
+            paid scraping API.
+          </p>
+          <p>
+            <a class="button" href="/docs/getting-started.html">Get started</a>
+            <a class="button button-ghost" href="https://github.com/vardhan23v/openscrape">Explore GitHub</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap">
+          <h2>Interfaces for every agent</h2>
+          <p class="sub">REST, MCP, CLI, TypeScript and Python. All backed by the same engine.</p>
+          <div class="grid cols-3">
+            <div class="card"><h3>REST</h3><p class="mono">/v1/scrape</p><p>Consistent envelopes, typed errors, request IDs, OpenAPI.</p></div>
+            <div class="card"><h3>MCP</h3><p class="mono">10 tools</p><p>Stdio and Streamable HTTP with schemas and structured results.</p></div>
+            <div class="card"><h3>CLI</h3><p class="mono">openscrape</p><p>Scrape, crawl, map, search, extract, screenshot, batch.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap">
+          <h2>What it does</h2>
+          <p class="sub">Verified implementation today. Planned items are marked as such.</p>
+          <div class="grid cols-3">
+            <div class="card"><h3>Scrape</h3><p>Fetch static and JavaScript-rendered pages; clean Markdown; HTML/text/JSON; metadata; links and images.</p></div>
+            <div class="card"><h3>Crawl</h3><p>BFS jobs with limits, robots, retries, cancellation, persistence, recovery.</p></div>
+            <div class="card"><h3>Map</h3><p>Sitemap plus internal-link discovery with filtering.</p></div>
+          </div>
+          <p><a href="/features.html">Full feature matrix →</a></p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap">
+          <h2>Agent-ready output</h2>
+          <p class="sub">Markdown, structured JSON and bounded metadata are the default result shapes.</p>
+          <pre><code>{ "success": true, "data": { "markdown": "...", "metadata": { "title": "..." } } }</code></pre>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap">
+          <h2>Self-hosted by default</h2>
+          <p class="sub">Core scraping works with zero paid keys. Storage, queue and browser are optional adapters.</p>
+          <p><a class="button" href="/docs/getting-started.html">Start self-hosting</a></p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap">
+        <p>MIT licensed · Open source · One Engine. Every Agent.</p>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="OpenScrape security controls: SSRF, DNS, redirects, browser isolation, auth, rate limits, content handling." />
+    <title>Security — OpenScrape</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/design-tokens.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-nav">
+      <div class="wrap">
+        <a class="brand" href="/index.html">OpenScrape</a>
+        <nav aria-label="Primary">
+          <a href="/features.html">Features</a>
+          <a href="/how-it-works.html">How It Works</a>
+          <a href="/docs/index.html">Docs</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/security.html">Security</a>
+          <a href="/roadmap.html">Roadmap</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main" class="section">
+      <div class="wrap">
+        <p class="eyebrow">Security</p>
+        <h2>Defenses are enforced, not promised</h2>
+        <p class="sub">SSRF, DNS rebinding, redirect validation, browser egress isolation, auth, size caps and content handling are implemented.</p>
+        <ul>
+          <li>Guarded DNS lookup with per-address revalidation.</li>
+          <li>Redirect revalidation per hop.</li>
+          <li>Private-network and metadata-host blocking.</li>
+          <li>Browser egress through validated proxy.</li>
+          <li>Auth, rate limits, timeouts and response-size caps.</li>
+          <li>Untrusted-content markers on scraped output.</li>
+        </ul>
+      </div>
+    </main>
+    <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
+  </body>
+</html>
