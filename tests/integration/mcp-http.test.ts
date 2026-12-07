@@ -89,7 +89,7 @@ describe("MCP Streamable HTTP", () => {
     const client = await connect();
     try {
       const tools = await client.listTools();
-      expect(tools.tools).toHaveLength(13);
+      expect(tools.tools).toHaveLength(19);
       const result = await client.callTool({
         name: "scrape_url",
         arguments: { url: fixture.baseUrl, formats: ["markdown"] },

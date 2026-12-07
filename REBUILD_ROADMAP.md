@@ -114,9 +114,8 @@ Work items:
 - [x] `GET /v1/crawl/:id/errors`, `GET /v1/crawl/:id/status`,
       `DELETE /v1/crawl/:id`.
 - [x] SDK + Python client updates for every new endpoint.
-- [x] MCP: `batch_scrape`, `get_crawl_errors`, `get_capabilities`
-      (`take_screenshot` already existed); Firecrawl-compatible tool name
-      aliases still pending.
+- [x] MCP: `batch_scrape`, `get_crawl_errors`, `get_capabilities` and
+      `firecrawl_*` aliases (`take_screenshot` already existed).
 - [ ] MCP contract tests with independent clients; document tested clients.
 - [x] `/v2` adapter: scrape, crawl, crawl status, crawl errors, map, search.
       Pure mappers; `/v1` unchanged. Asynchronous `/v2/batch/scrape` returns
@@ -127,7 +126,7 @@ Work items:
 **Progress (commit `15a1704`):** system endpoints, crawl error/status/delete
 aliases, batch scrape across REST/MCP/CLI/SDKs, readiness checks storage and
 queue. Firecrawl-shaped `/v2` scrape/crawl/map/search routes land with tests.
-Verified with `pnpm typecheck`, `pnpm lint`, `pnpm test` (132 passed,
+Verified with `pnpm typecheck`, `pnpm lint`, `pnpm test` (140 passed,
 3 skipped) and `pnpm test:python` (8 passed).
 
 **Exit criteria:** a Firecrawl-shaped request works through `/v2` for supported
@@ -210,7 +209,7 @@ items remain 🧪 until executed.
 | --- | --- |
 | `pnpm typecheck` | ✅ exit 0 |
 | `pnpm lint` | ✅ exit 0 |
-| `pnpm test` | ✅ 132 passed, 3 skipped |
+| `pnpm test` | ✅ 140 passed, 3 skipped |
 | `pnpm build` | ✅ previously verified |
 | `pnpm smoke` | ✅ previously 8/8 |
 | `pnpm test:python` | ✅ previously 6 passed |

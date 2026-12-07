@@ -157,7 +157,7 @@ recorded in `AUDIT_REPORT.md`.
 | OpenAPI docs | Yes | `/openapi.json`, `/docs` | ✅ | |
 | MCP stdio | Yes | Yes | ✅ | |
 | MCP Streamable HTTP | Yes | Yes | ✅ | Stateful sessions |
-| MCP tool names | `firecrawl_*` | `scrape_url`, … | 🟡 | Add aliases |
+| MCP tool names | `firecrawl_*` | Native tools + `firecrawl_*` aliases | ✅ | Aliases share the same handlers |
 | MCP batch/screenshot/capabilities | Yes | `batch_scrape`, `take_screenshot`, `get_capabilities` | ✅ | Batch and capabilities added; `take_screenshot` already existed |
 | CLI | Yes | Yes | 🟡 | Core commands; no monitor/agent |
 | TypeScript SDK | Yes | Yes | ✅ | |
