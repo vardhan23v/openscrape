@@ -205,6 +205,15 @@ warnings.
 
 Key file: `packages/extractor/src/index.ts`.
 
+### 4.6 Firecrawl-compatible `/v2` adapter
+
+`apps/api/src/v2.ts` is a pure mapper between Firecrawl-shaped requests and
+the same engine calls used by `/v1`. It covers scrape, crawl lifecycle (create,
+status, errors, delete), map and search. Unsupported fields are surfaced in a
+`warning` string; asynchronous v2 batch scrape returns an explicit 501. The
+adapter shares authentication, rate limiting, validation and the SSRF-safe
+fetch path.
+
 ---
 
 ## 5. Normalized data contracts

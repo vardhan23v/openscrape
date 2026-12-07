@@ -118,13 +118,16 @@ Work items:
       (`take_screenshot` already existed); Firecrawl-compatible tool name
       aliases still pending.
 - [ ] MCP contract tests with independent clients; document tested clients.
-- [ ] `/v2` adapter: scrape, crawl, crawl status, crawl errors, map, search,
-      batch scrape. Pure mappers; `/v1` unchanged.
-- [ ] Document exact compatibility boundaries and non-parity explicitly.
+- [x] `/v2` adapter: scrape, crawl, crawl status, crawl errors, map, search.
+      Pure mappers; `/v1` unchanged. Asynchronous `/v2/batch/scrape` returns
+      an explicit 501 with a pointer to the synchronous `/v1/batch/scrape`.
+- [ ] Document exact compatibility boundaries and non-parity explicitly
+      (partly covered in `FIRECRAWL_PARITY_MATRIX.md`).
 
 **Progress (commit `15a1704`):** system endpoints, crawl error/status/delete
 aliases, batch scrape across REST/MCP/CLI/SDKs, readiness checks storage and
-queue. Verified with `pnpm typecheck`, `pnpm lint`, `pnpm test` (124 passed,
+queue. Firecrawl-shaped `/v2` scrape/crawl/map/search routes land with tests.
+Verified with `pnpm typecheck`, `pnpm lint`, `pnpm test` (132 passed,
 3 skipped) and `pnpm test:python` (8 passed).
 
 **Exit criteria:** a Firecrawl-shaped request works through `/v2` for supported
@@ -207,7 +210,7 @@ items remain 🧪 until executed.
 | --- | --- |
 | `pnpm typecheck` | ✅ exit 0 |
 | `pnpm lint` | ✅ exit 0 |
-| `pnpm test` | ✅ 124 passed, 3 skipped |
+| `pnpm test` | ✅ 132 passed, 3 skipped |
 | `pnpm build` | ✅ previously verified |
 | `pnpm smoke` | ✅ previously 8/8 |
 | `pnpm test:python` | ✅ previously 6 passed |

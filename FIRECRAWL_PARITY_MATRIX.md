@@ -55,7 +55,7 @@ recorded in `AUDIT_REPORT.md`.
 | Cache window | `maxAge`, `storeInCache`, `minAge` | `cache`, `cacheTtlSeconds` | 🟡 | No maxAge/store/minAge semantics or cache-only 404 |
 | PII redaction | `redactPII` | — | ❌ | Deterministic redactor is feasible |
 | Prompt-injection check | `checkPromptInjection` | Untrusted-content wrappers | 🟡 | Flags untrusted content; no injection classifier |
-| Batch scrape | `POST /batch/scrape` | `POST /v1/batch/scrape` | ✅ | Bounded concurrency, per-item failure, 50-URL cap |
+| Batch scrape | `POST /batch/scrape` (async job) | `POST /v1/batch/scrape` (sync) | 🟡 | Bounded concurrency, per-item failure, 50-URL cap; `/v2/batch/scrape` returns an explicit 501 rather than faking async semantics |
 | Change tracking | `changeTracking` | — | ❌ | Requires snapshots + diff |
 | Branding extraction | `branding` | — | ❌ | Deterministic CSS/meta analysis is feasible |
 | Product extraction | `product` | — | ❌/🔌 | Upstream needs a dedicated service; deterministic JSON-LD path feasible |
@@ -153,7 +153,7 @@ recorded in `AUDIT_REPORT.md`.
 
 | Capability | Firecrawl | OpenScrape | Status | Notes |
 | --- | --- | --- | --- | --- |
-| REST API | `/v2/*` | `/v1/*` | 🟡 | Add `/v2` adapter |
+| REST API | `/v2/*` | `/v1/*` + `/v2` adapter | ✅/🟡 | `/v2` covers scrape, crawl lifecycle, errors, map and search; async v2 batch scrape is intentionally 501 |
 | OpenAPI docs | Yes | `/openapi.json`, `/docs` | ✅ | |
 | MCP stdio | Yes | Yes | ✅ | |
 | MCP Streamable HTTP | Yes | Yes | ✅ | Stateful sessions |
@@ -231,7 +231,7 @@ crawl prompts, “meaningful change” judging, and any hosted-index search.
 | Map | 10% | ~85% |
 | Search | 15% | ~65% |
 | Extract | 10% | ~80% |
-| Interfaces (REST/MCP/CLI/SDK) | 10% | ~85% |
+| Interfaces (REST/MCP/CLI/SDK) | 10% | ~90% |
 | Operations (webhooks, readiness, metrics) | 10% | ~45% |
 
 These are **engineering estimates from the matrix above, not benchmarks**.

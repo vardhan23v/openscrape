@@ -97,6 +97,7 @@ disallowed ports and non-allowlisted subresource hosts are blocked.
 | Public surface | Health/docs public; `/v1/*` protected when keys configured |
 | Fail-closed startup | Refuses non-loopback listen without auth unless explicitly opted in |
 | MCP HTTP | Host/Origin allowlists; session IDs; auth for remote deployment |
+| Firecrawl `/v2` adapter | Same auth hook, validation and SSRF-safe engine as `/v1`; unsupported options reported, never silently enabled |
 | CORS | Deny by default; explicit origin list |
 
 **Gap:** static keys only. No per-tenant isolation, OAuth 2.1, rotation UI, or
@@ -156,6 +157,7 @@ was not executable in the audit environment.
 | --- | --- | --- |
 | `tests/security/ssrf.test.ts` | private/metadata hosts, IPv6, redirects, ports, schemes | Pass |
 | `tests/security/errors.test.ts` | error exposure and codes | Pass |
+| `tests/integration/v2.test.ts` | Firecrawl adapter auth, error shape, explicit 501 | Pass |
 | `tests/security/extractor.test.ts` | prompt injection via page content | Pass |
 | `tests/integration/browser-proxy.test.ts` | browser egress allowlist and ports | Pass |
 | `tests/integration/recovery.test.ts` | orphaned jobs after restart | Pass |
