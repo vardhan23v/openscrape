@@ -13,7 +13,7 @@ OpenScrape is pre-1.0. Security fixes are applied to the latest release and `mai
 
 **Do not open a public GitHub issue for a vulnerability.**
 
-Report privately through GitHub's [Security Advisories](https://github.com/openscrape/openscrape/security/advisories/new) for this repository. If that is unavailable, email the maintainers listed in the repository profile.
+Report privately through GitHub's [Security Advisories](https://github.com/vardhan23v/openscrape/security/advisories/new) for this repository. If that is unavailable, email the maintainers listed in the repository profile.
 
 Please include:
 

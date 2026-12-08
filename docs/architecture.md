@@ -105,7 +105,7 @@ Crawl jobs are stored as JSON documents with status/updated indexes; the cache t
 ### Apps
 
 - **API:** Fastify with CORS, rate limiting, API keys, error envelope, Swagger UI and generated OpenAPI 3.1.
-- **MCP server:** `McpServer` with ten tools, stdio and Streamable HTTP transports, session management and static Bearer auth.
+- **MCP server:** `McpServer` with nineteen tools (native names plus Firecrawl-compatible aliases), stdio and Streamable HTTP transports, session management and static Bearer auth.
 - **CLI:** Commander commands that call the TypeScript SDK.
 
 ## Data flow: scrape

@@ -11,7 +11,7 @@ Thanks for helping build OpenScrape. This document covers the development workfl
 ## Setup
 
 ```bash
-git clone https://github.com/openscrape/openscrape.git
+git clone https://github.com/vardhan23v/openscrape.git
 cd openscrape
 pnpm install
 pnpm playwright:install
@@ -27,6 +27,7 @@ pnpm build
 | `apps/api` | Fastify REST API |
 | `apps/mcp-server` | MCP server (stdio + Streamable HTTP) |
 | `apps/cli` | Commander CLI |
+| `apps/web` | Marketing site and docs portal |
 | `packages/shared` | Types, Zod schemas, errors, URL/SSRF utilities |
 | `packages/config` | Environment config and logging |
 | `packages/browser` | Playwright manager |
@@ -87,7 +88,7 @@ All must pass. CI runs the same commands on Linux and macOS.
 5. Document it in `docs/` and `README.md`.
 6. Add integration and (if relevant) security tests.
 
-If a new MCP tool is added, update the tool-count assertion in `tests/integration/mcp.test.ts` and the tables in the README/docs. The ten core tool names are part of the public contract; avoid renames.
+If a new MCP tool is added, update `EXPECTED_MCP_TOOLS` in `scripts/smoke.mjs`, the tool-count assertion in `tests/integration/mcp.test.ts`, and the tables in the README/docs. Avoid renaming existing tool names.
 
 ## Commit messages
 

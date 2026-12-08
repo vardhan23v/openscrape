@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/openscrape/openscrape/security/advisories/new
+    url: https://github.com/vardhan23v/openscrape/security/advisories/new
     about: Please report vulnerabilities privately, not as public issues.
   - name: Questions and ideas
-    url: https://github.com/openscrape/openscrape/discussions
+    url: https://github.com/vardhan23v/openscrape/discussions
     about: Ask usage questions or discuss ideas with the community.

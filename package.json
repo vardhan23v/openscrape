@@ -65,12 +65,12 @@
     "typescript",
     "api"
   ],
-  "homepage": "https://github.com/openscrape/openscrape",
+  "homepage": "https://github.com/vardhan23v/openscrape",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/openscrape/openscrape.git"
+    "url": "git+https://github.com/vardhan23v/openscrape.git"
   },
   "bugs": {
-    "url": "https://github.com/openscrape/openscrape/issues"
+    "url": "https://github.com/vardhan23v/openscrape/issues"
   }
 }

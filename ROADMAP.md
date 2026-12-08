@@ -4,7 +4,7 @@ This roadmap is directional, not a commitment. Priorities are informed by bug re
 
 ## 0.1.x — hardening
 
-- [ ] Redis queue and PostgreSQL storage in CI (testcontainers or service containers).
+- [x] Redis queue and PostgreSQL storage in CI (testcontainers or service containers).
 - [x] SQLite and in-memory storage covered by tests.
 - [ ] Browser isolation profile and per-host egress policy documentation.
 - [ ] Structured extraction: richer deterministic heuristics (product, article, job posting).
