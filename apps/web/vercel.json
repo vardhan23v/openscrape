@@ -1,4 +1,77 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "outputDirectory": "public"
+  "outputDirectory": "public",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options",    "value": "nosniff" },
+        { "key": "X-Frame-Options",           "value": "DENY" },
+        { "key": "X-XSS-Protection",          "value": "1; mode=block" },
+        { "key": "Referrer-Policy",           "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy",        "value": "camera=(), microphone=(), geolocation=()" },
+        { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" }
+      ]
+    },
+    {
+      "source": "/fonts/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" },
+        { "key": "Access-Control-Allow-Origin", "value": "*" }
+      ]
+    },
+    {
+      "source": "/design-tokens.css",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }
+      ]
+    },
+    {
+      "source": "/site.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }
+      ]
+    },
+    {
+      "source": "/og-image.svg",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }
+      ]
+    },
+    {
+      "source": "/favicon.svg",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/robots.txt",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400" }
+      ]
+    },
+    {
+      "source": "/sitemap.xml",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400" },
+        { "key": "Content-Type",  "value": "application/xml; charset=utf-8" }
+      ]
+    }
+  ],
+  "rewrites": [
+    { "source": "/features",             "destination": "/features.html" },
+    { "source": "/how-it-works",         "destination": "/how-it-works.html" },
+    { "source": "/architecture",         "destination": "/architecture.html" },
+    { "source": "/playground",           "destination": "/playground.html" },
+    { "source": "/roadmap",              "destination": "/roadmap.html" },
+    { "source": "/security",             "destination": "/security.html" },
+    { "source": "/docs",                 "destination": "/docs/index.html" },
+    { "source": "/docs/getting-started", "destination": "/docs/getting-started.html" },
+    { "source": "/docs/api",             "destination": "/docs/api.html" },
+    { "source": "/docs/mcp",             "destination": "/docs/mcp.html" },
+    { "source": "/docs/sdks",            "destination": "/docs/sdks.html" },
+    { "source": "/docs/self-hosting",    "destination": "/docs/self-hosting.html" },
+    { "source": "/docs/deployment",      "destination": "/docs/deployment.html" },
+    { "source": "/docs/security",        "destination": "/docs/security.html" }
+  ]
 }

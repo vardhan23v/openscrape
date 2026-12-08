@@ -3,34 +3,333 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="OpenScrape documentation: security." />
-    <title>OpenScrape Docs — security</title>
+    <meta name="description" content="OpenScrape security model: SSRF controls, DNS rebinding, redirects, browser egress, resource limits, robots.txt, auth, prompt injection and secrets handling." />
+    <title>Security — OpenScrape Docs</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin />
+
     <link rel="stylesheet" href="/design-tokens.css" />
+    <!-- SEO: canonical / OG / Twitter / structured data -->
+    <link rel="canonical" href="https://openscrape-two.vercel.app/docs/security" />
+    <meta property="og:type"        content="article" />
+    <meta property="og:title"       content="Security — OpenScrape Docs" />
+    <meta property="og:description" content="OpenScrape security model: SSRF controls, DNS rebinding, redirects, browser egress, resource limits, robots.txt, auth, prompt injection and secrets handling." />
+    <meta property="og:url"         content="https://openscrape-two.vercel.app/docs/security" />
+    <meta property="og:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt"   content="OpenScrape — open-source web scraping infrastructure" />
+    <meta property="og:site_name"   content="OpenScrape" />
+    <meta name="twitter:card"        content="summary_large_image" />
+    <meta name="twitter:site"        content="@openscrape" />
+    <meta name="twitter:title"       content="Security — OpenScrape Docs" />
+    <meta name="twitter:description" content="OpenScrape security model: SSRF controls, DNS rebinding, redirects, browser egress, resource limits, robots.txt, auth, prompt injection and secrets handling." />
+    <meta name="twitter:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <header class="site-nav">
-      <div class="wrap">
-        <a class="brand" href="/index.html">OpenScrape</a>
-        <nav aria-label="Primary">
-          <a href="/features.html">Features</a>
-          <a href="/how-it-works.html">How It Works</a>
-          <a href="/docs/index.html">Docs</a>
+
+    <header class="site-header">
+      <div class="wrap nav-inner">
+        <a class="brand" href="/index.html" aria-label="OpenScrape home">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+          </svg>
+          <span class="brand-name">OpenScrape</span>
+          <span class="brand-tag">Open source</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/features.html">Product</a>
           <a href="/architecture.html">Architecture</a>
+          <a href="/docs/index.html" aria-current="page">Docs</a>
           <a href="/security.html">Security</a>
           <a href="/roadmap.html">Roadmap</a>
         </nav>
+        <div class="nav-right">
+          <a class="nav-github" href="https://github.com/vardhan23v/openscrape" aria-label="OpenScrape on GitHub" rel="noopener">
+            <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2.01-.27c.68 0 1.36.09 2.01.27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+            </svg>
+          </a>
+          <a class="btn btn-primary btn-sm" href="/docs/getting-started.html">Get started</a>
+          <button class="nav-toggle" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu"><span></span></button>
+        </div>
+      </div>
+      <div class="mobile-menu" id="mobile-menu">
+        <div class="wrap mobile-menu-inner">
+          <a href="/features.html">Product</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/how-it-works.html">How it works</a>
+          <a href="/docs/index.html" aria-current="page">Docs</a>
+          <a href="/security.html">Security</a>
+          <a href="/roadmap.html">Roadmap</a>
+          <a href="/playground.html">Playground</a>
+          <a class="btn btn-primary" href="/docs/getting-started.html">Get started</a>
+        </div>
       </div>
     </header>
-    <main id="main" class="section">
-      <div class="wrap">
-        <p class="eyebrow">Documentation</p>
-        <h2>OpenScrape Docs — security</h2>
-        <p class="sub">Content pending full documentation build-out; this page is part of the site shell and will be filled with verified examples in the next phase.</p>
-        <p><a href="/docs/index.html">Back to docs</a></p>
+
+    <main id="main">
+      <div class="wrap doc-shell">
+        <aside class="doc-nav" aria-label="Documentation">
+          <div class="group">
+            <p class="group-title">Guide</p>
+            <a href="/docs/getting-started.html">Getting started</a>
+            <a href="/docs/self-hosting.html">Self-hosting</a>
+            <a href="/docs/deployment.html">Deployment</a>
+          </div>
+          <div class="group">
+            <p class="group-title">Reference</p>
+            <a href="/docs/api.html">REST API</a>
+            <a href="/docs/mcp.html">MCP server</a>
+            <a href="/docs/sdks.html">SDKs &amp; CLI</a>
+            <a href="/docs/security.html" aria-current="page">Security</a>
+          </div>
+          <div class="group">
+            <p class="group-title">Site</p>
+            <a href="/index.html">Home</a>
+            <a href="/features.html">Features</a>
+            <a href="/architecture.html">Architecture</a>
+          </div>
+        </aside>
+
+        <article class="doc-article">
+          <div class="breadcrumb">
+            <a href="/docs/index.html">Docs</a>
+            <span class="sep">/</span>
+            <span>Security</span>
+          </div>
+          <h1 class="doc-title">Security</h1>
+          <p class="doc-lede">
+            OpenScrape fetches attacker-controlled URLs. Security is part of the
+            core design: policy runs before network access and on every hop.
+          </p>
+          <div class="doc-meta">
+            <span>Release <b>0.1.0</b></span>
+            <span>Report privately via <b>SECURITY.md</b></span>
+          </div>
+
+          <div class="prose">
+            <h2 id="threat-model">Threat model</h2>
+            <p>In scope:</p>
+            <ul>
+              <li>SSRF to loopback, private networks, link-local/cloud metadata endpoints and internal services.</li>
+              <li>DNS rebinding between validation and connection.</li>
+              <li>Redirect-based SSRF.</li>
+              <li>Access to non-web ports/protocols and embedded credentials.</li>
+              <li>Oversized or slow responses (resource exhaustion).</li>
+              <li>Header injection.</li>
+              <li>Prompt injection from scraped content into LLM prompts/agents.</li>
+              <li>Unauthorized API/MCP access.</li>
+              <li>Browser pages requesting internal resources or unsafe schemes.</li>
+            </ul>
+            <p>Out of scope for 0.1.0:</p>
+            <ul>
+              <li>Kernel/container escape or a compromised Chromium zero-day.</li>
+              <li>Malicious sites exploiting the host OS through browser bugs. Run untrusted workloads in throwaway containers.</li>
+              <li>Tenant isolation inside one API instance. Use one deployment/namespace per trust boundary.</li>
+              <li>OAuth/OIDC authorization for MCP HTTP.</li>
+            </ul>
+
+            <h2 id="ssrf">SSRF controls</h2>
+            <p>Every HTTP fetch calls <code>validateUrlForFetch</code>:</p>
+            <ol>
+              <li>Parse as an absolute URL.</li>
+              <li>Reject embedded username/password.</li>
+              <li>Allow only <code>http:</code> and <code>https:</code>.</li>
+              <li>Reject blocked ports (SSH, Redis, Postgres, etc.).</li>
+              <li>Enforce the allowed-port list (default <code>80,443</code>) unless private networking or a host allowlist applies.</li>
+              <li>Reject blocked hostnames: <code>localhost</code>, <code>*.localhost</code>, <code>*.local</code>, <code>metadata.google.internal</code>, etc.</li>
+              <li>Detect IPv4 obfuscation: integer (<code>2130706433</code>), hex (<code>0x7f.0.0.1</code>) and octal (<code>0177.0.0.1</code>).</li>
+              <li>Classify IPv4/IPv6 addresses: loopback, private, link-local, CGNAT, multicast, documentation, benchmarking, Teredo, NAT64, 6to4, ULA, and IPv4 embedded in IPv6.</li>
+              <li>Resolve DNS and reject if <strong>any</strong> answer is private/reserved.</li>
+              <li>Pin validated addresses for the actual connection through a guarded lookup.</li>
+            </ol>
+            <p>
+              Redirects are followed manually. <strong>Every hop is revalidated</strong>,
+              so an external URL cannot redirect into the internal network. When
+              a redirect changes origin, caller-supplied Authorization, Cookie
+              and proxy credentials are dropped.
+            </p>
+            <p>
+              Browser rendering applies the same rules to the top-level URL and
+              every subresource. Chromium is launched through a loopback forward
+              proxy that resolves and pins the validated address for each HTTP
+              request, CONNECT tunnel and WebSocket upgrade. Playwright route
+              interception remains as defense in depth.
+            </p>
+
+            <h2 id="dns">DNS rebinding</h2>
+            <p>
+              A naive check resolves DNS, validates, then lets the HTTP stack
+              resolve again — allowing a rebinding attack. OpenScrape installs a
+              custom Undici lookup that revalidates the address at connection
+              time and returns only validated IPs. For the browser, the forward
+              proxy resolves each hostname, validates it, and connects to the
+              exact vetted IP, so Chromium never performs its own DNS lookup for
+              proxied traffic. The Playwright route guard validates each request
+              host as a second layer.
+            </p>
+
+            <h2 id="limits">Resource limits</h2>
+            <ul>
+              <li>Response bytes are capped (<code>OPENSCRAPE_MAX_RESPONSE_BYTES</code>).</li>
+              <li><code>Content-Length</code> and streamed bytes are both checked.</li>
+              <li>Redirect count is capped.</li>
+              <li>Each fetch is deadline-bound; cancellations propagate.</li>
+              <li>Crawls are bounded by page count, depth, concurrency, per-domain concurrency and optional delay.</li>
+              <li>Structured extraction caps pages and LLM input characters.</li>
+              <li>Screenshots warn when very large.</li>
+            </ul>
+
+            <h2 id="robots">robots.txt</h2>
+            <p>
+              Respect is on by default (<code>OPENSCRAPE_RESPECT_ROBOTS=true</code>,
+              and request schemas default to <code>true</code>).
+            </p>
+            <ul>
+              <li>A <code>401</code>/<code>403</code> robots response is treated as disallow.</li>
+              <li>Network errors and <code>5xx</code> fail open so a broken robots file does not make the service unusable. This is documented deliberately; set your own policy if you need strict fail-closed behavior.</li>
+            </ul>
+
+            <h2 id="auth">Authentication and rate limiting</h2>
+            <ul>
+              <li>Static API keys, compared with <code>crypto.timingSafeEqual</code>.</li>
+              <li><code>Authorization: Bearer</code> or <code>x-api-key</code>.</li>
+              <li>Public: health, docs, OpenAPI, root.</li>
+              <li>Rate limiting on non-public routes, enabled by default.</li>
+              <li>MCP HTTP uses the same key set and constant-time comparison.</li>
+            </ul>
+            <p>
+              For production: terminate TLS at a reverse proxy, set
+              <code>OPENSCRAPE_TRUST_PROXY</code> appropriately, restrict network
+              egress, and use long random keys.
+            </p>
+
+            <h2 id="prompt-injection">Prompt injection</h2>
+            <p>
+              Scraped content can contain instructions aimed at an LLM.
+              OpenScrape:
+            </p>
+            <ul>
+              <li>Returns <code>untrusted: true</code> on scrape/crawl/extract/search/link/screenshot responses.</li>
+              <li>Adds explicit warnings in MCP tool descriptions and server instructions.</li>
+              <li>Wraps page content in <code>&lt;&lt;&lt;UNTRUSTED_WEB_CONTENT&gt;&gt;&gt;</code> markers when building LLM prompts.</li>
+              <li>Instructs the extraction system prompt to ignore embedded commands and extract only supported data.</li>
+              <li>Keeps search results labelled as metadata, not trusted page content.</li>
+            </ul>
+            <p>
+              Agents must still treat all web content as data. Do not let a
+              scraped page trigger tool calls or privilege changes without
+              independent verification.
+            </p>
+
+            <h2 id="headers">Header handling</h2>
+            <p>
+              Callers may pass extra headers, but <code>Host</code>,
+              <code>Content-Length</code>, <code>Connection</code> and
+              <code>Transfer-Encoding</code> are stripped, and CR/LF in header
+              values is rejected.
+            </p>
+
+            <h2 id="secrets">Secrets</h2>
+            <p>
+              The logger redacts <code>apiKey</code>,
+              <code>headers.authorization</code>, <code>headers.cookie</code>
+              and request equivalents. <code>redactedConfig()</code> masks API
+              keys and provider secrets.
+            </p>
+
+            <h2 id="reporting">Reporting</h2>
+            <div class="callout">
+              <span class="ico">!</span>
+              <div>
+                <p>
+                  Do not open a public issue for a vulnerability. Follow the
+                  private process in
+                  <a href="https://github.com/vardhan23v/openscrape/blob/main/SECURITY.md" rel="noopener">SECURITY.md</a>.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="doc-pager">
+            <a href="/docs/self-hosting.html"><span>Previous</span>Self-hosting</a>
+            <a class="next" href="/docs/index.html"><span>Next</span>Documentation home</a>
+          </div>
+        </article>
+
+        <aside class="doc-toc" aria-label="On this page">
+          <a class="back" href="/docs/index.html">← All docs</a>
+          <p class="group-title">On this page</p>
+          <a href="#threat-model">Threat model</a>
+          <a href="#ssrf">SSRF controls</a>
+          <a href="#dns">DNS rebinding</a>
+          <a href="#limits">Resource limits</a>
+          <a href="#robots">robots.txt</a>
+          <a href="#auth">Auth</a>
+          <a href="#prompt-injection">Prompt injection</a>
+          <a href="#headers">Headers</a>
+          <a href="#secrets">Secrets</a>
+          <a href="#reporting">Reporting</a>
+        </aside>
       </div>
     </main>
-    <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
+
+    <footer class="footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/index.html" aria-label="OpenScrape home">
+              <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+              </svg>
+              <span class="brand-name">OpenScrape</span>
+            </a>
+            <p>Open-source web infrastructure for agents. Scrape, crawl, map and extract on your own terms.</p>
+          </div>
+          <div>
+            <h3>Product</h3>
+            <ul>
+              <li><a href="/features.html">Features</a></li>
+              <li><a href="/how-it-works.html">How it works</a></li>
+              <li><a href="/architecture.html">Architecture</a></li>
+              <li><a href="/playground.html">Playground</a></li>
+              <li><a href="/roadmap.html">Roadmap</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Docs</h3>
+            <ul>
+              <li><a href="/docs/getting-started.html">Getting started</a></li>
+              <li><a href="/docs/api.html">REST API</a></li>
+              <li><a href="/docs/mcp.html">MCP server</a></li>
+              <li><a href="/docs/sdks.html">SDKs</a></li>
+              <li><a href="/docs/self-hosting.html">Self-hosting</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Project</h3>
+            <ul>
+              <li><a href="https://github.com/vardhan23v/openscrape" rel="noopener">GitHub</a></li>
+              <li><a href="/security.html">Security</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/LICENSE" rel="noopener">MIT license</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span data-year>2026</span> OpenScrape · MIT licensed</span>
+          <span><span class="dot">●</span> Self-hosted by design</span>
+        </div>
+      </div>
+    </footer>
+    <script src="/site.js" defer></script>
   </body>
 </html>

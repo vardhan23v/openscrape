@@ -205,7 +205,7 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
       maxRedirects: integer(env.OPENSCRAPE_MAX_REDIRECTS, 5, 0, 20),
       userAgent:
         env.OPENSCRAPE_USER_AGENT ??
-        "OpenScrape/0.1 (+https://github.com/openscrape/openscrape; open-source web intelligence)",
+        "OpenScrape/0.1 (+https://github.com/vardhan23v/openscrape; open-source web intelligence)",
       allowPrivateNetwork: bool(env.OPENSCRAPE_ALLOW_PRIVATE_NETWORK, false),
       allowedPorts: portList(env.OPENSCRAPE_ALLOWED_PORTS),
       allowedHosts: csv(env.OPENSCRAPE_ALLOWED_HOSTS),

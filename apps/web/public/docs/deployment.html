@@ -3,34 +3,280 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="OpenScrape documentation: deployment." />
-    <title>OpenScrape Docs — deployment</title>
+    <meta name="description" content="OpenScrape deployment guide: processes, environment variables, manual Node deployment, reverse proxy, persistence, scaling and observability." />
+    <title>Deployment — OpenScrape Docs</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin />
+
     <link rel="stylesheet" href="/design-tokens.css" />
+    <!-- SEO: canonical / OG / Twitter / structured data -->
+    <link rel="canonical" href="https://openscrape-two.vercel.app/docs/deployment" />
+    <meta property="og:type"        content="article" />
+    <meta property="og:title"       content="Deployment — OpenScrape Docs" />
+    <meta property="og:description" content="OpenScrape deployment guide: processes, environment variables, manual Node deployment, reverse proxy, persistence, scaling and observability." />
+    <meta property="og:url"         content="https://openscrape-two.vercel.app/docs/deployment" />
+    <meta property="og:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt"   content="OpenScrape — open-source web scraping infrastructure" />
+    <meta property="og:site_name"   content="OpenScrape" />
+    <meta name="twitter:card"        content="summary_large_image" />
+    <meta name="twitter:site"        content="@openscrape" />
+    <meta name="twitter:title"       content="Deployment — OpenScrape Docs" />
+    <meta name="twitter:description" content="OpenScrape deployment guide: processes, environment variables, manual Node deployment, reverse proxy, persistence, scaling and observability." />
+    <meta name="twitter:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <header class="site-nav">
-      <div class="wrap">
-        <a class="brand" href="/index.html">OpenScrape</a>
-        <nav aria-label="Primary">
-          <a href="/features.html">Features</a>
-          <a href="/how-it-works.html">How It Works</a>
-          <a href="/docs/index.html">Docs</a>
+
+    <header class="site-header">
+      <div class="wrap nav-inner">
+        <a class="brand" href="/index.html" aria-label="OpenScrape home">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+          </svg>
+          <span class="brand-name">OpenScrape</span>
+          <span class="brand-tag">Open source</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/features.html">Product</a>
           <a href="/architecture.html">Architecture</a>
+          <a href="/docs/index.html" aria-current="page">Docs</a>
           <a href="/security.html">Security</a>
           <a href="/roadmap.html">Roadmap</a>
         </nav>
+        <div class="nav-right">
+          <a class="nav-github" href="https://github.com/vardhan23v/openscrape" aria-label="OpenScrape on GitHub" rel="noopener">
+            <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2.01-.27c.68 0 1.36.09 2.01.27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+            </svg>
+          </a>
+          <a class="btn btn-primary btn-sm" href="/docs/getting-started.html">Get started</a>
+          <button class="nav-toggle" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu"><span></span></button>
+        </div>
+      </div>
+      <div class="mobile-menu" id="mobile-menu">
+        <div class="wrap mobile-menu-inner">
+          <a href="/features.html">Product</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/how-it-works.html">How it works</a>
+          <a href="/docs/index.html" aria-current="page">Docs</a>
+          <a href="/security.html">Security</a>
+          <a href="/roadmap.html">Roadmap</a>
+          <a href="/playground.html">Playground</a>
+          <a class="btn btn-primary" href="/docs/getting-started.html">Get started</a>
+        </div>
       </div>
     </header>
-    <main id="main" class="section">
-      <div class="wrap">
-        <p class="eyebrow">Documentation</p>
-        <h2>OpenScrape Docs — deployment</h2>
-        <p class="sub">Content pending full documentation build-out; this page is part of the site shell and will be filled with verified examples in the next phase.</p>
-        <p><a href="/docs/index.html">Back to docs</a></p>
+
+    <main id="main">
+      <div class="wrap doc-shell">
+        <aside class="doc-nav" aria-label="Documentation">
+          <div class="group">
+            <p class="group-title">Guide</p>
+            <a href="/docs/getting-started.html">Getting started</a>
+            <a href="/docs/self-hosting.html">Self-hosting</a>
+            <a href="/docs/deployment.html" aria-current="page">Deployment</a>
+          </div>
+          <div class="group">
+            <p class="group-title">Reference</p>
+            <a href="/docs/api.html">REST API</a>
+            <a href="/docs/mcp.html">MCP server</a>
+            <a href="/docs/sdks.html">SDKs &amp; CLI</a>
+            <a href="/docs/security.html">Security</a>
+          </div>
+          <div class="group">
+            <p class="group-title">Site</p>
+            <a href="/index.html">Home</a>
+            <a href="/features.html">Features</a>
+            <a href="/architecture.html">Architecture</a>
+          </div>
+        </aside>
+
+        <article class="doc-article">
+          <div class="breadcrumb">
+            <a href="/docs/index.html">Docs</a>
+            <span class="sep">/</span>
+            <span>Deployment</span>
+          </div>
+          <h1 class="doc-title">Deployment</h1>
+          <p class="doc-lede">
+            Run the API and MCP server as separate processes, choose adapters
+            deliberately, and put TLS and network policy in front.
+          </p>
+          <div class="doc-meta">
+            <span>Node <b>22.5+</b></span>
+            <span>Default storage <b>SQLite</b></span>
+          </div>
+
+          <div class="prose">
+            <h2 id="processes">Processes</h2>
+            <ul>
+              <li><strong>API</strong> — Fastify server, worker, docs and OpenAPI. Listens on <code>127.0.0.1:3000</code> by default.</li>
+              <li><strong>MCP server</strong> — stdio by default; HTTP on <code>127.0.0.1:3333/mcp</code> when enabled.</li>
+              <li><strong>Browser</strong> — launched lazily by the API when rendering is needed.</li>
+            </ul>
+            <p>
+              The API and MCP server are separate processes but share one engine
+              and one set of policies.
+            </p>
+
+            <h2 id="env">Environment</h2>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Variable</th><th>Default</th><th>Notes</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>OPENSCRAPE_ENV</code></td><td><code>development</code></td><td>development, production, test.</td></tr>
+                  <tr><td><code>OPENSCRAPE_HOST</code></td><td><code>127.0.0.1</code></td><td>API bind host.</td></tr>
+                  <tr><td><code>OPENSCRAPE_PORT</code></td><td><code>3000</code></td><td>API port.</td></tr>
+                  <tr><td><code>OPENSCRAPE_API_KEYS</code></td><td>empty</td><td>Comma-separated keys.</td></tr>
+                  <tr><td><code>OPENSCRAPE_REQUIRE_AUTH</code></td><td>true if keys exist</td><td>Require a key.</td></tr>
+                  <tr><td><code>OPENSCRAPE_STORAGE</code></td><td><code>sqlite</code></td><td>sqlite, memory, postgres.</td></tr>
+                  <tr><td><code>OPENSCRAPE_SQLITE_PATH</code></td><td><code>&lt;data&gt;/openscrape.db</code></td><td>Persistent volume in containers.</td></tr>
+                  <tr><td><code>OPENSCRAPE_QUEUE</code></td><td><code>local</code></td><td>local or redis.</td></tr>
+                  <tr><td><code>OPENSCRAPE_REDIS_URL</code></td><td>none</td><td>Required for the Redis queue.</td></tr>
+                  <tr><td><code>OPENSCRAPE_BROWSER_ENABLED</code></td><td><code>true</code></td><td>Enable Playwright.</td></tr>
+                  <tr><td><code>OPENSCRAPE_BROWSER_CONCURRENCY</code></td><td><code>2</code></td><td>Concurrent browser contexts.</td></tr>
+                  <tr><td><code>OPENSCRAPE_MAX_RESPONSE_BYTES</code></td><td><code>10485760</code></td><td>Response size cap.</td></tr>
+                  <tr><td><code>OPENSCRAPE_ALLOW_PRIVATE_NETWORK</code></td><td><code>false</code></td><td>Trusted local development only.</td></tr>
+                  <tr><td><code>OPENSCRAPE_RESPECT_ROBOTS</code></td><td><code>true</code></td><td>Default robots policy.</td></tr>
+                  <tr><td><code>OPENSCRAPE_TRUST_PROXY</code></td><td><code>false</code></td><td>Only behind a trusted proxy.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Startup fails fast for invalid combinations: auth required without
+              keys, PostgreSQL without a database URL, Redis queue without a
+              Redis URL, or a search provider without its required
+              configuration.
+            </p>
+
+            <h2 id="manual">Manual Node deployment</h2>
+            <pre tabindex="0"><code>pnpm install --frozen-lockfile
+pnpm build
+pnpm --filter @openscrape/browser exec playwright install --with-deps chromium
+NODE_ENV=production OPENSCRAPE_API_KEYS=... node apps/api/dist/index.js</code></pre>
+            <p>Run the MCP HTTP server separately when remote agents need it:</p>
+            <pre tabindex="0"><code>OPENSCRAPE_MCP_TRANSPORT=http \
+OPENSCRAPE_API_KEYS=... \
+node apps/mcp-server/dist/index.js</code></pre>
+
+            <h2 id="proxy">Reverse proxy</h2>
+            <ul>
+              <li>Terminate TLS with Caddy, nginx or Traefik.</li>
+              <li>Set <code>OPENSCRAPE_TRUST_PROXY=true</code> only behind a trusted proxy.</li>
+              <li>Keep <code>/v1/health</code> reachable for load balancer checks.</li>
+              <li>Restrict <code>/mcp</code> to known networks or put OAuth in front.</li>
+              <li>The API caps request bodies at 2 MiB; align proxy limits.</li>
+            </ul>
+
+            <h2 id="persistence">Persistence</h2>
+            <ul>
+              <li><strong>SQLite</strong>: mount <code>.openscrape/</code> or set <code>OPENSCRAPE_SQLITE_PATH</code> to a persistent volume.</li>
+              <li><strong>PostgreSQL</strong>: the schema is created on startup when tables are absent.</li>
+              <li>Cache entries live in the same database with TTLs.</li>
+            </ul>
+
+            <h2 id="scaling">Scaling</h2>
+            <ul>
+              <li>Multiple API replicas with <code>OPENSCRAPE_QUEUE=redis</code> share crawl jobs through BullMQ.</li>
+              <li>Without Redis, each replica has an independent in-process queue and local SQLite file.</li>
+              <li>Browser rendering is the heaviest resource. Tune <code>OPENSCRAPE_BROWSER_CONCURRENCY</code>, memory and CPU.</li>
+              <li>Rate limiting is per instance; use an edge limiter for a global quota.</li>
+            </ul>
+
+            <h2 id="observability">Observability</h2>
+            <ul>
+              <li>Structured pino JSON logs unless <code>OPENSCRAPE_LOG_PRETTY=true</code>.</li>
+              <li>Every request carries an <code>x-request-id</code>.</li>
+              <li><code>GET /v1/health</code> reports storage, browser availability and feature flags.</li>
+              <li>Crawl status exposes progress, errors and warnings per job.</li>
+            </ul>
+
+            <h2 id="next">Next</h2>
+            <p>
+              For Compose, optional services and a full self-hosting walkthrough,
+              see <a href="/docs/self-hosting.html">Self-hosting</a>. For the
+              threat model, see <a href="/docs/security.html">Security</a>.
+            </p>
+          </div>
+
+          <div class="doc-pager">
+            <a href="/docs/sdks.html"><span>Previous</span>SDKs &amp; CLI</a>
+            <a class="next" href="/docs/self-hosting.html"><span>Next</span>Self-hosting</a>
+          </div>
+        </article>
+
+        <aside class="doc-toc" aria-label="On this page">
+          <a class="back" href="/docs/index.html">← All docs</a>
+          <p class="group-title">On this page</p>
+          <a href="#processes">Processes</a>
+          <a href="#env">Environment</a>
+          <a href="#manual">Manual deployment</a>
+          <a href="#proxy">Reverse proxy</a>
+          <a href="#persistence">Persistence</a>
+          <a href="#scaling">Scaling</a>
+          <a href="#observability">Observability</a>
+        </aside>
       </div>
     </main>
-    <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
+
+    <footer class="footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/index.html" aria-label="OpenScrape home">
+              <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+              </svg>
+              <span class="brand-name">OpenScrape</span>
+            </a>
+            <p>Open-source web infrastructure for agents. Scrape, crawl, map and extract on your own terms.</p>
+          </div>
+          <div>
+            <h3>Product</h3>
+            <ul>
+              <li><a href="/features.html">Features</a></li>
+              <li><a href="/how-it-works.html">How it works</a></li>
+              <li><a href="/architecture.html">Architecture</a></li>
+              <li><a href="/playground.html">Playground</a></li>
+              <li><a href="/roadmap.html">Roadmap</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Docs</h3>
+            <ul>
+              <li><a href="/docs/getting-started.html">Getting started</a></li>
+              <li><a href="/docs/api.html">REST API</a></li>
+              <li><a href="/docs/mcp.html">MCP server</a></li>
+              <li><a href="/docs/sdks.html">SDKs</a></li>
+              <li><a href="/docs/self-hosting.html">Self-hosting</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Project</h3>
+            <ul>
+              <li><a href="https://github.com/vardhan23v/openscrape" rel="noopener">GitHub</a></li>
+              <li><a href="/security.html">Security</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/LICENSE" rel="noopener">MIT license</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span data-year>2026</span> OpenScrape · MIT licensed</span>
+          <span><span class="dot">●</span> Self-hosted by design</span>
+        </div>
+      </div>
+    </footer>
+    <script src="/site.js" defer></script>
   </body>
 </html>

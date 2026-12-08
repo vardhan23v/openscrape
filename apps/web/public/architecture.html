@@ -3,39 +3,394 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="OpenScrape architecture: interfaces, engine, capability adapters, storage and queue." />
+    <meta
+      name="description"
+      content="OpenScrape architecture: shared contracts, transport apps, the core engine, capability packages and optional storage, queue, search and LLM adapters."
+    />
     <title>Architecture — OpenScrape</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin />
+
     <link rel="stylesheet" href="/design-tokens.css" />
+    <!-- SEO: canonical / OG / Twitter / structured data -->
+    <link rel="canonical" href="https://openscrape-two.vercel.app/architecture" />
+    <meta property="og:type"        content="website" />
+    <meta property="og:title"       content="Architecture — OpenScrape" />
+    <meta property="og:description" content="OpenScrape architecture: shared contracts, transport apps, the core engine, capability packages and optional storage, queue, search and LLM adapters." />
+    <meta property="og:url"         content="https://openscrape-two.vercel.app/architecture" />
+    <meta property="og:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt"   content="OpenScrape — open-source web scraping infrastructure" />
+    <meta property="og:site_name"   content="OpenScrape" />
+    <meta name="twitter:card"        content="summary_large_image" />
+    <meta name="twitter:site"        content="@openscrape" />
+    <meta name="twitter:title"       content="Architecture — OpenScrape" />
+    <meta name="twitter:description" content="OpenScrape architecture: shared contracts, transport apps, the core engine, capability packages and optional storage, queue, search and LLM adapters." />
+    <meta name="twitter:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <header class="site-nav">
-      <div class="wrap">
-        <a class="brand" href="/index.html">OpenScrape</a>
-        <nav aria-label="Primary">
-          <a href="/features.html">Features</a>
-          <a href="/how-it-works.html">How It Works</a>
+
+    <header class="site-header">
+      <div class="wrap nav-inner">
+        <a class="brand" href="/index.html" aria-label="OpenScrape home">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+          </svg>
+          <span class="brand-name">OpenScrape</span>
+          <span class="brand-tag">Open source</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/features.html">Product</a>
+          <a href="/architecture.html" aria-current="page">Architecture</a>
           <a href="/docs/index.html">Docs</a>
-          <a href="/architecture.html">Architecture</a>
           <a href="/security.html">Security</a>
           <a href="/roadmap.html">Roadmap</a>
         </nav>
-      </div>
-    </header>
-    <main id="main" class="section">
-      <div class="wrap">
-        <p class="eyebrow">Architecture</p>
-        <h2>One engine, many interfaces</h2>
-        <p class="sub">Transport layers call the same orchestration layer; capability packages sit behind interfaces.</p>
-        <div class="grid cols-2">
-          <div class="card"><h3>Engine</h3><p>Orchestrates scrape, crawl, map, search, extract, browser actions.</p></div>
-          <div class="card"><h3>Capabilities</h3><p>Scraper, browser, crawler, extractor, storage, queue behind adapters.</p></div>
-          <div class="card"><h3>Transports</h3><p>REST <code>/v1</code>, Firecrawl-style <code>/v2</code>, MCP, CLI, TS/Python SDKs.</p></div>
-          <div class="card"><h3>Storage</h3><p>Memory, SQLite or PostgreSQL; queue memory or Redis/BullMQ.</p></div>
+        <div class="nav-right">
+          <a class="nav-github" href="https://github.com/vardhan23v/openscrape" aria-label="OpenScrape on GitHub" rel="noopener">
+            <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2.01-.27c.68 0 1.36.09 2.01.27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+            </svg>
+          </a>
+          <a class="btn btn-primary btn-sm" href="/docs/getting-started.html">Get started</a>
+          <button class="nav-toggle" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu"><span></span></button>
         </div>
       </div>
+      <div class="mobile-menu" id="mobile-menu">
+        <div class="wrap mobile-menu-inner">
+          <a href="/features.html">Product</a>
+          <a href="/architecture.html" aria-current="page">Architecture</a>
+          <a href="/how-it-works.html">How it works</a>
+          <a href="/docs/index.html">Docs</a>
+          <a href="/security.html">Security</a>
+          <a href="/roadmap.html">Roadmap</a>
+          <a href="/playground.html">Playground</a>
+          <a class="btn btn-primary" href="/docs/getting-started.html">Get started</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="page-hero">
+        <div class="wrap">
+          <div class="breadcrumb">
+            <a href="/index.html">OpenScrape</a>
+            <span class="sep">/</span>
+            <span>Architecture</span>
+          </div>
+          <p class="eyebrow">Under the surface</p>
+          <h1>One engine. Clear boundaries.</h1>
+          <p class="lede">
+            A pnpm + TypeScript monorepo. Transport apps validate and
+            authenticate. Shared contracts define every shape. The core engine
+            orchestrates capabilities, and adapters stay replaceable.
+          </p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap">
+          <div class="arch-page">
+            <div class="arch-stack reveal" role="region" aria-label="Architecture layers">
+              <div class="arch-layer">
+                <div class="layer-label"><b>Clients</b><span>Any runtime</span></div>
+                <div class="layer-items four">
+                  <div class="arch-box"><strong>REST</strong><span>/v1 · /v2</span></div>
+                  <div class="arch-box"><strong>MCP</strong><span>stdio · HTTP</span></div>
+                  <div class="arch-box"><strong>CLI</strong><span>shell</span></div>
+                  <div class="arch-box"><strong>SDKs</strong><span>TS · Python</span></div>
+                </div>
+              </div>
+              <div class="arch-connector">↓</div>
+              <div class="arch-layer">
+                <div class="layer-label"><b>Transports</b><span>Validate + auth</span></div>
+                <div class="layer-items two">
+                  <div class="arch-box"><strong>apps/api</strong><span>Fastify · OpenAPI 3.1</span></div>
+                  <div class="arch-box"><strong>apps/mcp-server</strong><span>12 tools · sessions</span></div>
+                </div>
+              </div>
+              <div class="arch-connector">↓</div>
+              <div class="arch-layer">
+                <div class="layer-label"><b>Contracts</b><span>Shared by every surface</span></div>
+                <div class="layer-items two">
+                  <div class="arch-box"><strong>packages/shared</strong><span>Zod schemas · errors · URL policy</span></div>
+                  <div class="arch-box"><strong>packages/config</strong><span>env · logging · redaction</span></div>
+                </div>
+              </div>
+              <div class="arch-connector">↓</div>
+              <div class="arch-layer">
+                <div class="layer-label"><b>Engine</b><span>Orchestration</span></div>
+                <div class="layer-items">
+                  <div class="arch-box accent"><strong>packages/core</strong><span>scrape · crawl · map · extract · cache</span></div>
+                  <div class="arch-box"><strong>Job lifecycle</strong><span>create · run · persist · cancel</span></div>
+                  <div class="arch-box"><strong>Capability report</strong><span>/v1/health</span></div>
+                </div>
+              </div>
+              <div class="arch-connector">↓</div>
+              <div class="arch-layer">
+                <div class="layer-label"><b>Capabilities</b><span>Do the work</span></div>
+                <div class="layer-items four">
+                  <div class="arch-box"><strong>scraper</strong><span>HTTP · Readability</span></div>
+                  <div class="arch-box"><strong>browser</strong><span>Playwright</span></div>
+                  <div class="arch-box"><strong>crawler</strong><span>BFS · sitemaps</span></div>
+                  <div class="arch-box"><strong>extractor</strong><span>JSON-LD · LLM</span></div>
+                </div>
+              </div>
+              <div class="arch-connector">↓</div>
+              <div class="arch-layer">
+                <div class="layer-label"><b>Adapters</b><span>Optional infrastructure</span></div>
+                <div class="layer-items four">
+                  <div class="arch-box"><strong>storage</strong><span>memory · SQLite · Postgres</span></div>
+                  <div class="arch-box"><strong>queue</strong><span>in-process · Redis</span></div>
+                  <div class="arch-box"><strong>search</strong><span>5 providers</span></div>
+                  <div class="arch-box"><strong>LLM</strong><span>OpenAI-compatible · Ollama</span></div>
+                </div>
+              </div>
+            </div>
+            <p class="arch-note">Diagram reflects packages and processes in this repository. Adapters marked optional are not required for a default install.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="head-left">
+              <span class="section-index">01 / Principles</span>
+              <h2>Why it is shaped this way.</h2>
+            </div>
+            <div class="head-right">
+              <p class="section-lede">
+                The boundaries are deliberate: one source of truth for
+                contracts, policy applied before network access, and
+                infrastructure that can be swapped without rewriting callers.
+              </p>
+            </div>
+          </div>
+
+          <div class="feature-list">
+            <article class="feature-row">
+              <span class="n">01</span>
+              <div>
+                <h3>Contracts at the edge</h3>
+                <p class="desc">
+                  Every input is parsed with Zod and defaults are applied
+                  centrally. REST, MCP, CLI and SDK behavior match because they
+                  share the same schemas and result types.
+                </p>
+              </div>
+              <ul>
+                <li>Request and result types in <code>packages/shared</code>.</li>
+                <li>Error types and HTTP status mapping in one place.</li>
+                <li>Public OpenAPI 3.1 JSON at <code>/openapi.json</code>.</li>
+              </ul>
+            </article>
+            <article class="feature-row">
+              <span class="n">02</span>
+              <div>
+                <h3>Policy before network</h3>
+                <p class="desc">
+                  SSRF validation, DNS classification and a guarded lookup live
+                  beside the fetch path. Browser traffic goes through a
+                  validating forward proxy, with Playwright route guards as a
+                  second layer.
+                </p>
+              </div>
+              <ul>
+                <li>Manual redirect handling with per-hop validation.</li>
+                <li>Byte, time, redirect and page-count limits.</li>
+                <li>Header injection checks and credential stripping.</li>
+              </ul>
+            </article>
+            <article class="feature-row">
+              <span class="n">03</span>
+              <div>
+                <h3>Adapters, not assumptions</h3>
+                <p class="desc">
+                  Storage, queue, search, LLM and browser are interfaces with
+                  implementations behind them. A default install works with
+                  memory or SQLite and no external services.
+                </p>
+              </div>
+              <ul>
+                <li>SQLite uses Node's built-in <code>node:sqlite</code> — no native build step.</li>
+                <li>Redis and PostgreSQL are opt-in profiles.</li>
+                <li>Missing Chromium degrades browser features with a clear error.</li>
+              </ul>
+            </article>
+            <article class="feature-row">
+              <span class="n">04</span>
+              <div>
+                <h3>One process to start</h3>
+                <p class="desc">
+                  The API and MCP server are separate processes but share one
+                  engine and one policy layer. A single install can run the API,
+                  serve docs and expose MCP over stdio without extra
+                  infrastructure.
+                </p>
+              </div>
+              <ul>
+                <li>API on <code>:3000</code> by default.</li>
+                <li>MCP HTTP on <code>:3333/mcp</code> when enabled.</li>
+                <li>Health reports storage, browser and feature flags.</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap split">
+          <div class="split-copy">
+            <span class="section-index">02 / Data flow</span>
+            <h2>Scrape, end to end.</h2>
+            <p>
+              This is the actual order of operations for
+              <code>POST /v1/scrape</code>. A browser render is inserted only
+              when needed, and the cache sits in front of the fetch.
+            </p>
+            <ul class="checklist">
+              <li>Zod parse and defaults.</li>
+              <li>Cache lookup.</li>
+              <li>robots.txt check.</li>
+              <li>SSRF-safe fetch with pinned DNS.</li>
+              <li>Optional Playwright render.</li>
+              <li>Clean, assemble, cache, respond.</li>
+            </ul>
+            <a class="link-arrow" href="/how-it-works.html">Walk through the pipeline <span class="arrow">→</span></a>
+          </div>
+
+          <div class="code-shell">
+            <div class="code-label">
+              <span class="lang">packages/scraper</span>
+              <button class="copy-btn" type="button" data-copy="#code-flow">Copy</button>
+            </div>
+            <div class="code-block">
+              <pre id="code-flow" tabindex="0"><code>POST /v1/scrape
+  → Zod parse + defaults
+  → engine cache lookup
+  → robots.txt check
+  → SafeHttpClient.fetchPage
+      → validateUrlForFetch (initial + redirects)
+      → DNS-pinned guarded lookup
+      → byte/time limits
+  → needsBrowserRendering?
+      → BrowserManager.render (route guards)
+  → extractHtml
+  → mode/format/truncation/chunk assembly
+  → cache write
+  → response envelope</code></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="head-left">
+              <span class="section-index">03 / Packages</span>
+              <h2>Small pieces, single jobs.</h2>
+            </div>
+            <div class="head-right">
+              <p class="section-lede">
+                Each package builds to ESM with type declarations. The root
+                TypeScript config maps <code>@openscrape/*</code> to source for
+                typechecking and tests.
+              </p>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Package</th><th>Responsibility</th><th>Optional</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>shared</code></td><td>Schemas, types, errors, URL policy, SSRF helpers, utilities.</td><td>No</td></tr>
+                <tr><td><code>config</code></td><td>Environment loading, cross-field validation, redacted logging.</td><td>No</td></tr>
+                <tr><td><code>scraper</code></td><td>HTTP fetch, Readability extraction, Markdown conversion, metadata.</td><td>No</td></tr>
+                <tr><td><code>browser</code></td><td>Lazy Playwright manager, route guards, actions, screenshots.</td><td>For browser features</td></tr>
+                <tr><td><code>crawler</code></td><td>Bounded BFS, sitemap discovery, URL mapping.</td><td>No</td></tr>
+                <tr><td><code>extractor</code></td><td>JSON-LD, heuristics, optional LLM extraction with Ajv validation.</td><td>LLM is optional</td></tr>
+                <tr><td><code>storage</code></td><td>Memory, SQLite and PostgreSQL job/cache storage.</td><td>Adapter choice</td></tr>
+                <tr><td><code>core</code></td><td>Engine orchestration, job lifecycle, cache, queue, health.</td><td>No</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta-band">
+        <div class="wrap cta-inner">
+          <div>
+            <span class="section-index">Next</span>
+            <h2 style="margin-top: 0.7rem">Read the code. <em>Or run it.</em></h2>
+          </div>
+          <div class="cta-actions">
+            <a class="btn btn-primary" href="https://github.com/vardhan23v/openscrape" rel="noopener">GitHub repository <span class="arrow">→</span></a>
+            <a class="btn btn-secondary" href="/docs/self-hosting.html">Self-hosting guide</a>
+          </div>
+        </div>
+      </section>
     </main>
-    <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
+
+    <footer class="footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/index.html" aria-label="OpenScrape home">
+              <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+              </svg>
+              <span class="brand-name">OpenScrape</span>
+            </a>
+            <p>Open-source web infrastructure for agents. Scrape, crawl, map and extract on your own terms.</p>
+          </div>
+          <div>
+            <h3>Product</h3>
+            <ul>
+              <li><a href="/features.html">Features</a></li>
+              <li><a href="/how-it-works.html">How it works</a></li>
+              <li><a href="/architecture.html">Architecture</a></li>
+              <li><a href="/playground.html">Playground</a></li>
+              <li><a href="/roadmap.html">Roadmap</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Docs</h3>
+            <ul>
+              <li><a href="/docs/getting-started.html">Getting started</a></li>
+              <li><a href="/docs/api.html">REST API</a></li>
+              <li><a href="/docs/mcp.html">MCP server</a></li>
+              <li><a href="/docs/sdks.html">SDKs</a></li>
+              <li><a href="/docs/self-hosting.html">Self-hosting</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Project</h3>
+            <ul>
+              <li><a href="https://github.com/vardhan23v/openscrape" rel="noopener">GitHub</a></li>
+              <li><a href="/security.html">Security</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/LICENSE" rel="noopener">MIT license</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span data-year>2026</span> OpenScrape · MIT licensed</span>
+          <span><span class="dot">●</span> Self-hosted by design</span>
+        </div>
+      </div>
+    </footer>
+    <script src="/site.js" defer></script>
   </body>
 </html>

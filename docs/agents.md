@@ -4,9 +4,7 @@ OpenScrape is agent-agnostic. This page shows the common integration paths. All 
 
 ## 1. MCP (recommended for Claude, Cursor, Windsurf)
 
-Use the built MCP server over stdio or Streamable HTTP. Ten tools are exposed:
-
-`scrape_url`, `crawl_website`, `map_website`, `search_web`, `extract_data`, `get_crawl_status`, `cancel_crawl`, `get_links`, `browser_action`, `take_screenshot`.
+Use the built MCP server over stdio or Streamable HTTP. Nineteen tools are exposed (native names plus Firecrawl-compatible aliases). See [mcp.md](mcp.md) for the full list.
 
 Copy-paste configs live in [`examples/mcp`](../examples/mcp):
 

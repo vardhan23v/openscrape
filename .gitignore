@@ -10,3 +10,5 @@ coverage/
 vitest.config.ts.timestamp-*
 release/
 *.tgz
+.vercel
+a11y-audit-raw.json

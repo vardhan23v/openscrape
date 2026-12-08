@@ -7,18 +7,32 @@ OpenScrape speaks the [Model Context Protocol](https://modelcontextprotocol.io) 
 
 ## Tools
 
-Verbatim tool names:
+Nineteen tools: thirteen native names plus six Firecrawl-compatible aliases.
+
+Native:
 
 1. `scrape_url`
-2. `crawl_website`
-3. `map_website`
-4. `search_web`
-5. `extract_data`
-6. `get_crawl_status`
-7. `cancel_crawl`
-8. `get_links`
-9. `browser_action`
-10. `take_screenshot`
+2. `batch_scrape`
+3. `crawl_website`
+4. `map_website`
+5. `search_web`
+6. `extract_data`
+7. `get_crawl_status`
+8. `get_crawl_errors`
+9. `cancel_crawl`
+10. `get_links`
+11. `browser_action`
+12. `take_screenshot`
+13. `get_capabilities`
+
+Firecrawl-compatible aliases:
+
+14. `firecrawl_scrape`
+15. `firecrawl_crawl`
+16. `firecrawl_map`
+17. `firecrawl_search`
+18. `firecrawl_extract`
+19. `firecrawl_check_crawl_status`
 
 Tool inputs mirror the REST request bodies. `take_screenshot` returns an MCP `image` content block plus a text/structured metadata block. Other tools return JSON text plus `structuredContent`.
 

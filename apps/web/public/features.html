@@ -3,43 +3,377 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="OpenScrape feature coverage: scraping, crawling, mapping, extraction, REST, MCP, CLI and SDKs with honest status." />
+    <meta
+      name="description"
+      content="OpenScrape feature coverage: scraping, crawling, mapping, search, extraction, browser actions, change tracking, webhooks and Firecrawl-compatible routes."
+    />
     <title>Features — OpenScrape</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin />
+
     <link rel="stylesheet" href="/design-tokens.css" />
+    <!-- SEO: canonical / OG / Twitter / structured data -->
+    <link rel="canonical" href="https://openscrape-two.vercel.app/features" />
+    <meta property="og:type"        content="website" />
+    <meta property="og:title"       content="Features — OpenScrape" />
+    <meta property="og:description" content="OpenScrape feature coverage: scraping, crawling, mapping, search, extraction, browser actions, change tracking, webhooks and Firecrawl-compatible routes." />
+    <meta property="og:url"         content="https://openscrape-two.vercel.app/features" />
+    <meta property="og:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt"   content="OpenScrape — open-source web scraping infrastructure" />
+    <meta property="og:site_name"   content="OpenScrape" />
+    <meta name="twitter:card"        content="summary_large_image" />
+    <meta name="twitter:site"        content="@openscrape" />
+    <meta name="twitter:title"       content="Features — OpenScrape" />
+    <meta name="twitter:description" content="OpenScrape feature coverage: scraping, crawling, mapping, search, extraction, browser actions, change tracking, webhooks and Firecrawl-compatible routes." />
+    <meta name="twitter:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <header class="site-nav">
-      <div class="wrap">
-        <a class="brand" href="/index.html">OpenScrape</a>
-        <nav aria-label="Primary">
-          <a href="/features.html">Features</a>
-          <a href="/how-it-works.html">How It Works</a>
-          <a href="/docs/index.html">Docs</a>
+
+    <header class="site-header">
+      <div class="wrap nav-inner">
+        <a class="brand" href="/index.html" aria-label="OpenScrape home">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+          </svg>
+          <span class="brand-name">OpenScrape</span>
+          <span class="brand-tag">Open source</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/features.html" aria-current="page">Product</a>
           <a href="/architecture.html">Architecture</a>
+          <a href="/docs/index.html">Docs</a>
           <a href="/security.html">Security</a>
           <a href="/roadmap.html">Roadmap</a>
         </nav>
-      </div>
-    </header>
-    <main id="main" class="section">
-      <div class="wrap">
-        <p class="eyebrow">Features</p>
-        <h2>Capabilities, honestly labeled</h2>
-        <p class="sub">Only verified capabilities are presented as available.</p>
-        <div class="grid cols-2">
-          <div class="card"><h3>Scraping</h3><p>Static + JavaScript rendering via HTTP first and Playwright fallback. Clean Markdown, HTML, text, JSON, metadata, links, images.</p></div>
-          <div class="card"><h3>Crawling</h3><p>BFS jobs, limits, robots, retries, cancellation, persistence, recovery.</p></div>
-          <div class="card"><h3>Mapping</h3><p>Sitemap and internal-link discovery with filtering.</p></div>
-          <div class="card"><h3>Extraction</h3><p>Deterministic JSON-LD/heuristics plus optional OpenAI-compatible/Ollama LLM with retries.</p></div>
-          <div class="card"><h3>Search</h3><p>Pluggable providers (DuckDuckGo, SearXNG, Brave, Tavily, mock). No mandatory key.</p></div>
-          <div class="card"><h3>Change tracking</h3><p>Deterministic content hash + snapshot diff.</p></div>
-          <div class="card"><h3>Webhooks</h3><p>Signed crawl events with retry/backoff and delivery log.</p></div>
-          <div class="card"><h3>Firecrawl adapter</h3><p><code>/v2</code> scrape, crawl, map and search endpoints.</p></div>
+        <div class="nav-right">
+          <a class="nav-github" href="https://github.com/vardhan23v/openscrape" aria-label="OpenScrape on GitHub" rel="noopener">
+            <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2.01-.27c.68 0 1.36.09 2.01.27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+            </svg>
+          </a>
+          <a class="btn btn-primary btn-sm" href="/docs/getting-started.html">Get started</a>
+          <button class="nav-toggle" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu"><span></span></button>
         </div>
       </div>
+      <div class="mobile-menu" id="mobile-menu">
+        <div class="wrap mobile-menu-inner">
+          <a href="/features.html" aria-current="page">Product</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/how-it-works.html">How it works</a>
+          <a href="/docs/index.html">Docs</a>
+          <a href="/security.html">Security</a>
+          <a href="/roadmap.html">Roadmap</a>
+          <a href="/playground.html">Playground</a>
+          <a class="btn btn-primary" href="/docs/getting-started.html">Get started</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="page-hero">
+        <div class="wrap">
+          <div class="breadcrumb">
+            <a href="/index.html">OpenScrape</a>
+            <span class="sep">/</span>
+            <span>Features</span>
+          </div>
+          <p class="eyebrow">Product</p>
+          <h1>Capabilities, honestly labeled.</h1>
+          <p class="lede">
+            Everything below is implemented in this repository and covered by
+            tests. Where a capability depends on configuration or an external
+            provider, the page says so. Planned work lives on the
+            <a href="/roadmap.html" class="accent">roadmap</a>.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/docs/getting-started.html">Get started</a>
+            <a class="btn btn-secondary" href="/docs/api.html">API reference</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap">
+          <div class="feature-list">
+            <article class="feature-row">
+              <span class="n">01</span>
+              <div>
+                <div class="row-top">
+                  <h2>Scrape one page</h2>
+                  <span class="badge badge-mint">Shipped</span>
+                </div>
+                <p class="desc">
+                  Fetch a static page over HTTP or render it with Playwright
+                  when JavaScript is required. Get clean Markdown, HTML, text
+                  or JSON back in one response.
+                </p>
+                <div class="meta-line">
+                  <span>REST <b>POST /v1/scrape</b></span>
+                  <span>MCP <b>scrape_url</b></span>
+                  <span>CLI <b>openscrape scrape</b></span>
+                </div>
+              </div>
+              <ul>
+                <li>Modes for clean, compact, full and structured output.</li>
+                <li>Main-content extraction with headings, links and metadata.</li>
+                <li>Optional images, JSON-LD, chunking and max-character limits.</li>
+                <li>Cache with TTL and an <code>X-Cache</code> response header.</li>
+                <li>Viewport, locale, wait conditions and mobile emulation.</li>
+              </ul>
+            </article>
+
+            <article class="feature-row">
+              <span class="n">02</span>
+              <div>
+                <div class="row-top">
+                  <h2>Crawl a site</h2>
+                  <span class="badge badge-mint">Shipped</span>
+                </div>
+                <p class="desc">
+                  Start an asynchronous breadth-first crawl and poll progress
+                  or cancel it later. Jobs persist across restarts when you use
+                  SQLite or PostgreSQL storage.
+                </p>
+                <div class="meta-line">
+                  <span>REST <b>POST /v1/crawl</b></span>
+                  <span>MCP <b>crawl_website</b></span>
+                  <span>CLI <b>openscrape crawl</b></span>
+                </div>
+              </div>
+              <ul>
+                <li>Page, depth, concurrency, per-domain and delay limits.</li>
+                <li>Same-domain defaults, path includes and excludes.</li>
+                <li>robots.txt policy, retries and per-page timeouts.</li>
+                <li>Progress counts and per-page error reporting.</li>
+                <li>Signed webhook events with retry and a delivery log.</li>
+              </ul>
+            </article>
+
+            <article class="feature-row">
+              <span class="n">03</span>
+              <div>
+                <div class="row-top">
+                  <h2>Map a domain</h2>
+                  <span class="badge badge-mint">Shipped</span>
+                </div>
+                <p class="desc">
+                  Discover URLs from sitemaps and internal links without
+                  fetching every page. Each URL carries the source that found
+                  it and an optional category.
+                </p>
+                <div class="meta-line">
+                  <span>REST <b>POST /v1/map</b></span>
+                  <span>MCP <b>map_website</b></span>
+                  <span>CLI <b>openscrape map</b></span>
+                </div>
+              </div>
+              <ul>
+                <li>Sitemap and link discovery with depth controls.</li>
+                <li>Search-term filtering and query-parameter handling.</li>
+                <li>Optional subdomain inclusion.</li>
+              </ul>
+            </article>
+
+            <article class="feature-row">
+              <span class="n">04</span>
+              <div>
+                <div class="row-top">
+                  <h2>Search the web</h2>
+                  <span class="badge badge-mint">Shipped</span>
+                </div>
+                <p class="desc">
+                  Find pages with a pluggable provider layer. Results are
+                  explicitly metadata; scrape a result URL when an agent needs
+                  the page itself.
+                </p>
+                <div class="meta-line">
+                  <span>REST <b>POST /v1/search</b></span>
+                  <span>MCP <b>search_web</b></span>
+                  <span>CLI <b>openscrape search</b></span>
+                </div>
+              </div>
+              <ul>
+                <li>DuckDuckGo, SearXNG, Brave, Tavily and mock providers.</li>
+                <li>Provider selectable per request; no mandatory provider key.</li>
+                <li>Rate limits are provider-dependent and reported as errors.</li>
+              </ul>
+            </article>
+
+            <article class="feature-row">
+              <span class="n">05</span>
+              <div>
+                <div class="row-top">
+                  <h2>Extract structured data</h2>
+                  <span class="badge badge-mint">Shipped</span>
+                </div>
+                <p class="desc">
+                  Deterministic extraction from JSON-LD and page heuristics
+                  runs without an LLM. Optional LLM extraction works with an
+                  OpenAI-compatible endpoint or Ollama when configured.
+                </p>
+                <div class="meta-line">
+                  <span>REST <b>POST /v1/extract</b></span>
+                  <span>MCP <b>extract_data</b></span>
+                  <span>CLI <b>openscrape extract</b></span>
+                </div>
+              </div>
+              <ul>
+                <li>Prompt-guided or JSON Schema-guided output.</li>
+                <li>Per-URL results report <code>json-ld</code>, <code>heuristic</code>, <code>llm</code>, <code>hybrid</code> or <code>none</code>.</li>
+                <li>Page text is wrapped in untrusted markers before LLM use.</li>
+                <li>LLM extraction requires configuration; it is off by default.</li>
+              </ul>
+            </article>
+
+            <article class="feature-row">
+              <span class="n">06</span>
+              <div>
+                <div class="row-top">
+                  <h2>Act, then read</h2>
+                  <span class="badge badge-mint">Shipped</span>
+                </div>
+                <p class="desc">
+                  Drive a rendered page before extraction: click, type, press
+                  keys, select, hover, scroll or wait. Capture a viewport or
+                  full-page screenshot when a visual record matters.
+                </p>
+                <div class="meta-line">
+                  <span>REST <b>POST /v1/browser-action</b></span>
+                  <span>REST <b>POST /v1/screenshot</b></span>
+                  <span>MCP <b>browser_action · take_screenshot</b></span>
+                </div>
+              </div>
+              <ul>
+                <li>Action list runs in order against one page.</li>
+                <li>Returns a normal scrape result after rendering.</li>
+                <li>Screenshots return base64 PNG plus dimensions.</li>
+                <li>Browser rendering is resource-heavy; run untrusted work in throwaway containers.</li>
+              </ul>
+            </article>
+
+            <article class="feature-row">
+              <span class="n">07</span>
+              <div>
+                <div class="row-top">
+                  <h2>Track change and notify</h2>
+                  <span class="badge badge-mint">Shipped</span>
+                </div>
+                <p class="desc">
+                  Deterministic content hashes and snapshot diffs expose
+                  changes between runs. Crawl webhooks sign their payloads and
+                  retry with backoff.
+                </p>
+                <div class="meta-line">
+                  <span>Storage <b>SQLite · PostgreSQL</b></span>
+                  <span>Queue <b>memory · Redis</b></span>
+                </div>
+              </div>
+              <ul>
+                <li>Content hash and snapshot diff per tracked page.</li>
+                <li>Webhook delivery log with retry/backoff.</li>
+                <li>Redis and PostgreSQL are opt-in adapters, not requirements.</li>
+              </ul>
+            </article>
+
+            <article class="feature-row">
+              <span class="n">08</span>
+              <div>
+                <div class="row-top">
+                  <h2>Firecrawl-compatible routes</h2>
+                  <span class="badge badge-mint">Shipped</span>
+                </div>
+                <p class="desc">
+                  A <code>/v2</code> adapter accepts Firecrawl-shaped scrape,
+                  crawl, map and search requests so existing clients can point
+                  at OpenScrape without a rewrite.
+                </p>
+                <div class="meta-line">
+                  <span><b>/v2/scrape</b></span>
+                  <span><b>/v2/crawl</b></span>
+                  <span><b>/v2/map</b></span>
+                  <span><b>/v2/search</b></span>
+                </div>
+              </div>
+              <ul>
+                <li>Compatibility layer over the same engine and policies.</li>
+                <li>Native <code>/v1</code> contracts remain the primary API.</li>
+              </ul>
+            </article>
+          </div>
+
+          <div class="callout">
+            <span class="ico">!</span>
+            <div>
+              <p><strong>Deliberately not claimed.</strong></p>
+              <p>
+                MCP OAuth is not implemented in 0.1.0; authentication is static
+                Bearer keys. LLM extraction, Redis queues and PostgreSQL storage
+                require configuration. Browser rendering is not a security
+                sandbox. Search providers may enforce their own rate limits.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
-    <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
+
+    <footer class="footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/index.html" aria-label="OpenScrape home">
+              <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+              </svg>
+              <span class="brand-name">OpenScrape</span>
+            </a>
+            <p>Open-source web infrastructure for agents. Scrape, crawl, map and extract on your own terms.</p>
+          </div>
+          <div>
+            <h3>Product</h3>
+            <ul>
+              <li><a href="/features.html">Features</a></li>
+              <li><a href="/how-it-works.html">How it works</a></li>
+              <li><a href="/architecture.html">Architecture</a></li>
+              <li><a href="/playground.html">Playground</a></li>
+              <li><a href="/roadmap.html">Roadmap</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Docs</h3>
+            <ul>
+              <li><a href="/docs/getting-started.html">Getting started</a></li>
+              <li><a href="/docs/api.html">REST API</a></li>
+              <li><a href="/docs/mcp.html">MCP server</a></li>
+              <li><a href="/docs/sdks.html">SDKs</a></li>
+              <li><a href="/docs/self-hosting.html">Self-hosting</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Project</h3>
+            <ul>
+              <li><a href="https://github.com/vardhan23v/openscrape" rel="noopener">GitHub</a></li>
+              <li><a href="/security.html">Security</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/LICENSE" rel="noopener">MIT license</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span data-year>2026</span> OpenScrape · MIT licensed</span>
+          <span><span class="dot">●</span> Self-hosted by design</span>
+        </div>
+      </div>
+    </footer>
+    <script src="/site.js" defer></script>
   </body>
 </html>

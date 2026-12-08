@@ -3,49 +3,270 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="OpenScrape getting started: install, self-host, and run your first scrape." />
-    <title>Getting Started — OpenScrape</title>
+    <meta name="description" content="Install OpenScrape, configure API keys, run the server and make a first scrape." />
+    <title>Getting started — OpenScrape Docs</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin />
+
     <link rel="stylesheet" href="/design-tokens.css" />
+    <!-- SEO: canonical / OG / Twitter / structured data -->
+    <link rel="canonical" href="https://openscrape-two.vercel.app/docs/getting-started" />
+    <meta property="og:type"        content="article" />
+    <meta property="og:title"       content="Getting started — OpenScrape Docs" />
+    <meta property="og:description" content="Install OpenScrape, configure API keys, run the server and make a first scrape." />
+    <meta property="og:url"         content="https://openscrape-two.vercel.app/docs/getting-started" />
+    <meta property="og:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt"   content="OpenScrape — open-source web scraping infrastructure" />
+    <meta property="og:site_name"   content="OpenScrape" />
+    <meta name="twitter:card"        content="summary_large_image" />
+    <meta name="twitter:site"        content="@openscrape" />
+    <meta name="twitter:title"       content="Getting started — OpenScrape Docs" />
+    <meta name="twitter:description" content="Install OpenScrape, configure API keys, run the server and make a first scrape." />
+    <meta name="twitter:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <header class="site-nav">
-      <div class="wrap">
-        <a class="brand" href="/index.html">OpenScrape</a>
-        <nav aria-label="Primary">
-          <a href="/features.html">Features</a>
-          <a href="/how-it-works.html">How It Works</a>
-          <a href="/docs/index.html">Docs</a>
+
+    <header class="site-header">
+      <div class="wrap nav-inner">
+        <a class="brand" href="/index.html" aria-label="OpenScrape home">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+          </svg>
+          <span class="brand-name">OpenScrape</span>
+          <span class="brand-tag">Open source</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/features.html">Product</a>
           <a href="/architecture.html">Architecture</a>
+          <a href="/docs/index.html" aria-current="page">Docs</a>
           <a href="/security.html">Security</a>
           <a href="/roadmap.html">Roadmap</a>
         </nav>
+        <div class="nav-right">
+          <a class="nav-github" href="https://github.com/vardhan23v/openscrape" aria-label="OpenScrape on GitHub" rel="noopener">
+            <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2.01-.27c.68 0 1.36.09 2.01.27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+            </svg>
+          </a>
+          <a class="btn btn-primary btn-sm" href="/docs/getting-started.html">Get started</a>
+          <button class="nav-toggle" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu"><span></span></button>
+        </div>
+      </div>
+      <div class="mobile-menu" id="mobile-menu">
+        <div class="wrap mobile-menu-inner">
+          <a href="/features.html">Product</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/how-it-works.html">How it works</a>
+          <a href="/docs/index.html" aria-current="page">Docs</a>
+          <a href="/security.html">Security</a>
+          <a href="/roadmap.html">Roadmap</a>
+          <a href="/playground.html">Playground</a>
+          <a class="btn btn-primary" href="/docs/getting-started.html">Get started</a>
+        </div>
       </div>
     </header>
-    <main id="main" class="section">
-      <div class="wrap">
-        <p class="eyebrow">Documentation</p>
-        <h2>Getting started</h2>
-        <p class="sub">Self-host without a paid scraping API and run a first scrape in minutes.</p>
 
-        <h3>1. Run OpenScrape</h3>
-        <pre><code>docker compose up -d --build
-# or: pnpm install && pnpm dev</code></pre>
+    <main id="main">
+      <div class="wrap doc-shell">
+        <aside class="doc-nav" aria-label="Documentation">
+          <div class="group">
+            <p class="group-title">Guide</p>
+            <a href="/docs/getting-started.html" aria-current="page">Getting started</a>
+            <a href="/docs/self-hosting.html">Self-hosting</a>
+            <a href="/docs/deployment.html">Deployment</a>
+          </div>
+          <div class="group">
+            <p class="group-title">Reference</p>
+            <a href="/docs/api.html">REST API</a>
+            <a href="/docs/mcp.html">MCP server</a>
+            <a href="/docs/sdks.html">SDKs &amp; CLI</a>
+            <a href="/docs/security.html">Security</a>
+          </div>
+          <div class="group">
+            <p class="group-title">Site</p>
+            <a href="/index.html">Home</a>
+            <a href="/features.html">Features</a>
+            <a href="/architecture.html">Architecture</a>
+          </div>
+        </aside>
 
-        <h3>2. Configure auth</h3>
-        <pre><code>OPENSCRAPE_API_KEYS=replace-with-a-long-random-key
+        <article class="doc-article">
+          <div class="breadcrumb">
+            <a href="/docs/index.html">Docs</a>
+            <span class="sep">/</span>
+            <span>Getting started</span>
+          </div>
+          <h1 class="doc-title">Getting started</h1>
+          <p class="doc-lede">
+            Run OpenScrape locally, lock it down with an API key, and scrape a
+            first page. The default setup needs no external services.
+          </p>
+          <div class="doc-meta">
+            <span>Version 0.1.0</span>
+            <span><b>Verified</b> against the repository</span>
+          </div>
+
+          <div class="prose">
+            <h2 id="requirements">Requirements</h2>
+            <ul>
+              <li>Node.js <strong>22.5 or newer</strong>.</li>
+              <li>pnpm <strong>9 or newer</strong> (<code>corepack enable</code> is the easiest install).</li>
+              <li>Chromium only if you need browser rendering: <code>pnpm playwright:install</code>.</li>
+              <li>Docker only if you prefer the Compose path.</li>
+            </ul>
+
+            <h2 id="run">1. Clone and run</h2>
+            <pre tabindex="0"><code>git clone https://github.com/vardhan23v/openscrape.git
+cd openscrape
+pnpm install
+pnpm build
+pnpm dev</code></pre>
+            <p>
+              The API listens on <code>http://localhost:3000</code>. Interactive
+              docs are served at <code>/docs</code> and the OpenAPI 3.1 document
+              at <code>/openapi.json</code>.
+            </p>
+
+            <h2 id="auth">2. Configure auth</h2>
+            <p>
+              Set one or more API keys before exposing the service. Public
+              routes remain health, docs, OpenAPI and root.
+            </p>
+            <pre tabindex="0"><code>OPENSCRAPE_API_KEYS=replace-with-a-long-random-key
 OPENSCRAPE_REQUIRE_AUTH=true</code></pre>
+            <p>
+              Send the key as <code>Authorization: Bearer &lt;key&gt;</code> or
+              <code>x-api-key: &lt;key&gt;</code>.
+            </p>
+            <div class="callout">
+              <span class="ico">!</span>
+              <div>
+                <p>
+                  Docker Compose requires <code>OPENSCRAPE_API_KEYS</code> for
+                  the public API and MCP listeners and fails fast when it is
+                  missing.
+                </p>
+              </div>
+            </div>
 
-        <h3>3. Scrape</h3>
-        <pre><code>curl -X POST http://localhost:3000/v1/scrape \
-  -H "content-type: application/json" \
+            <h2 id="first-scrape">3. Scrape a page</h2>
+            <pre tabindex="0"><code>curl -s http://localhost:3000/v1/scrape \
+  -H 'content-type: application/json' \
   -H "authorization: Bearer $OPENSCRAPE_API_KEY" \
-  -d '{ "url": "https://example.com" }'</code></pre>
+  -d '{"url":"https://example.com","formats":["markdown"]}'</code></pre>
+            <p>
+              The response uses a consistent envelope:
+            </p>
+            <pre tabindex="0"><code>{
+  "success": true,
+  "data": {
+    "markdown": "# Example Domain\n…",
+    "metadata": { "title": "Example Domain" },
+    "untrusted": true
+  },
+  "meta": { "requestId": "req_…" }
+}</code></pre>
 
-        <p><a href="/docs/api.html">REST API reference →</a> · <a href="/docs/self-hosting.html">Self-hosting →</a></p>
+            <h2 id="mcp">4. Or connect an agent over MCP</h2>
+            <pre tabindex="0"><code>node apps/mcp-server/dist/index.js</code></pre>
+            <p>
+              That is the stdio transport. Point Claude Desktop or Cursor at the
+              built file. For HTTP, set
+              <code>OPENSCRAPE_MCP_TRANSPORT=http</code> and connect to
+              <code>http://localhost:3333/mcp</code>. See the
+              <a href="/docs/mcp.html">MCP server guide</a> for copy-paste config.
+            </p>
+
+            <h2 id="cli">5. Build the CLI (optional)</h2>
+            <pre tabindex="0"><code>pnpm --filter @openscrape/cli build
+alias openscrape="node $PWD/apps/cli/dist/index.js"
+openscrape scrape https://example.com --format markdown</code></pre>
+
+            <h2 id="next">Next</h2>
+            <ul>
+              <li><a href="/docs/api.html">REST API reference</a> — every endpoint and field.</li>
+              <li><a href="/docs/self-hosting.html">Self-hosting</a> — Docker Compose and persistence.</li>
+              <li><a href="/docs/security.html">Security</a> — what is enforced and what is out of scope.</li>
+            </ul>
+          </div>
+
+          <div class="doc-pager">
+            <a href="/docs/index.html"><span>Previous</span>Documentation home</a>
+            <a class="next" href="/docs/api.html"><span>Next</span>REST API</a>
+          </div>
+        </article>
+
+        <aside class="doc-toc" aria-label="On this page">
+          <a class="back" href="/docs/index.html">← All docs</a>
+          <p class="group-title">On this page</p>
+          <a href="#requirements">Requirements</a>
+          <a href="#run">Clone and run</a>
+          <a href="#auth">Configure auth</a>
+          <a href="#first-scrape">Scrape a page</a>
+          <a href="#mcp">Connect an agent</a>
+          <a href="#cli">Build the CLI</a>
+          <a href="#next">Next</a>
+        </aside>
       </div>
     </main>
-    <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
+
+    <footer class="footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/index.html" aria-label="OpenScrape home">
+              <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+              </svg>
+              <span class="brand-name">OpenScrape</span>
+            </a>
+            <p>Open-source web infrastructure for agents. Scrape, crawl, map and extract on your own terms.</p>
+          </div>
+          <div>
+            <h3>Product</h3>
+            <ul>
+              <li><a href="/features.html">Features</a></li>
+              <li><a href="/how-it-works.html">How it works</a></li>
+              <li><a href="/architecture.html">Architecture</a></li>
+              <li><a href="/playground.html">Playground</a></li>
+              <li><a href="/roadmap.html">Roadmap</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Docs</h3>
+            <ul>
+              <li><a href="/docs/getting-started.html">Getting started</a></li>
+              <li><a href="/docs/api.html">REST API</a></li>
+              <li><a href="/docs/mcp.html">MCP server</a></li>
+              <li><a href="/docs/sdks.html">SDKs</a></li>
+              <li><a href="/docs/self-hosting.html">Self-hosting</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Project</h3>
+            <ul>
+              <li><a href="https://github.com/vardhan23v/openscrape" rel="noopener">GitHub</a></li>
+              <li><a href="/security.html">Security</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/LICENSE" rel="noopener">MIT license</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span data-year>2026</span> OpenScrape · MIT licensed</span>
+          <span><span class="dot">●</span> Self-hosted by design</span>
+        </div>
+      </div>
+    </footer>
+    <script src="/site.js" defer></script>
   </body>
 </html>

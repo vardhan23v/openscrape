@@ -79,6 +79,20 @@ curl -s localhost:3000/v1/scrape -H 'content-type: application/json' \
 
 ---
 
+## `POST /v1/batch/scrape`
+
+Scrape up to 50 URLs in one request with bounded concurrency. Each item succeeds or fails independently.
+
+| Field | Type | Default |
+| --- | --- | --- |
+| `urls` | array | required |
+| `formats` | array | `["markdown"]` |
+| `concurrency` | integer | `3` (max 10) |
+
+All `POST /v1/scrape` per-page options are also accepted. Returns `{ total, completed, failed, tookMs, results[] }` where each result has `success`, `url`, `result` or `error`.
+
+---
+
 ## `POST /v1/crawl`
 
 Start an asynchronous crawl. Returns `202` with a job summary and `Location: /v1/crawl/{id}`.
@@ -109,6 +123,12 @@ Start an asynchronous crawl. Returns `202` with a job summary and `Location: /v1
 Query: `page` (default 1), `pageSize` (1..100), `includeContent` (boolean).
 
 Returns job status, progress (`discovered`, `completed`, `failed`, `skipped`, `queued`, `total`), paginated pages, errors and warnings. Without `includeContent`, page Markdown/text/links are omitted.
+
+## `GET /v1/crawl/:id/errors`
+Returns failed and robots-blocked URLs for a crawl job. This complements `GET /v1/crawl/:id`; the pages array there contains successfully scraped pages only.
+
+## `DELETE /v1/crawl/:id`
+Cancel alias. Identical to `POST /v1/crawl/:id/cancel`.
 
 ## `POST /v1/crawl/:id/cancel`
 
@@ -189,6 +209,10 @@ Action types: `click` (`selector`), `type` (`selector`, `text`), `press` (`key`)
 
 Returns `screenshot: { mimeType, base64, width, height, fullPage }`.
 
+## `GET /v1/capabilities`
+Returns available providers (search, LLM, browser) with their availability status and current engine. Useful for checking which optional features are configured before making requests.
+
+---
 ## `GET /v1/health` and `GET /health`
 
 ```json
