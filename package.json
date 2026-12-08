@@ -14,6 +14,7 @@
     "build": "pnpm -r --workspace-concurrency=1 build",
     "dev": "pnpm --filter @openscrape/api dev",
     "dev:mcp": "pnpm --filter @openscrape/mcp-server dev",
+    "chatgpt:mcp": "bash scripts/chatgpt-mcp-tunnel.sh",
     "dev:cli": "pnpm --filter @openscrape/cli dev",
     "dev:web": "tsx scripts/serve-web.ts",
     "start": "pnpm --filter @openscrape/api start",

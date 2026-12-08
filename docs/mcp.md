@@ -120,6 +120,16 @@ Use the returned `mcp-session-id` on subsequent requests. Clients that support M
 
 ## ChatGPT remote MCP requirements (as of 2026)
 
+For a one-command local setup using a free Cloudflare quick tunnel and ChatGPT
+authentication set to **No authentication**, see
+[ChatGPT (custom MCP server)](chatgpt-mcp.md):
+
+```bash
+brew install cloudflared
+pnpm build
+./scripts/chatgpt-mcp-tunnel.sh   # prints https://…trycloudflare.com/mcp
+```
+
 ChatGPT connects to **remote** MCP servers only. It cannot launch a local stdio command and it cannot send a custom API key. A custom MCP server added under ChatGPT Plugins → **Add custom MCP server** must meet these requirements:
 
 - A public **HTTPS** URL ending in the MCP endpoint (typically `/mcp`) or an OpenAI Secure MCP Tunnel. `localhost` and private addresses are not reachable.

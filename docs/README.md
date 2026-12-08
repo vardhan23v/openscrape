@@ -5,6 +5,7 @@
 | [Quick start](../README.md) | Install, run, first requests |
 | [REST API](api.md) | Every endpoint, fields, envelopes and error codes |
 | [MCP server](mcp.md) | Ten tools, stdio/HTTP, editor configs, security |
+| [ChatGPT (MCP)](chatgpt-mcp.md) | Free public tunnel, no auth, ChatGPT custom MCP setup |
 | [CLI](cli.md) | All commands and flags |
 | [SDKs](sdks.md) | TypeScript and Python clients |
 | [Agent integrations](agents.md) | MCP, OpenAI tools, LangChain, HTTP, n8n |
