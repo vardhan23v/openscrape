@@ -3,34 +3,341 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="OpenScrape documentation: sdks." />
-    <title>OpenScrape Docs — sdks</title>
+    <meta name="description" content="OpenScrape TypeScript SDK, Python SDK and CLI usage with commands, methods and configuration." />
+    <title>SDKs &amp; CLI — OpenScrape Docs</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin />
+
     <link rel="stylesheet" href="/design-tokens.css" />
+    <!-- SEO: canonical / OG / Twitter / structured data -->
+    <link rel="canonical" href="https://openscrape-two.vercel.app/docs/sdks" />
+    <meta property="og:type"        content="article" />
+    <meta property="og:title"       content="SDKs & CLI — OpenScrape Docs" />
+    <meta property="og:description" content="OpenScrape TypeScript SDK, Python SDK and CLI usage with commands, methods and configuration." />
+    <meta property="og:url"         content="https://openscrape-two.vercel.app/docs/sdks" />
+    <meta property="og:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt"   content="OpenScrape — open-source web scraping infrastructure" />
+    <meta property="og:site_name"   content="OpenScrape" />
+    <meta name="twitter:card"        content="summary_large_image" />
+    <meta name="twitter:site"        content="@openscrape" />
+    <meta name="twitter:title"       content="SDKs & CLI — OpenScrape Docs" />
+    <meta name="twitter:description" content="OpenScrape TypeScript SDK, Python SDK and CLI usage with commands, methods and configuration." />
+    <meta name="twitter:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <header class="site-nav">
-      <div class="wrap">
-        <a class="brand" href="/index.html">OpenScrape</a>
-        <nav aria-label="Primary">
-          <a href="/features.html">Features</a>
-          <a href="/how-it-works.html">How It Works</a>
-          <a href="/docs/index.html">Docs</a>
+
+    <header class="site-header">
+      <div class="wrap nav-inner">
+        <a class="brand" href="/index.html" aria-label="OpenScrape home">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+          </svg>
+          <span class="brand-name">OpenScrape</span>
+          <span class="brand-tag">Open source</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/features.html">Product</a>
           <a href="/architecture.html">Architecture</a>
+          <a href="/docs/index.html" aria-current="page">Docs</a>
           <a href="/security.html">Security</a>
           <a href="/roadmap.html">Roadmap</a>
         </nav>
+        <div class="nav-right">
+          <a class="nav-github" href="https://github.com/vardhan23v/openscrape" aria-label="OpenScrape on GitHub" rel="noopener">
+            <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2.01-.27c.68 0 1.36.09 2.01.27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+            </svg>
+          </a>
+          <a class="btn btn-primary btn-sm" href="/docs/getting-started.html">Get started</a>
+          <button class="nav-toggle" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu"><span></span></button>
+        </div>
+      </div>
+      <div class="mobile-menu" id="mobile-menu">
+        <div class="wrap mobile-menu-inner">
+          <a href="/features.html">Product</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/how-it-works.html">How it works</a>
+          <a href="/docs/index.html" aria-current="page">Docs</a>
+          <a href="/security.html">Security</a>
+          <a href="/roadmap.html">Roadmap</a>
+          <a href="/playground.html">Playground</a>
+          <a class="btn btn-primary" href="/docs/getting-started.html">Get started</a>
+        </div>
       </div>
     </header>
-    <main id="main" class="section">
-      <div class="wrap">
-        <p class="eyebrow">Documentation</p>
-        <h2>OpenScrape Docs — sdks</h2>
-        <p class="sub">Content pending full documentation build-out; this page is part of the site shell and will be filled with verified examples in the next phase.</p>
-        <p><a href="/docs/index.html">Back to docs</a></p>
+
+    <main id="main">
+      <div class="wrap doc-shell">
+        <aside class="doc-nav" aria-label="Documentation">
+          <div class="group">
+            <p class="group-title">Guide</p>
+            <a href="/docs/getting-started.html">Getting started</a>
+            <a href="/docs/self-hosting.html">Self-hosting</a>
+            <a href="/docs/deployment.html">Deployment</a>
+          </div>
+          <div class="group">
+            <p class="group-title">Reference</p>
+            <a href="/docs/api.html">REST API</a>
+            <a href="/docs/mcp.html">MCP server</a>
+            <a href="/docs/sdks.html" aria-current="page">SDKs &amp; CLI</a>
+            <a href="/docs/security.html">Security</a>
+          </div>
+          <div class="group">
+            <p class="group-title">Site</p>
+            <a href="/index.html">Home</a>
+            <a href="/features.html">Features</a>
+            <a href="/architecture.html">Architecture</a>
+          </div>
+        </aside>
+
+        <article class="doc-article">
+          <div class="breadcrumb">
+            <a href="/docs/index.html">Docs</a>
+            <span class="sep">/</span>
+            <span>SDKs &amp; CLI</span>
+          </div>
+          <h1 class="doc-title">SDKs &amp; CLI</h1>
+          <p class="doc-lede">
+            A thin shell client and two typed clients over the same REST API.
+            Every client supports scrape, crawl, map, search, extract and the
+            auxiliary endpoints.
+          </p>
+          <div class="doc-meta">
+            <span>TypeScript: <b>@openscrape/sdk</b></span>
+            <span>Python: <b>3.9+</b></span>
+          </div>
+
+          <div class="prose">
+            <h2 id="cli">CLI</h2>
+            <p>
+              The CLI is a thin client over the REST API. Start the API first
+              (<code>pnpm dev</code> or <code>openscrape serve</code>) or point
+              the CLI at a remote instance.
+            </p>
+            <pre tabindex="0"><code>pnpm --filter @openscrape/cli build
+alias openscrape="node $PWD/apps/cli/dist/index.js"</code></pre>
+            <dl class="kv">
+              <dt>OPENSCRAPE_API_URL</dt>
+              <dd>API base URL. Default <code>http://localhost:3000</code>.</dd>
+              <dt>OPENSCRAPE_API_KEY</dt>
+              <dd>Bearer key. No default.</dd>
+              <dt>Global flags</dt>
+              <dd><code>--json</code> and <code>--api-url &lt;url&gt;</code>.</dd>
+            </dl>
+
+            <h3 id="cli-scrape">Scrape</h3>
+            <pre tabindex="0"><code>openscrape scrape https://example.com
+openscrape scrape https://example.com --format markdown --mode clean
+openscrape scrape https://example.com --format text --max-chars 3000
+openscrape scrape https://example.com --render browser --no-main-content
+openscrape scrape https://example.com --json</code></pre>
+            <p>
+              Human output prints content on stdout and a small metadata block
+              on stderr, so <code>openscrape scrape … &gt; page.md</code> stays
+              clean.
+            </p>
+
+            <h3 id="cli-crawl">Crawl and jobs</h3>
+            <pre tabindex="0"><code>openscrape crawl https://example.com --limit 20 --max-depth 2
+openscrape crawl https://example.com --limit 20 --wait --content
+openscrape status crawl_abc123
+openscrape cancel crawl_abc123</code></pre>
+
+            <h3 id="cli-batch">Batch scrape</h3>
+            <pre tabindex="0"><code>openscrape batch https://example.com https://example.org --format markdown
+openscrape batch https://a.com https://b.com --concurrency 5 --json</code></pre>
+            <h3 id="cli-other">Map, search, extract, links, screenshots</h3>
+            <pre tabindex="0"><code>openscrape map https://example.com --search blog --limit 200
+openscrape search "mcp servers" --limit 5
+openscrape extract https://example.com/product \
+  --prompt "Extract product name, price and availability"
+openscrape links https://example.com --external
+openscrape screenshot https://example.com --out page.png --full-page</code></pre>
+
+            <h3 id="cli-serve">Serve and health</h3>
+            <pre tabindex="0"><code>openscrape serve --port 8080
+openscrape serve --mcp
+openscrape health --json
+openscrape capabilities</code></pre>
+            <p>
+              Exit codes: <code>0</code> success; <code>1</code> request,
+              validation, network or API error.
+            </p>
+
+            <h2 id="typescript">TypeScript SDK</h2>
+            <p>
+              The SDK lives in <code>packages/sdk-typescript</code> as the
+              workspace package <code>@openscrape/sdk</code>. Build the
+              workspace first, then add it to an app inside the monorepo.
+            </p>
+            <pre tabindex="0"><code>pnpm add @openscrape/sdk</code></pre>
+            <pre tabindex="0"><code>import { OpenScrapeClient } from "@openscrape/sdk";
+
+const client = new OpenScrapeClient({
+  baseUrl: "http://localhost:3000",
+  apiKey: process.env.OPENSCRAPE_API_KEY,
+});
+
+const page = await client.scrape("https://example.com");
+console.log(page.markdown);
+
+const job = await client.crawl({
+  url: "https://example.com",
+  limit: 10,
+  maxDepth: 1,
+});
+const result = await client.waitForCrawl(job.id);
+console.log(result.pages.length);
+
+const results = await client.search("web scraping", { limit: 5 });
+console.log(results.results);
+
+const data = await client.extract("https://example.com/product", {
+  prompt: "Extract product name, price and availability",
+  mode: "deterministic",
+});</code></pre>
+            <p>
+              The package re-exports shared request and response types from
+              <code>packages/shared</code>.
+            </p>
+
+            <h2 id="python">Python SDK</h2>
+            <p>
+              The Python client is dependency-free and requires Python 3.9+.
+              Install it from the repository.
+            </p>
+            <pre tabindex="0"><code>pip install ./sdks/python</code></pre>
+            <pre tabindex="0"><code>from openscrape import OpenScrape
+
+client = OpenScrape("http://localhost:3000", api_key="optional")
+
+page = client.scrape(
+    "https://example.com",
+    formats=["markdown"],
+    include_links=True,
+)
+print(page["markdown"])
+
+job = client.crawl("https://example.com", limit=10, max_depth=2)
+result = client.wait_for_crawl(job["id"], timeout=120)
+print(result["status"], result["progress"])
+
+for item in client.search("mcp servers", limit=5)["results"]:
+    print(item["title"], item["url"])</code></pre>
+
+            <h2 id="methods">Method map</h2>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Client method</th><th>REST route</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>scrape(url, **options)</code></td><td><code>POST /v1/scrape</code></td></tr>
+                  <tr><td><code>crawl(url, **options)</code></td><td><code>POST /v1/crawl</code></td></tr>
+                  <tr><td><code>get_crawl_status(id, ...)</code></td><td><code>GET /v1/crawl/:id</code></td></tr>
+                  <tr><td><code>cancel_crawl(id)</code></td><td><code>POST /v1/crawl/:id/cancel</code></td></tr>
+                  <tr><td><code>list_crawls(limit)</code></td><td><code>GET /v1/crawls</code></td></tr>
+                  <tr><td><code>wait_for_crawl(id, ...)</code></td><td>Polling helper</td></tr>
+                  <tr><td><code>map(url, **options)</code></td><td><code>POST /v1/map</code></td></tr>
+                  <tr><td><code>search(query, **options)</code></td><td><code>POST /v1/search</code></td></tr>
+                  <tr><td><code>extract(url, **options)</code></td><td><code>POST /v1/extract</code></td></tr>
+                  <tr><td><code>links(url, **options)</code></td><td><code>POST /v1/links</code></td></tr>
+                  <tr><td><code>screenshot(url, **options)</code></td><td><code>POST /v1/screenshot</code></td></tr>
+                  <tr><td><code>browser_action(url, **options)</code></td><td><code>POST /v1/browser-action</code></td></tr>
+                  <tr><td><code>batch_scrape(request)</code></td><td><code>POST /v1/batch/scrape</code></td></tr>
+                  <tr><td><code>get_crawl_errors(id)</code></td><td><code>GET /v1/crawl/:id/errors</code></td></tr>
+                  <tr><td><code>health()</code></td><td><code>GET /v1/health</code></td></tr>
+                  <tr><td><code>capabilities()</code></td><td><code>GET /v1/capabilities</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h2 id="next">Next</h2>
+            <p>
+              The <a href="/docs/api.html">REST API reference</a> documents every
+              field and error code. The <a href="/docs/mcp.html">MCP guide</a>
+              covers agent configuration.
+            </p>
+          </div>
+
+          <div class="doc-pager">
+            <a href="/docs/mcp.html"><span>Previous</span>MCP server</a>
+            <a class="next" href="/docs/deployment.html"><span>Next</span>Deployment</a>
+          </div>
+        </article>
+
+        <aside class="doc-toc" aria-label="On this page">
+          <a class="back" href="/docs/index.html">← All docs</a>
+          <p class="group-title">On this page</p>
+          <a href="#cli">CLI</a>
+          <a href="#cli-scrape">Scrape</a>
+          <a href="#cli-crawl">Crawl and jobs</a>
+          <a href="#cli-other">Other commands</a>
+          <a href="#cli-serve">Serve and health</a>
+          <a href="#typescript">TypeScript</a>
+          <a href="#python">Python</a>
+          <a href="#methods">Method map</a>
+        </aside>
       </div>
     </main>
-    <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
+
+    <footer class="footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/index.html" aria-label="OpenScrape home">
+              <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+              </svg>
+              <span class="brand-name">OpenScrape</span>
+            </a>
+            <p>Open-source web infrastructure for agents. Scrape, crawl, map and extract on your own terms.</p>
+          </div>
+          <div>
+            <h3>Product</h3>
+            <ul>
+              <li><a href="/features.html">Features</a></li>
+              <li><a href="/how-it-works.html">How it works</a></li>
+              <li><a href="/architecture.html">Architecture</a></li>
+              <li><a href="/playground.html">Playground</a></li>
+              <li><a href="/roadmap.html">Roadmap</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Docs</h3>
+            <ul>
+              <li><a href="/docs/getting-started.html">Getting started</a></li>
+              <li><a href="/docs/api.html">REST API</a></li>
+              <li><a href="/docs/mcp.html">MCP server</a></li>
+              <li><a href="/docs/sdks.html">SDKs</a></li>
+              <li><a href="/docs/self-hosting.html">Self-hosting</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Project</h3>
+            <ul>
+              <li><a href="https://github.com/vardhan23v/openscrape" rel="noopener">GitHub</a></li>
+              <li><a href="/security.html">Security</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/LICENSE" rel="noopener">MIT license</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span data-year>2026</span> OpenScrape · MIT licensed</span>
+          <span><span class="dot">●</span> Self-hosted by design</span>
+        </div>
+      </div>
+    </footer>
+    <script src="/site.js" defer></script>
   </body>
 </html>

@@ -3,41 +3,271 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="OpenScrape documentation: getting started, core concepts, interfaces, deployment and security." />
-    <title>Docs — OpenScrape</title>
+    <meta
+      name="description"
+      content="OpenScrape documentation: getting started, REST API, MCP server, SDKs, self-hosting, deployment and security."
+    />
+    <title>Documentation — OpenScrape</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin />
+
     <link rel="stylesheet" href="/design-tokens.css" />
+    <!-- SEO: canonical / OG / Twitter / structured data -->
+    <link rel="canonical" href="https://openscrape-two.vercel.app/docs/" />
+    <meta property="og:type"        content="website" />
+    <meta property="og:title"       content="Documentation — OpenScrape" />
+    <meta property="og:description" content="OpenScrape documentation: getting started, REST API, MCP server, SDKs, self-hosting, deployment and security." />
+    <meta property="og:url"         content="https://openscrape-two.vercel.app/docs/" />
+    <meta property="og:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt"   content="OpenScrape — open-source web scraping infrastructure" />
+    <meta property="og:site_name"   content="OpenScrape" />
+    <meta name="twitter:card"        content="summary_large_image" />
+    <meta name="twitter:site"        content="@openscrape" />
+    <meta name="twitter:title"       content="Documentation — OpenScrape" />
+    <meta name="twitter:description" content="OpenScrape documentation: getting started, REST API, MCP server, SDKs, self-hosting, deployment and security." />
+    <meta name="twitter:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <header class="site-nav">
-      <div class="wrap">
-        <a class="brand" href="/index.html">OpenScrape</a>
-        <nav aria-label="Primary">
-          <a href="/features.html">Features</a>
-          <a href="/how-it-works.html">How It Works</a>
-          <a href="/docs/index.html">Docs</a>
+
+    <header class="site-header">
+      <div class="wrap nav-inner">
+        <a class="brand" href="/index.html" aria-label="OpenScrape home">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+          </svg>
+          <span class="brand-name">OpenScrape</span>
+          <span class="brand-tag">Open source</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/features.html">Product</a>
           <a href="/architecture.html">Architecture</a>
+          <a href="/docs/index.html" aria-current="page">Docs</a>
           <a href="/security.html">Security</a>
           <a href="/roadmap.html">Roadmap</a>
         </nav>
-      </div>
-    </header>
-    <main id="main" class="section">
-      <div class="wrap">
-        <p class="eyebrow">Documentation</p>
-        <h2>Docs</h2>
-        <div class="grid cols-2">
-          <div class="card"><h3><a href="/docs/getting-started.html">Getting started</a></h3><p>Install and self-host in minutes.</p></div>
-          <div class="card"><h3><a href="/docs/api.html">REST API</a></h3><p>Endpoints, envelopes and errors.</p></div>
-          <div class="card"><h3><a href="/docs/mcp.html">MCP</a></h3><p>Tools and transports.</p></div>
-          <div class="card"><h3><a href="/docs/sdks.html">SDKs</a></h3><p>TypeScript and Python clients.</p></div>
-          <div class="card"><h3><a href="/docs/deployment.html">Deployment</a></h3><p>Env vars, storage, queue, Docker.</p></div>
-          <div class="card"><h3><a href="/docs/self-hosting.html">Self-hosting</a></h3><p>Run it yourself, bring your own keys.</p></div>
-          <div class="card"><h3><a href="/docs/security.html">Security</a></h3><p>SSRF, browser, content safety.</p></div>
+        <div class="nav-right">
+          <a class="nav-github" href="https://github.com/vardhan23v/openscrape" aria-label="OpenScrape on GitHub" rel="noopener">
+            <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2.01-.27c.68 0 1.36.09 2.01.27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+            </svg>
+          </a>
+          <a class="btn btn-primary btn-sm" href="/docs/getting-started.html">Get started</a>
+          <button class="nav-toggle" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu"><span></span></button>
         </div>
       </div>
+      <div class="mobile-menu" id="mobile-menu">
+        <div class="wrap mobile-menu-inner">
+          <a href="/features.html">Product</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/how-it-works.html">How it works</a>
+          <a href="/docs/index.html" aria-current="page">Docs</a>
+          <a href="/security.html">Security</a>
+          <a href="/roadmap.html">Roadmap</a>
+          <a href="/playground.html">Playground</a>
+          <a class="btn btn-primary" href="/docs/getting-started.html">Get started</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="docs-hero">
+        <div class="wrap">
+          <div class="breadcrumb">
+            <a href="/index.html">OpenScrape</a>
+            <span class="sep">/</span>
+            <span>Documentation</span>
+          </div>
+          <p class="eyebrow">Documentation</p>
+          <h1 style="max-width: 16ch">Everything you need to run it.</h1>
+          <p class="lede" style="max-width: 44rem; margin-top: 1rem">
+            Install the API, call it from an agent, or deploy it with Docker.
+            Every example maps to implemented behavior in this repository.
+          </p>
+
+          <div class="docs-grid">
+            <a class="doc-link" href="/docs/getting-started.html">
+              <span class="k">01 / START</span>
+              <h2>Getting started</h2>
+              <p>Install, configure auth and run a first scrape.</p>
+            </a>
+            <a class="doc-link" href="/docs/api.html">
+              <span class="k">02 / REFERENCE</span>
+              <h2>REST API</h2>
+              <p>Endpoints, fields, envelopes and error codes.</p>
+            </a>
+            <a class="doc-link" href="/docs/mcp.html">
+              <span class="k">03 / AGENTS</span>
+              <h2>MCP server</h2>
+              <p>Ten tools over stdio and Streamable HTTP.</p>
+            </a>
+            <a class="doc-link" href="/docs/sdks.html">
+              <span class="k">04 / CLIENTS</span>
+              <h2>SDKs &amp; CLI</h2>
+              <p>TypeScript, Python and shell clients.</p>
+            </a>
+            <a class="doc-link" href="/docs/self-hosting.html">
+              <span class="k">05 / DEPLOY</span>
+              <h2>Self-hosting</h2>
+              <p>Compose, persistence, scaling and proxies.</p>
+            </a>
+            <a class="doc-link" href="/docs/security.html">
+              <span class="k">06 / TRUST</span>
+              <h2>Security</h2>
+              <p>SSRF, DNS, resource limits and prompt injection.</p>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap docs-quick">
+          <div>
+            <span class="section-index">Quick start</span>
+            <h2>Three commands to a first scrape.</h2>
+            <p class="section-lede">
+              The default install uses SQLite and an in-process queue. Browser
+              rendering is available after installing Chromium.
+            </p>
+            <div class="code-shell" style="margin-top: 1.4rem">
+              <div class="code-label">
+                <span class="lang">Terminal</span>
+                <button class="copy-btn" type="button" data-copy="#code-quick">Copy</button>
+              </div>
+              <div class="code-block">
+                <pre id="code-quick" tabindex="0"><code>git clone https://github.com/vardhan23v/openscrape.git
+cd openscrape
+pnpm install &amp;&amp; pnpm build
+pnpm dev</code></pre>
+              </div>
+            </div>
+            <p style="margin-top: 1rem; color: var(--muted); font-size: 0.84rem">
+              Then open <span class="mono">http://localhost:3000/docs</span> for
+              the generated API reference.
+            </p>
+          </div>
+
+          <div>
+            <span class="section-index">All guides</span>
+            <div class="docs-list" style="margin-top: 0.8rem">
+              <a href="/docs/getting-started.html">
+                <span class="num">01</span>
+                <span>
+                  <span class="docs-list-title">Getting started</span>
+                  <span class="docs-list-desc">Run it and make a request.</span>
+                </span>
+                <span class="go">→</span>
+              </a>
+              <a href="/docs/api.html">
+                <span class="num">02</span>
+                <span>
+                  <span class="docs-list-title">REST API</span>
+                  <span class="docs-list-desc">Scrape, crawl, map, search, extract.</span>
+                </span>
+                <span class="go">→</span>
+              </a>
+              <a href="/docs/mcp.html">
+                <span class="num">03</span>
+                <span>
+                  <span class="docs-list-title">MCP server</span>
+                  <span class="docs-list-desc">Tools, transports and agent clients.</span>
+                </span>
+                <span class="go">→</span>
+              </a>
+              <a href="/docs/sdks.html">
+                <span class="num">04</span>
+                <span>
+                  <span class="docs-list-title">SDKs and CLI</span>
+                  <span class="docs-list-desc">TypeScript, Python and shell usage.</span>
+                </span>
+                <span class="go">→</span>
+              </a>
+              <a href="/docs/deployment.html">
+                <span class="num">05</span>
+                <span>
+                  <span class="docs-list-title">Deployment</span>
+                  <span class="docs-list-desc">Processes, env vars and scaling.</span>
+                </span>
+                <span class="go">→</span>
+              </a>
+              <a href="/docs/self-hosting.html">
+                <span class="num">06</span>
+                <span>
+                  <span class="docs-list-title">Self-hosting</span>
+                  <span class="docs-list-desc">Compose, storage and reverse proxies.</span>
+                </span>
+                <span class="go">→</span>
+              </a>
+              <a href="/docs/security.html">
+                <span class="num">07</span>
+                <span>
+                  <span class="docs-list-title">Security</span>
+                  <span class="docs-list-desc">Threat model and enforcement.</span>
+                </span>
+                <span class="go">→</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
-    <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
+
+    <footer class="footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/index.html" aria-label="OpenScrape home">
+              <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+              </svg>
+              <span class="brand-name">OpenScrape</span>
+            </a>
+            <p>Open-source web infrastructure for agents. Scrape, crawl, map and extract on your own terms.</p>
+          </div>
+          <div>
+            <h3>Product</h3>
+            <ul>
+              <li><a href="/features.html">Features</a></li>
+              <li><a href="/how-it-works.html">How it works</a></li>
+              <li><a href="/architecture.html">Architecture</a></li>
+              <li><a href="/playground.html">Playground</a></li>
+              <li><a href="/roadmap.html">Roadmap</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Docs</h3>
+            <ul>
+              <li><a href="/docs/getting-started.html">Getting started</a></li>
+              <li><a href="/docs/api.html">REST API</a></li>
+              <li><a href="/docs/mcp.html">MCP server</a></li>
+              <li><a href="/docs/sdks.html">SDKs</a></li>
+              <li><a href="/docs/self-hosting.html">Self-hosting</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Project</h3>
+            <ul>
+              <li><a href="https://github.com/vardhan23v/openscrape" rel="noopener">GitHub</a></li>
+              <li><a href="/security.html">Security</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/LICENSE" rel="noopener">MIT license</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span data-year>2026</span> OpenScrape · MIT licensed</span>
+          <span><span class="dot">●</span> Self-hosted by design</span>
+        </div>
+      </div>
+    </footer>
+    <script src="/site.js" defer></script>
   </body>
 </html>

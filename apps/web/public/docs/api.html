@@ -3,34 +3,451 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="OpenScrape documentation: api." />
-    <title>OpenScrape Docs — api</title>
+    <meta name="description" content="OpenScrape REST API reference: scrape, crawl, map, search, extract, links, browser actions, screenshots, envelopes and error codes." />
+    <title>REST API — OpenScrape Docs</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin />
+
     <link rel="stylesheet" href="/design-tokens.css" />
+    <!-- SEO: canonical / OG / Twitter / structured data -->
+    <link rel="canonical" href="https://openscrape-two.vercel.app/docs/api" />
+    <meta property="og:type"        content="article" />
+    <meta property="og:title"       content="REST API — OpenScrape Docs" />
+    <meta property="og:description" content="OpenScrape REST API reference: scrape, crawl, map, search, extract, links, browser actions, screenshots, envelopes and error codes." />
+    <meta property="og:url"         content="https://openscrape-two.vercel.app/docs/api" />
+    <meta property="og:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt"   content="OpenScrape — open-source web scraping infrastructure" />
+    <meta property="og:site_name"   content="OpenScrape" />
+    <meta name="twitter:card"        content="summary_large_image" />
+    <meta name="twitter:site"        content="@openscrape" />
+    <meta name="twitter:title"       content="REST API — OpenScrape Docs" />
+    <meta name="twitter:description" content="OpenScrape REST API reference: scrape, crawl, map, search, extract, links, browser actions, screenshots, envelopes and error codes." />
+    <meta name="twitter:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <header class="site-nav">
-      <div class="wrap">
-        <a class="brand" href="/index.html">OpenScrape</a>
-        <nav aria-label="Primary">
-          <a href="/features.html">Features</a>
-          <a href="/how-it-works.html">How It Works</a>
-          <a href="/docs/index.html">Docs</a>
+
+    <header class="site-header">
+      <div class="wrap nav-inner">
+        <a class="brand" href="/index.html" aria-label="OpenScrape home">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+          </svg>
+          <span class="brand-name">OpenScrape</span>
+          <span class="brand-tag">Open source</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/features.html">Product</a>
           <a href="/architecture.html">Architecture</a>
+          <a href="/docs/index.html" aria-current="page">Docs</a>
           <a href="/security.html">Security</a>
           <a href="/roadmap.html">Roadmap</a>
         </nav>
+        <div class="nav-right">
+          <a class="nav-github" href="https://github.com/vardhan23v/openscrape" aria-label="OpenScrape on GitHub" rel="noopener">
+            <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2.01-.27c.68 0 1.36.09 2.01.27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+            </svg>
+          </a>
+          <a class="btn btn-primary btn-sm" href="/docs/getting-started.html">Get started</a>
+          <button class="nav-toggle" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu"><span></span></button>
+        </div>
+      </div>
+      <div class="mobile-menu" id="mobile-menu">
+        <div class="wrap mobile-menu-inner">
+          <a href="/features.html">Product</a>
+          <a href="/architecture.html">Architecture</a>
+          <a href="/how-it-works.html">How it works</a>
+          <a href="/docs/index.html" aria-current="page">Docs</a>
+          <a href="/security.html">Security</a>
+          <a href="/roadmap.html">Roadmap</a>
+          <a href="/playground.html">Playground</a>
+          <a class="btn btn-primary" href="/docs/getting-started.html">Get started</a>
+        </div>
       </div>
     </header>
-    <main id="main" class="section">
-      <div class="wrap">
-        <p class="eyebrow">Documentation</p>
-        <h2>OpenScrape Docs — api</h2>
-        <p class="sub">Content pending full documentation build-out; this page is part of the site shell and will be filled with verified examples in the next phase.</p>
-        <p><a href="/docs/index.html">Back to docs</a></p>
+
+    <main id="main">
+      <div class="wrap doc-shell">
+        <aside class="doc-nav" aria-label="Documentation">
+          <div class="group">
+            <p class="group-title">Guide</p>
+            <a href="/docs/getting-started.html">Getting started</a>
+            <a href="/docs/self-hosting.html">Self-hosting</a>
+            <a href="/docs/deployment.html">Deployment</a>
+          </div>
+          <div class="group">
+            <p class="group-title">Reference</p>
+            <a href="/docs/api.html" aria-current="page">REST API</a>
+            <a href="/docs/mcp.html">MCP server</a>
+            <a href="/docs/sdks.html">SDKs &amp; CLI</a>
+            <a href="/docs/security.html">Security</a>
+          </div>
+          <div class="group">
+            <p class="group-title">Site</p>
+            <a href="/index.html">Home</a>
+            <a href="/features.html">Features</a>
+            <a href="/architecture.html">Architecture</a>
+          </div>
+        </aside>
+
+        <article class="doc-article">
+          <div class="breadcrumb">
+            <a href="/docs/index.html">Docs</a>
+            <span class="sep">/</span>
+            <span>REST API</span>
+          </div>
+          <h1 class="doc-title">REST API</h1>
+          <p class="doc-lede">
+            Base URL: <code>http://localhost:3000</code>. All
+            <code>/v1/*</code> routes except health require authentication when
+            <code>OPENSCRAPE_API_KEYS</code> is set.
+          </p>
+          <div class="doc-meta">
+            <span>OpenAPI 3.1 at <b>/openapi.json</b></span>
+            <span>Interactive docs at <b>/docs</b></span>
+          </div>
+
+          <div class="prose">
+            <h2 id="auth">Authentication</h2>
+            <p>
+              Send a static API key with either header. Keys are compared in
+              constant time.
+            </p>
+            <pre tabindex="0"><code>Authorization: Bearer &lt;key&gt;
+# or
+x-api-key: &lt;key&gt;</code></pre>
+            <p>
+              Public routes: health, docs, OpenAPI and root. Rate limiting is
+              enabled by default on non-public routes.
+            </p>
+
+            <h2 id="envelopes">Response envelopes</h2>
+            <p>Success responses use one shape:</p>
+            <pre tabindex="0"><code>{ "success": true, "data": { }, "meta": { } }</code></pre>
+            <p>Failures share an envelope and include a request ID:</p>
+            <pre tabindex="0"><code>{
+  "success": false,
+  "error": {
+    "code": "BLOCKED_HOST",
+    "message": "Requests to localhost, private and metadata hosts are blocked: 127.0.0.1",
+    "details": { },
+    "retryable": false,
+    "expose": true
+  },
+  "requestId": "req-1"
+}</code></pre>
+
+            <h2 id="endpoints">Endpoints</h2>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Method</th><th>Path</th><th>Purpose</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>POST</td><td><code>/v1/scrape</code></td><td>Scrape one URL.</td></tr>
+                  <tr><td>POST</td><td><code>/v1/batch/scrape</code></td><td>Scrape up to 50 URLs with bounded concurrency.</td></tr>
+                  <tr><td>POST</td><td><code>/v1/crawl</code></td><td>Start an asynchronous crawl.</td></tr>
+                  <tr><td>GET</td><td><code>/v1/crawl/:id</code></td><td>Read crawl status and pages.</td></tr>
+                  <tr><td>POST</td><td><code>/v1/crawl/:id/cancel</code></td><td>Request cancellation.</td></tr>
+                  <tr><td>DELETE</td><td><code>/v1/crawl/:id</code></td><td>Cancel a crawl (alias).</td></tr>
+                  <tr><td>GET</td><td><code>/v1/crawl/:id/errors</code></td><td>List failed and robots-blocked URLs.</td></tr>
+                  <tr><td>GET</td><td><code>/v1/crawls</code></td><td>List recent crawl summaries.</td></tr>
+                  <tr><td>POST</td><td><code>/v1/map</code></td><td>Discover URLs.</td></tr>
+                  <tr><td>POST</td><td><code>/v1/search</code></td><td>Search the web via a provider.</td></tr>
+                  <tr><td>POST</td><td><code>/v1/extract</code></td><td>Extract structured data.</td></tr>
+                  <tr><td>POST</td><td><code>/v1/links</code></td><td>Return classified links.</td></tr>
+                  <tr><td>POST</td><td><code>/v1/browser-action</code></td><td>Act on a page, then extract.</td></tr>
+                  <tr><td>POST</td><td><code>/v1/screenshot</code></td><td>Capture a PNG.</td></tr>
+                  <tr><td>GET</td><td><code>/v1/capabilities</code></td><td>Provider capabilities and feature flags.</td></tr>
+                  <tr><td>GET</td><td><code>/v1/health</code></td><td>Health and capability flags.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              A Firecrawl-shaped compatibility layer is also available at
+              <code>/v2/scrape</code>, <code>/v2/crawl</code>,
+              <code>/v2/map</code> and <code>/v2/search</code>.
+            </p>
+
+            <h2 id="scrape">Scrape</h2>
+            <p><code>POST /v1/scrape</code> — scrape one URL.</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Field</th><th>Type</th><th>Default</th><th>Notes</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>url</code></td><td>string</td><td>required</td><td>Absolute http(s) URL.</td></tr>
+                  <tr><td><code>formats</code></td><td>array</td><td><code>["markdown"]</code></td><td>markdown, html, text, json.</td></tr>
+                  <tr><td><code>mode</code></td><td>string</td><td><code>clean</code></td><td>full, clean, compact, structured.</td></tr>
+                  <tr><td><code>render</code></td><td>string</td><td><code>auto</code></td><td>auto, http, browser.</td></tr>
+                  <tr><td><code>onlyMainContent</code></td><td>boolean</td><td><code>true</code></td><td>Readability main content.</td></tr>
+                  <tr><td><code>includeLinks</code></td><td>boolean</td><td><code>true</code></td><td>Classified links.</td></tr>
+                  <tr><td><code>includeImages</code></td><td>boolean</td><td><code>false</code></td><td>Image metadata.</td></tr>
+                  <tr><td><code>includeMetadata</code></td><td>boolean</td><td><code>true</code></td><td>Title, description, OG.</td></tr>
+                  <tr><td><code>includeStructuredData</code></td><td>boolean</td><td><code>true</code></td><td>JSON-LD and microdata.</td></tr>
+                  <tr><td><code>maxChars</code></td><td>integer</td><td>none</td><td>Minimum 200.</td></tr>
+                  <tr><td><code>chunk</code></td><td>object</td><td>none</td><td><code>{ maxChars, overlap }</code>.</td></tr>
+                  <tr><td><code>timeoutMs</code></td><td>integer</td><td><code>30000</code></td><td>1s–120s.</td></tr>
+                  <tr><td><code>waitForSelector</code></td><td>string</td><td>none</td><td>Browser wait.</td></tr>
+                  <tr><td><code>waitForTimeout</code></td><td>integer</td><td>none</td><td>Extra browser wait.</td></tr>
+                  <tr><td><code>actions</code></td><td>array</td><td>none</td><td>Browser actions before extraction.</td></tr>
+                  <tr><td><code>mobile</code></td><td>boolean</td><td><code>false</code></td><td>Mobile viewport and UA.</td></tr>
+                  <tr><td><code>screenshot</code></td><td>boolean</td><td><code>false</code></td><td>Include PNG.</td></tr>
+                  <tr><td><code>fullPageScreenshot</code></td><td>boolean</td><td><code>false</code></td><td>Full-page capture.</td></tr>
+                  <tr><td><code>scrollToBottom</code></td><td>boolean</td><td><code>false</code></td><td>Scroll before capture.</td></tr>
+                  <tr><td><code>maxScrolls</code></td><td>integer</td><td><code>5</code></td><td>Scroll steps.</td></tr>
+                  <tr><td><code>cache</code></td><td>boolean</td><td><code>true</code></td><td>Serve and store cache.</td></tr>
+                  <tr><td><code>cacheTtlSeconds</code></td><td>integer</td><td>server default</td><td>0 disables.</td></tr>
+                  <tr><td><code>respectRobotsTxt</code></td><td>boolean</td><td><code>true</code></td><td>robots.txt policy.</td></tr>
+                  <tr><td><code>headers</code></td><td>object</td><td>none</td><td>Extra request headers.</td></tr>
+                  <tr><td><code>locale</code></td><td>string</td><td>none</td><td>Browser locale.</td></tr>
+                  <tr><td><code>viewport</code></td><td>object</td><td>none</td><td><code>{ width, height }</code>.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              The result includes the requested formats plus
+              <code>title</code>, <code>metadata</code>, <code>headings</code>,
+              <code>links</code>, <code>images</code>,
+              <code>structuredData</code>, truncation fields, token estimate,
+              <code>tookMs</code>, <code>cached</code>, <code>warnings</code> and
+              <code>untrusted</code>. <code>X-Cache: HIT|MISS</code> is
+              returned.
+            </p>
+            <pre tabindex="0"><code>curl -s localhost:3000/v1/scrape \
+  -H 'content-type: application/json' \
+  -d '{"url":"https://example.com","formats":["markdown","json"]}' | jq</code></pre>
+
+            <h2 id="batch">Batch scrape</h2>
+            <p>
+              <code>POST /v1/batch/scrape</code> scrapes up to 50 URLs in one
+              call with bounded concurrency. Each item succeeds or fails
+              independently. Supply <code>urls[]</code>, optional
+              <code>concurrency</code> (default 3, max 10), and any
+              <code>POST /v1/scrape</code> per-page options. Returns
+              <code>{ total, completed, failed, tookMs, results[] }</code>.
+            </p>
+            <h2 id="crawl">Crawl</h2>
+            <p>
+              <code>POST /v1/crawl</code> returns <code>202</code> with a job
+              summary and <code>Location: /v1/crawl/{id}</code>.
+            </p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Field</th><th>Type</th><th>Default</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>url</code> / <code>urls</code></td><td>string / array</td><td>one required</td></tr>
+                  <tr><td><code>limit</code></td><td>integer</td><td><code>50</code></td></tr>
+                  <tr><td><code>maxDepth</code></td><td>integer</td><td><code>2</code></td></tr>
+                  <tr><td><code>sameDomain</code></td><td>boolean</td><td><code>true</code></td></tr>
+                  <tr><td><code>allowSubdomains</code></td><td>boolean</td><td><code>false</code></td></tr>
+                  <tr><td><code>includePaths</code> / <code>excludePaths</code></td><td>array</td><td>none</td></tr>
+                  <tr><td><code>sitemap</code></td><td>boolean</td><td><code>true</code></td></tr>
+                  <tr><td><code>respectRobotsTxt</code></td><td>boolean</td><td><code>true</code></td></tr>
+                  <tr><td><code>concurrency</code></td><td>integer</td><td><code>5</code></td></tr>
+                  <tr><td><code>delayMs</code></td><td>integer</td><td><code>0</code></td></tr>
+                  <tr><td><code>render</code></td><td>string</td><td><code>auto</code></td></tr>
+                  <tr><td><code>mode</code></td><td>string</td><td><code>clean</code></td></tr>
+                  <tr><td><code>formats</code></td><td>array</td><td><code>["markdown"]</code></td></tr>
+                  <tr><td><code>includeLinks</code></td><td>boolean</td><td><code>true</code></td></tr>
+                  <tr><td><code>maxCharsPerPage</code></td><td>integer</td><td>none</td></tr>
+                  <tr><td><code>timeoutMs</code></td><td>integer</td><td><code>30000</code></td></tr>
+                  <tr><td><code>retries</code></td><td>integer</td><td><code>1</code></td></tr>
+                  <tr><td><code>useCache</code></td><td>boolean</td><td><code>true</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              <code>GET /v1/crawl/:id</code> accepts <code>page</code> (default
+              1), <code>pageSize</code> (1–100) and
+              <code>includeContent</code>. Progress counts are discovered,
+              queued, completed, failed, skipped and total. Cancellation is
+              cooperative: queued jobs become cancelled immediately; running
+              jobs abort in-flight requests.
+            </p>
+
+            <h2 id="map">Map</h2>
+            <p><code>POST /v1/map</code> discovers URLs from seeds, sitemaps and links.</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Field</th><th>Type</th><th>Default</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>url</code></td><td>string</td><td>required</td></tr>
+                  <tr><td><code>limit</code></td><td>integer</td><td><code>500</code></td></tr>
+                  <tr><td><code>maxDepth</code></td><td>integer</td><td><code>2</code></td></tr>
+                  <tr><td><code>includeSubdomains</code></td><td>boolean</td><td><code>false</code></td></tr>
+                  <tr><td><code>includeSitemaps</code></td><td>boolean</td><td><code>true</code></td></tr>
+                  <tr><td><code>includeLinks</code></td><td>boolean</td><td><code>true</code></td></tr>
+                  <tr><td><code>search</code></td><td>string</td><td>none</td></tr>
+                  <tr><td><code>ignoreQueryParameters</code></td><td>boolean</td><td><code>true</code></td></tr>
+                  <tr><td><code>timeoutMs</code></td><td>integer</td><td><code>30000</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Each URL reports a <code>source</code> of <code>seed</code>,
+              <code>sitemap</code> or <code>link</code>, plus an optional
+              category, title and lastmod.
+            </p>
+
+            <h2 id="search">Search</h2>
+            <p>
+              <code>POST /v1/search</code> returns metadata only; scrape result
+              URLs for page content.
+            </p>
+            <pre tabindex="0"><code>{
+  "query": "mcp servers",
+  "limit": 10,
+  "provider": "duckduckgo",
+  "language": "en",
+  "country": "us",
+  "safeSearch": false
+}</code></pre>
+            <p>
+              <code>limit</code> is at most 20. Results include title, URL,
+              snippet, position and source domain, with
+              <code>untrusted: true</code>.
+            </p>
+
+            <h2 id="extract">Extract</h2>
+            <p>
+              <code>POST /v1/extract</code> accepts a URL or URL list and at
+              least one of <code>prompt</code> or <code>schema</code>. Results
+              report the method used — <code>json-ld</code>,
+              <code>heuristic</code>, <code>llm</code>, <code>hybrid</code> or
+              <code>none</code> — and the response includes
+              <code>llmUsed</code>.
+            </p>
+            <p>
+              LLM extraction requires a configured OpenAI-compatible endpoint or
+              Ollama. Input characters and page counts are capped.
+            </p>
+
+            <h2 id="browser">Links, browser actions and screenshots</h2>
+            <dl class="kv">
+              <dt>Links</dt>
+              <dd><code>POST /v1/links</code> with <code>url</code>, optional <code>timeoutMs</code>, <code>render</code>, <code>respectRobotsTxt</code>, <code>includeExternal</code>. Returns total, internal, external and classified links.</dd>
+              <dt>Browser actions</dt>
+              <dd><code>POST /v1/browser-action</code> with <code>url</code> and <code>actions[]</code>. Action types: click, type, press, select, hover, scroll, wait.</dd>
+              <dt>Screenshot</dt>
+              <dd><code>POST /v1/screenshot</code> with <code>url</code>, optional <code>fullPage</code>, <code>width</code>, <code>height</code>, wait options and timeout. Returns base64 PNG with dimensions.</dd>
+              <dt><code>GET /v1/crawl/:id/errors</code></dt>
+              <dd>List URLs a crawl failed to scrape and URLs blocked by robots.txt. Complements <code>GET /v1/crawl/:id</code>; the pages array there contains successfully scraped pages only.</dd>
+              <dt><code>DELETE /v1/crawl/:id</code></dt>
+              <dd>Cancel alias equivalent to <code>POST /v1/crawl/:id/cancel</code>.</dd>
+              <dt><code>GET /v1/capabilities</code></dt>
+              <dd>Provider capabilities: search, LLM and browser availability, configured engines, version and API version. Useful before making requests that require optional features.</dd>
+            </dl>
+
+            <h2 id="errors">Error codes</h2>
+            <p>
+              Common codes: <code>VALIDATION_ERROR</code> (400),
+              <code>INVALID_URL</code> (400),
+              <code>BLOCKED_URL</code>/<code>BLOCKED_HOST</code>/<code>BLOCKED_PORT</code>/<code>BLOCKED_PROTOCOL</code>
+              (400), <code>AUTH_REQUIRED</code> (401),
+              <code>ROBOTS_DISALLOWED</code>/<code>FORBIDDEN</code> (403),
+              <code>NOT_FOUND</code>/<code>CRAWL_NOT_FOUND</code> (404),
+              <code>TOO_LARGE</code> (413),
+              <code>UNSUPPORTED_CONTENT</code> (415),
+              <code>EXTRACTION_ERROR</code> (422),
+              <code>RATE_LIMITED</code> (429), <code>CANCELLED</code> (499),
+              <code>TIMEOUT</code> (504),
+              <code>FETCH_ERROR</code>/<code>HTTP_ERROR</code>/<code>DNS_ERROR</code>/<code>SEARCH_ERROR</code>/<code>LLM_ERROR</code>
+              (502) and <code>INTERNAL</code> (500).
+            </p>
+            <p>
+              Check <code>error.retryable</code> before retrying. Treat
+              <code>error.expose</code> as the signal for whether the message is
+              safe to show.
+            </p>
+          </div>
+
+          <div class="doc-pager">
+            <a href="/docs/getting-started.html"><span>Previous</span>Getting started</a>
+            <a class="next" href="/docs/mcp.html"><span>Next</span>MCP server</a>
+          </div>
+        </article>
+
+        <aside class="doc-toc" aria-label="On this page">
+          <a class="back" href="/docs/index.html">← All docs</a>
+          <p class="group-title">On this page</p>
+          <a href="#auth">Authentication</a>
+          <a href="#envelopes">Envelopes</a>
+          <a href="#endpoints">Endpoints</a>
+          <a href="#scrape">Scrape</a>
+          <a href="#batch">Batch scrape</a>
+          <a href="#crawl">Crawl</a>
+          <a href="#map">Map</a>
+          <a href="#search">Search</a>
+          <a href="#extract">Extract</a>
+          <a href="#browser">Browser</a>
+          <a href="#errors">Errors</a>
+        </aside>
       </div>
     </main>
-    <footer class="footer"><div class="wrap"><p>OpenScrape · MIT · One Engine. Every Agent.</p></div></footer>
+
+    <footer class="footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/index.html" aria-label="OpenScrape home">
+              <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <path d="M7 12h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+                <circle class="mark-dot" cx="18.5" cy="12" r="1.5" />
+              </svg>
+              <span class="brand-name">OpenScrape</span>
+            </a>
+            <p>Open-source web infrastructure for agents. Scrape, crawl, map and extract on your own terms.</p>
+          </div>
+          <div>
+            <h3>Product</h3>
+            <ul>
+              <li><a href="/features.html">Features</a></li>
+              <li><a href="/how-it-works.html">How it works</a></li>
+              <li><a href="/architecture.html">Architecture</a></li>
+              <li><a href="/playground.html">Playground</a></li>
+              <li><a href="/roadmap.html">Roadmap</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Docs</h3>
+            <ul>
+              <li><a href="/docs/getting-started.html">Getting started</a></li>
+              <li><a href="/docs/api.html">REST API</a></li>
+              <li><a href="/docs/mcp.html">MCP server</a></li>
+              <li><a href="/docs/sdks.html">SDKs</a></li>
+              <li><a href="/docs/self-hosting.html">Self-hosting</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Project</h3>
+            <ul>
+              <li><a href="https://github.com/vardhan23v/openscrape" rel="noopener">GitHub</a></li>
+              <li><a href="/security.html">Security</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a></li>
+              <li><a href="https://github.com/vardhan23v/openscrape/blob/main/LICENSE" rel="noopener">MIT license</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span data-year>2026</span> OpenScrape · MIT licensed</span>
+          <span><span class="dot">●</span> Self-hosted by design</span>
+        </div>
+      </div>
+    </footer>
+    <script src="/site.js" defer></script>
   </body>
 </html>
