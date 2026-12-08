@@ -10,7 +10,10 @@ ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
-RUN corepack enable && corepack prepare pnpm@10.34.9 --activate
+# The Playwright base image does not ship Corepack (newer Node.js
+# distributions no longer bundle it), so install the pinned pnpm version
+# directly instead of via Corepack.
+RUN npm install -g pnpm@10.34.9 && pnpm --version
 
 WORKDIR /app
 

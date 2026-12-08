@@ -13,6 +13,30 @@ import { setTimeout as delay } from "node:timers/promises";
 const ROOT = process.cwd();
 const checks = [];
 
+// Keep in sync with the tool registrations in apps/mcp-server/src/server.ts
+// (native tools plus the Firecrawl-compatible aliases).
+const EXPECTED_MCP_TOOLS = [
+  "batch_scrape",
+  "browser_action",
+  "cancel_crawl",
+  "crawl_website",
+  "extract_data",
+  "firecrawl_check_crawl_status",
+  "firecrawl_crawl",
+  "firecrawl_extract",
+  "firecrawl_map",
+  "firecrawl_scrape",
+  "firecrawl_search",
+  "get_capabilities",
+  "get_crawl_errors",
+  "get_crawl_status",
+  "get_links",
+  "map_website",
+  "scrape_url",
+  "search_web",
+  "take_screenshot",
+].sort();
+
 function ok(name, detail = "") {
   checks.push({ name, detail });
   process.stdout.write(`  ok  ${name}${detail ? ` — ${detail}` : ""}\n`);
@@ -190,22 +214,10 @@ async function checkMcpStdio(apiBase) {
     const list = await call({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
     const tools = list.result?.tools ?? [];
     const names = tools.map((tool) => tool.name).sort();
-    const expected = [
-      "browser_action",
-      "cancel_crawl",
-      "crawl_website",
-      "extract_data",
-      "get_crawl_status",
-      "get_links",
-      "map_website",
-      "scrape_url",
-      "search_web",
-      "take_screenshot",
-    ];
-    if (JSON.stringify(names) !== JSON.stringify(expected)) {
+    if (JSON.stringify(names) !== JSON.stringify(EXPECTED_MCP_TOOLS)) {
       throw new Error(`Unexpected MCP tools: ${names.join(", ")}`);
     }
-    ok("MCP stdio lists the ten tools");
+    ok(`MCP stdio lists the ${EXPECTED_MCP_TOOLS.length} tools`);
   } finally {
     child.kill("SIGTERM");
     await Promise.race([once(child, "exit"), delay(2000)]);
@@ -286,10 +298,10 @@ async function checkMcpHttp() {
       body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
     });
     const list = parseSse(await listResponse.text());
-    if ((list.result?.tools ?? []).length !== 10) {
+    if ((list.result?.tools ?? []).length !== EXPECTED_MCP_TOOLS.length) {
       throw new Error(`MCP HTTP returned ${list.result?.tools?.length ?? 0} tools`);
     }
-    ok("MCP HTTP authenticates and lists the ten tools");
+    ok(`MCP HTTP authenticates and lists the ${EXPECTED_MCP_TOOLS.length} tools`);
   } catch (error) {
     throw new Error(`${error instanceof Error ? error.message : String(error)}. stderr: ${getStderr()}`);
   } finally {

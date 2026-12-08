@@ -1,5 +1,18 @@
 # OpenScrape
 
+[![Node.js](https://img.shields.io/badge/Node.js-22.5%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![pnpm](https://img.shields.io/badge/pnpm-10-F69220?logo=pnpm&logoColor=white)](https://pnpm.io/)
+[![Fastify](https://img.shields.io/badge/Fastify-5-000000?logo=fastify&logoColor=white)](https://fastify.dev/)
+[![Playwright](https://img.shields.io/badge/Playwright-1.65-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
+[![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-6A5ACD)](https://modelcontextprotocol.io)
+[![SQLite](https://img.shields.io/badge/SQLite-built--in-003B57?logo=sqlite&logoColor=white)](https://sqlite.org)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-optional-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-optional-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+[![Vitest](https://img.shields.io/badge/tested%20with-Vitest-6E9F18?logo=vitest&logoColor=white)](https://vitest.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 **One engine. Every agent.**
 
 OpenScrape is an open-source, self-hostable web scraping, crawling, mapping, search and structured-extraction engine. It exposes the same capabilities over a REST API, a Model Context Protocol (MCP) server, a command-line interface (CLI), and TypeScript and Python SDKs — so the same tool works with Claude, Cursor, LangChain, OpenAI function calling, n8n, or your own code.
@@ -73,6 +86,21 @@ OPENSCRAPE_MCP_TRANSPORT=http pnpm --filter @openscrape/mcp-server start
 
 MCP endpoint: `http://localhost:3333/mcp` (`/health` is also available).  
 When `OPENSCRAPE_API_KEYS` is set, HTTP MCP requires `Authorization: Bearer <key>`.
+
+### Use it from ChatGPT
+
+ChatGPT needs a remote HTTPS endpoint with no auth or OAuth. The one-command
+launcher starts the HTTP server plus a free Cloudflare quick tunnel and prints
+the URL to paste into **ChatGPT Plugins → Add custom MCP server**:
+
+```bash
+brew install cloudflared
+pnpm build
+pnpm chatgpt:mcp
+```
+
+See [docs/chatgpt-mcp.md](docs/chatgpt-mcp.md) for steps, security notes and
+troubleshooting.
 
 ### 5. Run everything with Docker
 
