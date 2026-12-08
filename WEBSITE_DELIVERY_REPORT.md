@@ -87,6 +87,19 @@
 Both verified live: `/`, `/features.html`, `/docs/api.html`, `/design-tokens.css`, `/site.js`,
 `/robots.txt`, `/sitemap.xml`, `/og-image.svg`, `/favicon.svg`, `/fonts/*.woff2` all → **200**.
 
+## Final round (this session): motion + deploy fixes
+
+- **Motion additions:** `@keyframes view-in` + `.code-panel.anim-in` tab panel
+  animation (verified running via Playwright: `view-in` active, opacity 0→1);
+  `:active` press feedback (`scale(0.985)`) on `.btn`.
+- **Scroll-aware header:** `site.js` toggles `.scrolled` on `.site-header` after
+  8px scroll (stronger bg/border via `.site-header.scrolled`).
+- **Smoothness:** `scroll-behavior: smooth` (with reduced-motion override), section
+  `scroll-margin-top` already in place; hero `rise` entrance and scroll reveals retained.
+- **Final QA:** overflow/console sweep re-run after motion changes → **ALL CLEAN**.
+- **Final deploy:** `dpl_…` animation build → **READY** at https://openscrape-two.vercel.app.
+- **Commit:** `bae97fb` (redesign) → `5dab94a` (motion polish), branch `website/design-build`.
+
 ## Outstanding / next steps
 
 - Parallel audits launched this session (docs factual accuracy, visual QA at 4 breakpoints,

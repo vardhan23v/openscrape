@@ -15,6 +15,15 @@
   /* Mobile navigation ---------------------------------------------------- */
   var toggle = $(".nav-toggle");
   var menu = $("#mobile-menu");
+  var header = $(".site-header");
+
+  if (header) {
+    var onScroll = function () {
+      header.classList.toggle("scrolled", window.scrollY > 8);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+  }
 
   if (toggle && menu) {
     toggle.addEventListener("click", function () {
@@ -53,7 +62,13 @@
       panels.forEach(function (panel) {
         var active = panel.id === tab.getAttribute("aria-controls");
         panel.classList.toggle("active", active);
+        panel.classList.toggle("anim-in", active);
         panel.hidden = !active;
+        if (active) {
+          panel.classList.remove("anim-in");
+          void panel.offsetWidth;
+          panel.classList.add("anim-in");
+        }
       });
     }
 

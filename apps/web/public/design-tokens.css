@@ -416,6 +416,10 @@ p a.accent,
   font-size: var(--text-xs);
 }
 
+.btn:active {
+  transform: translateY(0) scale(0.985);
+}
+
 /* Badges ----------------------------------------------------------------- */
 
 .badge {
@@ -459,6 +463,11 @@ p a.accent,
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--bg) 86%, transparent);
   backdrop-filter: blur(16px) saturate(120%);
+}
+
+.site-header.scrolled {
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  border-bottom-color: var(--line-strong);
 }
 
 .nav-inner {
@@ -1313,6 +1322,10 @@ p a.accent,
 
 .code-panel.active {
   display: block;
+}
+
+.code-panel.anim-in {
+  animation: view-in 0.38s var(--ease) both;
 }
 
 .code-block {
@@ -3115,6 +3128,17 @@ p a.accent,
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
