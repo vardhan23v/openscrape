@@ -22,6 +22,6 @@
     "@openscrape/shared": "workspace:*",
     "ajv": "^8.20.0",
     "cheerio": "^1.2.0",
-    "undici": "^8.14.0"
+    "undici": "^8.14.1"
   }
 }
