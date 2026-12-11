@@ -604,6 +604,6 @@ export { SafeHttpClient } from "./http.js";
 export type { HttpFetchOptions, HttpFetchResult } from "./http.js";
 export type { HtmlExtraction } from "./html.js";
 export { RobotsManager } from "./robots.js";
-export { extractHtml, needsBrowserRendering, compactMarkdown } from "./html.js";
+export { extractHtml, needsBrowserRendering, compactMarkdown, ensureTitleInMarkdown } from "./html.js";
 export { extractPdfText } from "./pdf.js";
 export type { PdfTextOptions, PdfTextResult } from "./pdf.js";

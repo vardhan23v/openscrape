@@ -3,11 +3,9 @@
     "openscrape": {
       "type": "stdio",
       "command": "node",
-      "args": ["/absolute/path/to/openscrape/apps/mcp-server/dist/index.js"],
-      "env": {
-        "OPENSCRAPE_STORAGE": "sqlite",
-        "OPENSCRAPE_SQLITE_PATH": "/absolute/path/to/openscrape/.openscrape/vscode.db"
-      }
+      "args": [
+        "/absolute/path/to/openscrape/apps/mcp-server/dist/index.js"
+      ]
     }
   }
 }

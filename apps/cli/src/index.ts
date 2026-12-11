@@ -420,7 +420,7 @@ program
     try {
       if (options.mcp) {
         const { startHttpMcpServer } = (await import("@openscrape/mcp-server")) as typeof import("@openscrape/mcp-server");
-        mcpServer = await startHttpMcpServer(server.config, server.engine, server.engine.logger);
+        mcpServer = await startHttpMcpServer();
       }
     } catch (error) {
       await server.close().catch(() => undefined);

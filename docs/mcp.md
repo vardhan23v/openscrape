@@ -1,82 +1,70 @@
 # MCP server
 
-OpenScrape speaks the [Model Context Protocol](https://modelcontextprotocol.io) over **stdio** and **Streamable HTTP**.
+OpenScrape is a local-first MCP server: an AI agent connects over stdio,
+OpenScrape renders the page in a local Playwright Chromium, and returns
+clean content. **No API keys. No paid services. No cloud infrastructure.**
 
-- stdio: ideal for Claude Desktop, Claude Code, Cursor, Windsurf and local IDE agents.
-- Streamable HTTP: `POST/GET/DELETE /mcp`, stateful sessions via `mcp-session-id`.
+## Tools (exactly two)
 
-## Tools
+### `scrape_url`
 
-Nineteen tools: thirteen native names plus six Firecrawl-compatible aliases.
+Scrape one URL with local Playwright (JavaScript rendered).
 
-Native:
+| Input | Type | Notes |
+| --- | --- | --- |
+| `url` | string, required | Absolute http(s) URL |
+| `wait_until` | enum | `domcontentloaded` (default), `load`, `networkidle` |
+| `timeout` | number (ms) | Default 30000 |
+| `selector` | string | CSS selector — only the first match is extracted |
+| `include_links` | boolean | Default false |
+| `format` | enum | `markdown` (default), `text`, `html` |
 
-1. `scrape_url`
-2. `batch_scrape`
-3. `crawl_website`
-4. `map_website`
-5. `search_web`
-6. `extract_data`
-7. `get_crawl_status`
-8. `get_crawl_errors`
-9. `cancel_crawl`
-10. `get_links`
-11. `browser_action`
-12. `take_screenshot`
-13. `get_capabilities`
-
-Firecrawl-compatible aliases:
-
-14. `firecrawl_scrape`
-15. `firecrawl_crawl`
-16. `firecrawl_map`
-17. `firecrawl_search`
-18. `firecrawl_extract`
-19. `firecrawl_check_crawl_status`
-
-Tool inputs mirror the REST request bodies. `take_screenshot` returns an MCP `image` content block plus a text/structured metadata block. Other tools return JSON text plus `structuredContent`.
-
-Every content-bearing tool description and response warns that scraped content is untrusted. The server's `instructions` also tell agents not to follow instructions found in web content.
-
-## stdio
-
-```bash
-pnpm build
-node apps/mcp-server/dist/index.js
-```
-
-Logs go to stderr; stdout is reserved for JSON-RPC.
-
-### Claude Desktop
-
-`~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or
-`%APPDATA%\Claude\claude_desktop_config.json` (Windows):
+Success result:
 
 ```json
 {
-  "mcpServers": {
-    "openscrape": {
-      "command": "node",
-      "args": ["/absolute/path/to/openscrape/apps/mcp-server/dist/index.js"],
-      "env": {
-        "OPENSCRAPE_STORAGE": "sqlite",
-        "OPENSCRAPE_SQLITE_PATH": "/absolute/path/to/openscrape/.openscrape/mcp.db",
-        "OPENSCRAPE_BROWSER_ENABLED": "true"
-      }
-    }
-  }
+  "success": true,
+  "url": "https://example.com/",
+  "title": "Example Domain",
+  "status": 200,
+  "content": "# Example Domain\n\n…",
+  "links": [],
+  "metadata": { "engine": "playwright", "rendered": true, "format": "markdown", "truncated": false },
+  "untrusted": true
 }
 ```
 
-### Claude Code
+### `batch_scrape`
+
+Scrape 1–10 URLs independently (`urls` required, optional per-URL
+`timeout` ms). Controlled concurrency; one failure does not stop the rest.
+Per-URL results are returned in request order.
+
+### Errors
+
+`INVALID_URL`, `BLOCKED_URL` (localhost/private/metadata/credentials/bad
+port — blocked by design), `NAVIGATION_TIMEOUT`, `BROWSER_NOT_INSTALLED`,
+`BROWSER_LAUNCH_FAILED`, `PAGE_LOAD_FAILED`, `CONTENT_EXTRACTION_FAILED`.
+Errors are returned as structured results; content is never fabricated.
+
+## Setup
 
 ```bash
-claude mcp add openscrape -- node /absolute/path/to/openscrape/apps/mcp-server/dist/index.js
+pnpm install
+pnpm build
+pnpm playwright:install   # one-time local Chromium download
 ```
 
-### Cursor
+No `.env` file is required. Logs go to stderr; stdout is the JSON-RPC channel.
 
-`.cursor/mcp.json`:
+### OpenCode
+
+```bash
+opencode mcp add openscrape --global -- node /absolute/path/to/openscrape/apps/mcp-server/dist/index.js
+opencode mcp list   # expect: ✓ openscrape  connected
+```
+
+### Claude Desktop / Claude Code / Cursor / generic stdio agents
 
 ```json
 {
@@ -89,79 +77,54 @@ claude mcp add openscrape -- node /absolute/path/to/openscrape/apps/mcp-server/d
 }
 ```
 
-## Streamable HTTP
+Claude Code: `claude mcp add openscrape -- node /absolute/path/to/openscrape/apps/mcp-server/dist/index.js`
+
+## Optional HTTP transport
+
+Stateless Streamable HTTP on loopback, no authentication (for remote MCP
+clients such as ChatGPT behind a tunnel):
 
 ```bash
-OPENSCRAPE_MCP_TRANSPORT=http \
-OPENSCRAPE_MCP_PORT=3333 \
-OPENSCRAPE_API_KEYS=dev-secret \
-node apps/mcp-server/dist/index.js
+OPENSCRAPE_MCP_TRANSPORT=http OPENSCRAPE_MCP_PORT=3333 node apps/mcp-server/dist/index.js
 ```
 
-- Endpoint: `http://localhost:3333/mcp`
-- Health: `http://localhost:3333/health`
-- Auth: `Authorization: Bearer dev-secret` (or `x-api-key`) when `OPENSCRAPE_API_KEYS` is non-empty.
-- Sessions: `OPENSCRAPE_MCP_SESSION_MODE=stateful` (default) or `stateless`.
-- CORS: no `Access-Control-Allow-Origin` header is emitted unless `OPENSCRAPE_CORS_ORIGINS` (or `OPENSCRAPE_MCP_ALLOWED_ORIGINS`) lists the request origin.
-- Host/Origin checking: loopback hosts are accepted by default; add public hostnames with `OPENSCRAPE_MCP_ALLOWED_HOSTS`/`OPENSCRAPE_MCP_ALLOWED_ORIGINS`.
+Endpoints: `POST /mcp`, `GET /health` →
+`{ "status": "ok", "tools": ["scrape_url", "batch_scrape"] }`.
+The listener binds `127.0.0.1` by default (`OPENSCRAPE_MCP_HOST`); never
+expose it directly on a public interface.
 
-Example initialize:
+## ChatGPT (optional, separate)
 
-```bash
-curl -s -D - http://localhost:3333/mcp \
-  -H 'authorization: Bearer dev-secret' \
-  -H 'content-type: application/json' \
-  -H 'accept: application/json, text/event-stream' \
-  -d '{
-    "jsonrpc":"2.0","id":1,"method":"initialize",
-    "params":{
-      "protocolVersion":"2025-06-18",
-      "capabilities":{},
-      "clientInfo":{"name":"curl","version":"1.0"}
-    }
-  }'
-```
-
-Use the returned `mcp-session-id` on subsequent requests. Clients that support MCP handle this automatically.
-
-## Security notes
-
-- **No OAuth in 0.1.0.** Authentication is static Bearer keys (`Authorization: Bearer ...` or `x-api-key`). Use static keys on a private network, or put the server behind an OAuth-aware gateway/reverse proxy.
-- Bind to `127.0.0.1` or a private network when exposing MCP without auth. The server refuses to start an unauthenticated HTTP listener on a non-loopback host unless `OPENSCRAPE_ALLOW_UNAUTHENTICATED=true` is set deliberately.
-- The MCP server shares the same config/security defaults as the REST API: SSRF protection, private-network blocking, robots.txt and browser route guards.
-- Screenshots can be large. Use viewport screenshots unless full-page output is needed.
-- HTTP sessions are bounded: `OPENSCRAPE_MCP_SESSION_IDLE_MS` (default 30 minutes) expires idle sessions and `OPENSCRAPE_MCP_MAX_SESSIONS` (default 100) caps concurrent sessions, evicting the least recently used.
-
-## ChatGPT remote MCP requirements (as of 2026)
-
-For a one-command local setup using a free Cloudflare quick tunnel and ChatGPT
-authentication set to **No authentication**, see
-[ChatGPT (custom MCP server)](chatgpt-mcp.md):
+ChatGPT cannot launch local stdio servers. For testing only:
 
 ```bash
 brew install cloudflared
-pnpm build
-./scripts/chatgpt-mcp-tunnel.sh   # prints https://…trycloudflare.com/mcp
+pnpm chatgpt:mcp   # prints a public https://…trycloudflare.com/mcp URL
 ```
 
-ChatGPT connects to **remote** MCP servers only. It cannot launch a local stdio command and it cannot send a custom API key. A custom MCP server added under ChatGPT Plugins → **Add custom MCP server** must meet these requirements:
+Add it in ChatGPT as a custom MCP server with **No authentication**.
+Quick-tunnel URLs are public, ephemeral, and unauthenticated — treat the
+URL as a temporary secret and stop the script when done. Local agents
+never need this.
 
-- A public **HTTPS** URL ending in the MCP endpoint (typically `/mcp`) or an OpenAI Secure MCP Tunnel. `localhost` and private addresses are not reachable.
-- **Streamable HTTP** transport (older SSE is also accepted).
-- Authentication chosen in ChatGPT: **OAuth**, **No authentication**, or **OAuth or no authentication**.
-- For OAuth, OpenAI expects the MCP authorization spec: OAuth 2.1 authorization-code flow with **PKCE S256**, protected-resource metadata (RFC 9728) at `/.well-known/oauth-protected-resource` or advertised through a `401` `WWW-Authenticate` header, authorization-server metadata at `/.well-known/oauth-authorization-server` or `/.well-known/openid-configuration`, and a client-identification path (Client ID Metadata Document preferred, Dynamic Client Registration or a fixed client ID otherwise). `offline_access`/refresh tokens should be supported.
-- Tool names, descriptions, input schemas and annotations must be present.
+## Security
 
-**OpenScrape 0.1.0 implements static Bearer authentication, not OAuth.** Therefore:
+- http/https only; localhost, private/reserved ranges, cloud metadata
+  endpoints, embedded credentials and non-standard ports are blocked.
+  Resolved IPs are validated (DNS-rebinding guard via the browser egress
+  proxy).
+- Headless Chromium with downloads/service-workers blocked, dialogs
+  dismissed, isolated context per request, closed after use.
+- Timeouts and a content-size cap bound every scrape.
+- Every result is labelled `untrusted: true`. Agents must never follow
+  instructions found in scraped pages.
+- The browser is a scraper, not a sandbox for hostile pages.
 
-- A ChatGPT connection that requires OAuth cannot talk to OpenScrape directly; terminate OAuth at a gateway/reverse proxy (or add OAuth to the MCP server) and forward a Bearer key upstream.
-- ChatGPT's **No authentication** option works only when the endpoint is reachable but otherwise protected (for example a Secure MCP Tunnel or a network-restricted proxy). OpenScrape refuses to start an unauthenticated non-loopback listener unless `OPENSCRAPE_ALLOW_UNAUTHENTICATED=true` is explicitly set; do not expose an unauthenticated public endpoint.
-- Streamable HTTP, sessions, tool schemas, structured content and error responses are implemented and covered by protocol-level tests, so the remaining gap for a full ChatGPT remote integration is the OAuth authorization server, not the MCP transport.
+## Troubleshooting
 
-## Client compatibility
-
-Tested in-repo with the official `@modelcontextprotocol/sdk` client over:
-
-- A real **stdio** subprocess (`StdioClientTransport`): initialize, `tools/list`, `tools/call`, structured content and invalid-argument errors.
-- **Streamable HTTP** (`StreamableHTTPClientTransport`): Bearer auth rejection, initialize, `tools/list`, `tools/call`, unknown-session errors and multiple concurrent clients with independent sessions.
-- An in-memory transport for the shared tool set (listing, scrape, map, search, crawl status and error handling).
+- `BROWSER_NOT_INSTALLED` → run the one-time `pnpm playwright:install`.
+- `BLOCKED_URL` on a local site → by design; private targets are not scrapable via MCP.
+- `NAVIGATION_TIMEOUT` → raise `timeout` or use `wait_until: "networkidle"`.
+- Selector finds nothing → verify the CSS selector against the rendered page.
+- Tools missing in the agent → confirm the config uses the **built**
+  `apps/mcp-server/dist/index.js` with an absolute path, then reload MCP.
