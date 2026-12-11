@@ -59,6 +59,8 @@ export interface BrowserManagerOptions {
 export interface BrowserRenderOptions {
   url: string;
   timeoutMs?: number;
+  /** Page-readiness condition for navigation. Defaults to domcontentloaded. */
+  waitUntil?: "domcontentloaded" | "load" | "networkidle";
   waitForSelector?: string;
   waitForTimeout?: number;
   actions?: BrowserAction[];
@@ -431,7 +433,7 @@ export class BrowserManager {
         let statusCode = 0;
         throwIfAborted(signal);
         const response = await page.goto(options.url, {
-          waitUntil: "domcontentloaded",
+          waitUntil: options.waitUntil ?? "domcontentloaded",
           timeout,
         });
         statusCode = response?.status() ?? 0;

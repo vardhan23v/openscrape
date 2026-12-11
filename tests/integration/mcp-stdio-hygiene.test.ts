@@ -14,13 +14,8 @@ describe("MCP stdio stream hygiene", () => {
       {
         cwd: process.cwd(),
         env: {
-          ...(process.env as Record<string, string>),
-          OPENSCRAPE_SKIP_DOTENV: "true",
-          OPENSCRAPE_ENV: "test",
-          OPENSCRAPE_LOG_LEVEL: "debug",
-          OPENSCRAPE_STORAGE: "memory",
-          OPENSCRAPE_BROWSER_ENABLED: "false",
-          OPENSCRAPE_RATE_LIMIT_ENABLED: "false",
+          PATH: process.env.PATH ?? "",
+          HOME: process.env.HOME ?? "",
           OPENSCRAPE_MCP_TRANSPORT: "stdio",
         },
         stdio: ["pipe", "pipe", "pipe"],
@@ -43,7 +38,7 @@ describe("MCP stdio stream hygiene", () => {
         reject(new Error(`MCP server did not start.\nstderr:\n${stderr}`));
       }, 30_000);
       const check = (): void => {
-        if (stderr.includes("connected over stdio")) {
+        if (stderr.includes("listening on stdio")) {
           clearTimeout(timer);
           resolve();
         }
@@ -92,7 +87,7 @@ describe("MCP stdio stream hygiene", () => {
       for (const line of lines) {
         expect(() => JSON.parse(line)).not.toThrow();
       }
-      expect(response).not.toContain("connected over stdio");
+      expect(response).not.toContain("listening on stdio");
     } finally {
       child.kill("SIGTERM");
     }

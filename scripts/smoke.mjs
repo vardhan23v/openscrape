@@ -14,28 +14,8 @@ const ROOT = process.cwd();
 const checks = [];
 
 // Keep in sync with the tool registrations in apps/mcp-server/src/server.ts
-// (native tools plus the Firecrawl-compatible aliases).
-const EXPECTED_MCP_TOOLS = [
-  "batch_scrape",
-  "browser_action",
-  "cancel_crawl",
-  "crawl_website",
-  "extract_data",
-  "firecrawl_check_crawl_status",
-  "firecrawl_crawl",
-  "firecrawl_extract",
-  "firecrawl_map",
-  "firecrawl_scrape",
-  "firecrawl_search",
-  "get_capabilities",
-  "get_crawl_errors",
-  "get_crawl_status",
-  "get_links",
-  "map_website",
-  "scrape_url",
-  "search_web",
-  "take_screenshot",
-].sort();
+// (the slim server exposes exactly scrape_url and batch_scrape).
+const EXPECTED_MCP_TOOLS = ["batch_scrape", "scrape_url"].sort();
 
 function ok(name, detail = "") {
   checks.push({ name, detail });
@@ -155,13 +135,7 @@ function spawnService(command, args, env) {
 
 async function checkMcpStdio(apiBase) {
   const { child, getStderr } = spawnService("node", ["apps/mcp-server/dist/index.js"], {
-    OPENSCRAPE_SKIP_DOTENV: "true",
-    OPENSCRAPE_ENV: "test",
-    OPENSCRAPE_LOG_LEVEL: "silent",
-    OPENSCRAPE_STORAGE: "memory",
-    OPENSCRAPE_BROWSER_ENABLED: "false",
-    OPENSCRAPE_ALLOW_PRIVATE_NETWORK: "true",
-    OPENSCRAPE_ALLOWED_PORTS: new URL(apiBase).port,
+    OPENSCRAPE_MCP_TRANSPORT: "stdio",
   });
 
   const pending = new Map();
@@ -218,6 +192,21 @@ async function checkMcpStdio(apiBase) {
       throw new Error(`Unexpected MCP tools: ${names.join(", ")}`);
     }
     ok(`MCP stdio lists the ${EXPECTED_MCP_TOOLS.length} tools`);
+
+    // The slim server blocks private destinations by design: scraping the
+    // local fixture must return a structured BLOCKED_URL error, offline.
+    const scrape = await call({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: "scrape_url", arguments: { url: apiBase } },
+    });
+    const scrapeText = scrape.result?.content?.[0]?.text ?? "";
+    const scrapePayload = JSON.parse(scrapeText);
+    if (scrapePayload.success !== false || scrapePayload.error?.code !== "BLOCKED_URL") {
+      throw new Error(`MCP stdio scrape of private URL not blocked: ${scrapeText.slice(0, 200)}`);
+    }
+    ok("MCP stdio blocks private destinations (BLOCKED_URL)");
   } finally {
     child.kill("SIGTERM");
     await Promise.race([once(child, "exit"), delay(2000)]);
@@ -228,42 +217,18 @@ async function checkMcpHttp() {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const { child, getStderr } = spawnService("node", ["apps/mcp-server/dist/index.js"], {
-    OPENSCRAPE_SKIP_DOTENV: "true",
-    OPENSCRAPE_ENV: "test",
-    OPENSCRAPE_LOG_LEVEL: "silent",
-    OPENSCRAPE_STORAGE: "memory",
-    OPENSCRAPE_BROWSER_ENABLED: "false",
     OPENSCRAPE_MCP_TRANSPORT: "http",
     OPENSCRAPE_MCP_HOST: "127.0.0.1",
     OPENSCRAPE_MCP_PORT: String(port),
-    OPENSCRAPE_API_KEYS: "smoke-key",
   });
 
   const headers = {
-    authorization: "Bearer smoke-key",
     "content-type": "application/json",
     accept: "application/json, text/event-stream",
-  };
-  const parseSse = (text) => {
-    const line = text
-      .split("\n")
-      .reverse()
-      .find((entry) => entry.startsWith("data: "));
-    if (!line) throw new Error(`No SSE data in response: ${text.slice(0, 300)}`);
-    return JSON.parse(line.slice(6));
   };
 
   try {
     await waitFor(`${base}/health`);
-    const unauthorized = await fetch(`${base}/mcp`, {
-      method: "POST",
-      headers: { ...headers, authorization: "" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
-    });
-    if (unauthorized.status !== 401) {
-      throw new Error(`MCP HTTP accepted an unauthenticated request (${unauthorized.status})`);
-    }
-
     const initResponse = await fetch(`${base}/mcp`, {
       method: "POST",
       headers,
@@ -281,27 +246,20 @@ async function checkMcpHttp() {
     if (!initResponse.ok) {
       throw new Error(`MCP HTTP initialize failed: ${initResponse.status} ${await initResponse.text()}`);
     }
-    const session = initResponse.headers.get("mcp-session-id");
-    if (!session) throw new Error("MCP HTTP did not return mcp-session-id");
-    const init = parseSse(await initResponse.text());
+    const init = await initResponse.json();
     if (init.error) throw new Error(`MCP HTTP initialize error: ${JSON.stringify(init.error)}`);
-
-    await fetch(`${base}/mcp`, {
-      method: "POST",
-      headers: { ...headers, "mcp-session-id": session },
-      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-    });
 
     const listResponse = await fetch(`${base}/mcp`, {
       method: "POST",
-      headers: { ...headers, "mcp-session-id": session },
+      headers,
       body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
     });
-    const list = parseSse(await listResponse.text());
-    if ((list.result?.tools ?? []).length !== EXPECTED_MCP_TOOLS.length) {
-      throw new Error(`MCP HTTP returned ${list.result?.tools?.length ?? 0} tools`);
+    const list = await listResponse.json();
+    const names = (list.result?.tools ?? []).map((tool) => tool.name).sort();
+    if (JSON.stringify(names) !== JSON.stringify(EXPECTED_MCP_TOOLS)) {
+      throw new Error(`MCP HTTP returned unexpected tools: ${names.join(", ")}`);
     }
-    ok(`MCP HTTP authenticates and lists the ${EXPECTED_MCP_TOOLS.length} tools`);
+    ok(`MCP HTTP (no auth, stateless) lists the ${EXPECTED_MCP_TOOLS.length} tools`);
   } catch (error) {
     throw new Error(`${error instanceof Error ? error.message : String(error)}. stderr: ${getStderr()}`);
   } finally {
