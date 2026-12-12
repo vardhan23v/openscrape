@@ -25,18 +25,28 @@ function payloadOf(result: Awaited<ReturnType<Client["callTool"]>>) {
   return JSON.parse(content[0]!.text!) as Record<string, unknown>;
 }
 
-describe("MCP server (slim)", () => {
-  it("exposes exactly two tools", async () => {
+describe("MCP server (slim, HTTP-first)", () => {
+  it("exposes exactly the seven documented tools", async () => {
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name).sort();
-    expect(names).toEqual(["batch_scrape", "scrape_url"]);
+    expect(names).toEqual(
+      [
+        "batch_scrape",
+        "capture_screenshot",
+        "crawl_website",
+        "extract_metadata",
+        "extract_structured",
+        "get_sitemap",
+        "scrape_url",
+      ].sort(),
+    );
     for (const tool of tools.tools) {
       expect(tool.description?.length ?? 0).toBeGreaterThan(10);
       expect(tool.inputSchema).toBeTruthy();
     }
   });
 
-  it("scrapes example.com through local Playwright", async () => {
+  it("scrapes example.com over HTTP without launching the browser", async () => {
     const result = await client.callTool({
       name: "scrape_url",
       arguments: { url: "https://example.com" },
@@ -50,12 +60,25 @@ describe("MCP server (slim)", () => {
     expect(payload.untrusted).toBe(true);
     const metadata = payload.metadata as Record<string, unknown>;
     expect(metadata.engine).toBe("playwright");
-    expect(metadata.rendered).toBe(true);
+    expect(metadata.rendered).toBe(false);
+    expect(metadata.retrievalEngine).toBe("http");
+    expect(typeof metadata.retrievedAt).toBe("string");
     expect(result.structuredContent).toBeTruthy();
   }, 60_000);
 
+  it("uses the browser when wait_until is given", async () => {
+    const result = await client.callTool({
+      name: "scrape_url",
+      arguments: { url: "https://example.com", wait_until: "networkidle" },
+    });
+    const payload = payloadOf(result);
+    expect(payload.success).toBe(true);
+    const metadata = payload.metadata as Record<string, unknown>;
+    expect(metadata.rendered).toBe(true);
+    expect(metadata.retrievalEngine).toBe("browser");
+  }, 60_000);
+
   it("extracts only the selected element when selector is given", async () => {
-    // example.com's first <p> is its main paragraph (the page has no <h1>).
     const result = await client.callTool({
       name: "scrape_url",
       arguments: { url: "https://example.com", selector: "p", format: "text" },
@@ -118,5 +141,103 @@ describe("MCP server (slim)", () => {
     expect(results[2]!.success).toBe(false);
     expect((results[2]!.error as Record<string, unknown>).code).toBe("BLOCKED_URL");
     expect(payload.untrusted).toBe(true);
+  }, 90_000);
+
+  it("get_sitemap returns a structured result for a site without one", async () => {
+    const result = await client.callTool({
+      name: "get_sitemap",
+      arguments: { url: "https://example.com" },
+    });
+    expect(result.isError).toBeFalsy();
+    const payload = payloadOf(result);
+    expect(payload.success).toBe(true);
+    expect(Array.isArray(payload.entries)).toBe(true);
+    expect(Array.isArray(payload.sitemaps)).toBe(true);
+    expect(typeof payload.retrievedAt).toBe("string");
+  }, 60_000);
+
+  it("extract_metadata returns title and favicon for example.com", async () => {
+    const result = await client.callTool({
+      name: "extract_metadata",
+      arguments: { url: "https://example.com" },
+    });
+    expect(result.isError).toBeFalsy();
+    const payload = payloadOf(result);
+    expect(payload.success).toBe(true);
+    expect(payload.title).toBe("Example Domain");
+    expect(String(payload.faviconUrl ?? "")).toContain("favicon");
+    expect(payload.untrusted).toBe(true);
+  }, 60_000);
+
+  it("crawl_website fetches bounded pages in memory only", async () => {
+    const result = await client.callTool({
+      name: "crawl_website",
+      arguments: { url: "https://example.com", max_pages: 1, max_depth: 0 },
+    });
+    expect(result.isError).toBeFalsy();
+    const payload = payloadOf(result);
+    expect(payload.success).toBe(true);
+    const pages = payload.pages as Array<Record<string, unknown>>;
+    expect(pages.length).toBeGreaterThanOrEqual(1);
+    expect(pages[0]!.status).toBe("completed");
+    expect(String(pages[0]!.content ?? "")).toContain("Example Domain");
+  }, 90_000);
+
+  it("extract_structured requires a schema or prompt", async () => {
+    const result = await client.callTool({
+      name: "extract_structured",
+      arguments: { url: "https://example.com" },
+    });
+    expect(result.isError).toBe(true);
+    const payload = payloadOf(result);
+    expect(payload.success).toBe(false);
+    expect((payload.error as Record<string, unknown>).code).toBe("INVALID_SCHEMA");
+  });
+
+  it("extract_structured fails explicitly when required fields are missing", async () => {
+    const result = await client.callTool({
+      name: "extract_structured",
+      arguments: {
+        url: "https://example.com",
+        schema: {
+          type: "object",
+          properties: { nonexistentField123: { type: "string" } },
+          required: ["nonexistentField123"],
+        },
+      },
+    });
+    expect(result.isError).toBe(true);
+    const payload = payloadOf(result);
+    expect(payload.success).toBe(false);
+    expect((payload.error as Record<string, unknown>).code).toBe(
+      "CONTENT_EXTRACTION_FAILED",
+    );
+  }, 60_000);
+
+  it("extract_structured succeeds with a satisfiable schema", async () => {
+    const result = await client.callTool({
+      name: "extract_structured",
+      arguments: {
+        url: "https://example.com",
+        schema: { type: "object", properties: { title: { type: "string" } } },
+      },
+    });
+    expect(result.isError).toBeFalsy();
+    const payload = payloadOf(result);
+    expect(payload.success).toBe(true);
+    expect(payload.data).toBeTruthy();
+    expect(payload.untrusted).toBe(true);
+  }, 60_000);
+
+  it("capture_screenshot returns an image content block", async () => {
+    const result = await client.callTool({
+      name: "capture_screenshot",
+      arguments: { url: "https://example.com" },
+    });
+    expect(result.isError).toBeFalsy();
+    const content = result.content as Array<{ type: string; mimeType?: string; data?: string }>;
+    const image = content.find((c) => c.type === "image");
+    expect(image?.mimeType).toBe("image/png");
+    expect((image?.data ?? "").length).toBeGreaterThan(100);
   }, 90_000);
 });

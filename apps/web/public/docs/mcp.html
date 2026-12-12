@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="OpenScrape MCP server guide: two tools (scrape_url, batch_scrape), local Playwright rendering, stdio transport, no API keys, optional loopback HTTP and ChatGPT notes." />
+    <meta name="description" content="OpenScrape MCP server guide: seven HTTP-first tools (scrape, batch, crawl, structured extraction, sitemap, metadata, screenshot), stateless stdio transport, no API keys, optional loopback HTTP and ChatGPT notes." />
     <title>MCP server — OpenScrape Docs</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -15,7 +15,7 @@
     <link rel="canonical" href="https://openscrape-two.vercel.app/docs/mcp" />
     <meta property="og:type"        content="article" />
     <meta property="og:title"       content="MCP server — OpenScrape Docs" />
-    <meta property="og:description" content="OpenScrape MCP server guide: two tools (scrape_url, batch_scrape), local Playwright rendering, stdio transport, no API keys, optional loopback HTTP and ChatGPT notes." />
+    <meta property="og:description" content="OpenScrape MCP server guide: seven HTTP-first tools (scrape, batch, crawl, structured extraction, sitemap, metadata, screenshot), stateless stdio transport, no API keys, optional loopback HTTP and ChatGPT notes." />
     <meta property="og:url"         content="https://openscrape-two.vercel.app/docs/mcp" />
     <meta property="og:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
     <meta property="og:image:width" content="1200" />
@@ -25,7 +25,7 @@
     <meta name="twitter:card"        content="summary_large_image" />
     <meta name="twitter:site"        content="@openscrape" />
     <meta name="twitter:title"       content="MCP server — OpenScrape Docs" />
-    <meta name="twitter:description" content="OpenScrape MCP server guide: two tools (scrape_url, batch_scrape), local Playwright rendering, stdio transport, no API keys, optional loopback HTTP and ChatGPT notes." />
+    <meta name="twitter:description" content="OpenScrape MCP server guide: seven HTTP-first tools (scrape, batch, crawl, structured extraction, sitemap, metadata, screenshot), stateless stdio transport, no API keys, optional loopback HTTP and ChatGPT notes." />
     <meta name="twitter:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
   </head>
   <body>
@@ -105,10 +105,10 @@
           </div>
           <h1 class="doc-title">MCP server</h1>
           <p class="doc-lede">
-            OpenScrape speaks the Model Context Protocol over stdio. It
-            exposes exactly two tools — <code>scrape_url</code> and
-            <code>batch_scrape</code> — rendered by a local Playwright
-            Chromium. No API keys. No database. No cloud services.
+            OpenScrape speaks the Model Context Protocol over stdio. It is
+            HTTP-first and stateless — fresh fetch, return, discard; a local
+            Playwright Chromium runs only when a page needs JavaScript.
+            No API keys. No database. No cache. No cloud services.
           </p>
           <div class="doc-meta">
             <span>Protocol: <b>2025-06-18</b></span>
@@ -123,16 +123,21 @@
                   <tr><th>Tool</th><th>Purpose</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td><code>scrape_url</code></td><td>Scrape one URL with local Playwright Chromium. Optional: <code>wait_until</code> (domcontentloaded/load/networkidle), <code>timeout</code> ms, <code>selector</code> (CSS, first match only), <code>include_links</code>, <code>format</code> (markdown/text/html, default markdown).</td></tr>
+                  <tr><td><code>scrape_url</code></td><td>Scrape one URL (HTTP-first; browser fallback for JS pages). Optional: <code>wait_until</code> forces browser rendering, <code>timeout</code> ms, <code>selector</code> (CSS, first match only), <code>include_links</code>, <code>format</code> (markdown/text/html, default markdown).</td></tr>
                   <tr><td><code>batch_scrape</code></td><td>Scrape up to 10 URLs independently with controlled concurrency. Optional per-URL <code>timeout</code> ms. One failure does not stop the others.</td></tr>
+                  <tr><td><code>crawl_website</code></td><td>In-memory same-domain crawl: <code>max_pages</code> (default 10), <code>max_depth</code> (default 2), <code>include_paths</code>/<code>exclude_paths</code>, robots.txt respected. Pages returned directly, then discarded — no jobs, no storage.</td></tr>
+                  <tr><td><code>extract_structured</code></td><td>Extract JSON fields from one page via a JSON Schema and/or prompt. Deterministic (JSON-LD + heuristics) — no LLM. Explicit error when required fields can't be extracted.</td></tr>
+                  <tr><td><code>get_sitemap</code></td><td>Discover and parse sitemap(s) — robots.txt directives, <code>/sitemap.xml</code>, sitemap indexes — and return the URLs found.</td></tr>
+                  <tr><td><code>extract_metadata</code></td><td>Title, description, canonical URL, Open Graph/Twitter tags, favicon, language, published/modified timestamps when present.</td></tr>
+                  <tr><td><code>capture_screenshot</code></td><td>Optional PNG screenshot via the local browser (viewport, or <code>full_page</code>). Ordinary scraping never launches a browser for this.</td></tr>
                 </tbody>
               </table>
             </div>
             <p>
               Successful results return
-              <code>{ success, url, title, status, content, links, metadata: { engine: "playwright", rendered: true }, untrusted: true }</code>
+              <code>{ success, url, title, status, content, links, metadata: { engine: "playwright", rendered, retrievalEngine, retrievedAt }, untrusted: true }</code>
               as JSON text plus <code>structuredContent</code>. Failures return a
-              structured error (<code>INVALID_URL</code>, <code>BLOCKED_URL</code>,
+              structured error (<code>INVALID_URL</code>, <code>INVALID_SCHEMA</code>, <code>BLOCKED_URL</code>,
               <code>NAVIGATION_TIMEOUT</code>, <code>BROWSER_NOT_INSTALLED</code>,
               <code>BROWSER_LAUNCH_FAILED</code>, <code>PAGE_LOAD_FAILED</code>,
               <code>CONTENT_EXTRACTION_FAILED</code>) — never fabricated content.
@@ -211,7 +216,7 @@ opencode mcp list   # expect: ✓ openscrape  connected</code></pre>
             <h2 id="http">Streamable HTTP (optional)</h2>
             <p>
               Local stdio is the primary transport. For remote MCP clients
-              (such as ChatGPT) the same two tools are also available over
+              (such as ChatGPT) the same tools are also available over
               stateless Streamable HTTP on loopback with no authentication:
             </p>
             <pre tabindex="0"><code>OPENSCRAPE_MCP_TRANSPORT=http \
@@ -221,7 +226,7 @@ node apps/mcp-server/dist/index.js</code></pre>
               <dt>Endpoint</dt>
               <dd><code>http://127.0.0.1:3333/mcp</code></dd>
               <dt>Health</dt>
-              <dd><code>http://127.0.0.1:3333/health</code> → <code>{ "status": "ok", "tools": ["scrape_url", "batch_scrape"] }</code></dd>
+              <dd><code>http://127.0.0.1:3333/health</code> → <code>{ "status": "ok", "tools": ["scrape_url", "batch_scrape", "crawl_website", "extract_structured", "get_sitemap", "extract_metadata", "capture_screenshot"] }</code></dd>
               <dt>Auth</dt>
               <dd>None. The listener binds loopback by default (<code>OPENSCRAPE_MCP_HOST</code>); never expose it directly on a public interface.</dd>
               <dt>Sessions</dt>
@@ -315,6 +320,7 @@ MY TASK (replace this line): Scrape https://example.com and summarise it.
 
 ---
 
+
 # OpenScrape skill
 
 Use OpenScrape for all web scraping tasks in this project. OpenScrape runs
@@ -322,14 +328,17 @@ a local Playwright Chromium on this machine and returns clean extracted
 content. It needs **no API keys, no paid services, no database, and no
 `.env` file**.
 
-## Tools (exactly two)
+## Tools (seven)
 
-- `scrape_url` — scrape one URL
+- `scrape_url` — scrape one URL (HTTP-first, browser fallback)
 - `batch_scrape` — scrape up to 10 URLs in one call
+- `crawl_website` — in-memory same-domain crawl (bounded, nothing stored)
+- `extract_structured` — JSON-schema fields, deterministic (no LLM)
+- `get_sitemap` — discover/parse sitemap URLs
+- `extract_metadata` — title/description/OG/favicon/language
+- `capture_screenshot` — optional PNG snapshot via local browser
 
-If other scraping tools appear in the session, ignore them in favour of
-these two. If these tools are missing, follow **Setup** below before
-trying to scrape.
+If these tools are missing, follow **Setup** below before trying to scrape.
 
 ## Setup — use the first path that applies
 
@@ -374,7 +383,7 @@ entry point `/absolute/path/to/openscrape/apps/mcp-server/dist/index.js`):
   agent loads it automatically in future sessions.
 
 Reload MCP / start a new session if your agent requires it, then verify:
-`tools/list` must show exactly `scrape_url` and `batch_scrape`, and one
+`tools/list` must show the seven tools above, and one
 verification scrape of `https://example.com` must succeed (status 200,
 title “Example Domain”, `engine: &quot;playwright&quot;`, `untrusted: true`).
 
@@ -393,8 +402,7 @@ server* → name `OpenScrape`, URL = printed `/mcp` address, Authentication
 in a new chat. Warn the user: quick-tunnel URLs are public, ephemeral
 (change every restart), and unauthenticated — keep sessions short and
 stop the script (`Ctrl+C`) when done. Verify before registering:
-`curl https://YOUR-TUNNEL/health` must return 200 with
-`&quot;tools&quot;:[&quot;scrape_url&quot;,&quot;batch_scrape&quot;]`.
+`curl https://YOUR-TUNNEL/health` must return 200 listing the seven tools.
 
 Never ask the user for an API key. OpenScrape needs none, in any path.
 
@@ -424,15 +432,21 @@ Success shape: `{ success, url, title, status, content, links, metadata: { engin
 
 - One known URL → `scrape_url`
 - Up to 10 URLs → `batch_scrape`
+- Same-domain page set → `crawl_website` (bounded; results discarded after)
+- Typed JSON fields → `extract_structured` with a JSON Schema
+- Site&#x27;s URL list → `get_sitemap`
+- Title/OG/favicon only → `extract_metadata`
+- Visual check → `capture_screenshot` (optional)
 - Only part of a page → `scrape_url` with `selector`
 - JavaScript-heavy page → already rendered by Chromium; add
   `wait_until: &quot;networkidle&quot;` for slow apps
 - Need links too → `include_links: true`
 - Raw markup / plain text → `format: &quot;html&quot;` / `&quot;text&quot;`
 
-There is deliberately **no** search, crawl, map, or extract tool. Scrape
-the exact URLs given. Localhost and private-network URLs are blocked by
-design (`BLOCKED_URL`).
+There is deliberately **no search tool** — crawling discovers pages via
+links/sitemaps; it is not web search. Localhost and private-network URLs
+are blocked by design (`BLOCKED_URL`). Nothing is stored: every call
+fetches fresh content and discards it.
 
 ## Rules
 
@@ -483,8 +497,7 @@ design (`BLOCKED_URL`).
               Tested in-repo with the official MCP SDK client over a real stdio
               subprocess (with a scrubbed, zero-config environment), an
               in-memory transport, and stateless Streamable HTTP on loopback.
-              Covered: initialize, <code>tools/list</code> (exactly
-              <code>scrape_url</code> + <code>batch_scrape</code>),
+              Covered: initialize, <code>tools/list</code> (the seven tools),
               <code>tools/call</code> success and structured errors, invalid
               arguments, blocked private destinations, and stdout/stderr
               stream hygiene.

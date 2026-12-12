@@ -97,6 +97,12 @@ importers:
       '@openscrape/browser':
         specifier: workspace:*
         version: link:../../packages/browser
+      '@openscrape/crawler':
+        specifier: workspace:*
+        version: link:../../packages/crawler
+      '@openscrape/extractor':
+        specifier: workspace:*
+        version: link:../../packages/extractor
       '@openscrape/scraper':
         specifier: workspace:*
         version: link:../../packages/scraper

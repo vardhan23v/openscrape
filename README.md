@@ -14,16 +14,23 @@ OpenScrape is a lightweight, open-source, local-first MCP server that lets an AI
 AI Agent → OpenScrape MCP → Local Playwright → Website → Clean content
 ```
 
-It exposes exactly **two tools**:
+It exposes **seven tools**:
 
 | Tool | Purpose |
 | --- | --- |
-| `scrape_url` | Scrape one URL (JavaScript rendered) and return clean content |
+| `scrape_url` | Scrape one URL and return clean content |
 | `batch_scrape` | Scrape up to 10 URLs independently in one call |
+| `crawl_website` | Crawl a same-domain site in memory (bounded pages/depth) |
+| `extract_structured` | Extract JSON fields via a JSON Schema (deterministic, no LLM) |
+| `get_sitemap` | Discover and parse a site's sitemap(s) |
+| `extract_metadata` | Title, description, OG/Twitter tags, favicon, language |
+| `capture_screenshot` | PNG screenshot via the local browser (optional) |
 
-That is the whole product. One job, done well: turn a web page into clean,
-agent-ready content — no LLM summarization, no external scraping APIs, no
-database, no queues, no accounts.
+One job, done well: fetch fresh web content on demand and return it —
+stateless and storage-free by design. Nothing is persisted: no database,
+no cache, no crawl history, no stored HTML or screenshots. HTTP-first
+(scraper falls back to Chromium only when a page needs JavaScript), no
+LLM summarization, no external scraping APIs, no accounts.
 
 > The repository also retains the earlier REST API (`apps/api`), CLI
 > (`apps/cli`), SDKs (`sdks/`, `packages/sdk-typescript`) and the marketing
@@ -36,19 +43,24 @@ database, no queues, no accounts.
 MCP client (OpenCode, Claude Code, Cursor, ChatGPT, …)
         │  stdio (Model Context Protocol)
         ▼
-apps/mcp-server ──► local Playwright Chromium (headless)
+apps/mcp-server ──► HTTP fetch (ScraperService) ──► extraction ──► result
         │                     │
-        │                     ▼
-        └── validate URL ──► website ──► rendered DOM ──► clean content
+        │                     └── JS needed? ──► local Playwright fallback
+        ▼
+   validate URL (SSRF guards) ──► fresh fetch ──► return ──► discard
 ```
 
 - **Transport:** stdio by default (logs on stderr only). An optional
   loopback-only, stateless Streamable HTTP mode exists for remote MCP
   clients such as ChatGPT.
-- **Browser:** one reused local Chromium instance; isolated browser
-  context per request; strict cleanup on every path.
-- **Extraction:** rendered DOM → readability main content → Markdown
-  (default), plain text, or cleaned HTML.
+- **HTTP-first:** static pages are fetched over HTTP; the browser launches
+  only when a page needs JavaScript (or `wait_until`/`capture_screenshot`
+  is requested). One reused Chromium instance; isolated context per
+  request; strict cleanup on every path.
+- **Stateless:** no database, cache, or crawl jobs in the MCP path.
+  Crawls run in memory and are discarded after the response.
+- **Extraction:** DOM → readability main content → Markdown (default),
+  plain text, or cleaned HTML; JSON-LD/heuristic structured extraction.
 - **Security:** http/https only; localhost, private/reserved ranges,
   cloud metadata endpoints, embedded credentials and non-standard ports
   are blocked; resolved IPs are validated (DNS-rebinding guard); timeouts
@@ -166,6 +178,20 @@ Example result:
 Each URL is scraped independently with controlled concurrency; results are
 returned per URL and one failure does not stop the others.
 
+### `crawl_website` · `extract_structured` · `get_sitemap` · `extract_metadata` · `capture_screenshot`
+
+| Tool | Inputs |
+| --- | --- |
+| `crawl_website` | `url` (required), `max_pages` (default 10, max 50), `max_depth` (default 2), `include_paths`, `exclude_paths`, `timeout`. Same-domain only, robots.txt respected, results returned in memory and discarded. |
+| `extract_structured` | `url` (required), `schema` (JSON Schema) and/or `prompt`, `timeout`. Deterministic (JSON-LD + heuristics) — no LLM. Fails explicitly when required fields can't be extracted. |
+| `get_sitemap` | `url` (required), `limit` (default 500), `timeout`. Follows robots.txt sitemap directives and sitemap indexes. |
+| `extract_metadata` | `url` (required), `timeout`. Title, description, canonical, Open Graph, Twitter Card, favicon, language, published/modified timestamps when present. |
+| `capture_screenshot` | `url` (required), `timeout`, `full_page`. Returns a PNG image block + metadata. Optional: ordinary scraping never launches a browser for this. |
+
+Every response carries provenance: requested/final URL, HTTP status,
+retrieval timestamp (`retrievedAt`), and retrieval engine
+(`metadata.retrievalEngine`: `http` or `browser`).
+
 ### Errors
 
 Failures return a structured error instead of invented content:
@@ -210,6 +236,7 @@ that URL and follow it.
 | `BROWSER_NOT_INSTALLED` | Run the one-time `pnpm playwright:install`. |
 | `BROWSER_LAUNCH_FAILED` | Check the message; reinstall Chromium with the command above. |
 | `BLOCKED_URL` for a local dev site | By design — private/localhost targets are blocked. |
+| `INVALID_SCHEMA` | `extract_structured` was called without a schema/prompt, or with a malformed schema |
 | `NAVIGATION_TIMEOUT` | Raise `timeout`, or use `wait_until: "networkidle"` for slow apps (note: long-lived connections may still time out). |
 | Selector returns `CONTENT_EXTRACTION_FAILED` | The selector matched nothing in the rendered DOM — check it against the live page. |
 | Agent doesn't list the tools | Confirm the config points at the **built** `apps/mcp-server/dist/index.js` (absolute path) and run your agent's MCP reload/list command. |
@@ -223,6 +250,10 @@ pnpm test         # vitest suite (integration tests use local fixtures)
 pnpm typecheck
 pnpm dev:mcp      # run the MCP server from source (tsx watch)
 ```
+
+The default MCP runtime loads only the SDK, browser, scraper, crawler,
+extractor and shared packages — no storage, queue, or core-engine
+packages. (The retained REST API/CLI keep their own optional adapters.)
 
 Optional, non-secret environment variables for the MCP server:
 `OPENSCRAPE_TIMEOUT_MS`, `OPENSCRAPE_CONCURRENCY`,

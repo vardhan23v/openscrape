@@ -12,14 +12,17 @@ a local Playwright Chromium on this machine and returns clean extracted
 content. It needs **no API keys, no paid services, no database, and no
 `.env` file**.
 
-## Tools (exactly two)
+## Tools (seven)
 
-- `scrape_url` — scrape one URL
+- `scrape_url` — scrape one URL (HTTP-first, browser fallback)
 - `batch_scrape` — scrape up to 10 URLs in one call
+- `crawl_website` — in-memory same-domain crawl (bounded, nothing stored)
+- `extract_structured` — JSON-schema fields, deterministic (no LLM)
+- `get_sitemap` — discover/parse sitemap URLs
+- `extract_metadata` — title/description/OG/favicon/language
+- `capture_screenshot` — optional PNG snapshot via local browser
 
-If other scraping tools appear in the session, ignore them in favour of
-these two. If these tools are missing, follow **Setup** below before
-trying to scrape.
+If these tools are missing, follow **Setup** below before trying to scrape.
 
 ## Setup — use the first path that applies
 
@@ -64,7 +67,7 @@ entry point `/absolute/path/to/openscrape/apps/mcp-server/dist/index.js`):
   agent loads it automatically in future sessions.
 
 Reload MCP / start a new session if your agent requires it, then verify:
-`tools/list` must show exactly `scrape_url` and `batch_scrape`, and one
+`tools/list` must show the seven tools above, and one
 verification scrape of `https://example.com` must succeed (status 200,
 title “Example Domain”, `engine: "playwright"`, `untrusted: true`).
 
@@ -83,8 +86,7 @@ server* → name `OpenScrape`, URL = printed `/mcp` address, Authentication
 in a new chat. Warn the user: quick-tunnel URLs are public, ephemeral
 (change every restart), and unauthenticated — keep sessions short and
 stop the script (`Ctrl+C`) when done. Verify before registering:
-`curl https://YOUR-TUNNEL/health` must return 200 with
-`"tools":["scrape_url","batch_scrape"]`.
+`curl https://YOUR-TUNNEL/health` must return 200 listing the seven tools.
 
 Never ask the user for an API key. OpenScrape needs none, in any path.
 
@@ -114,15 +116,21 @@ Success shape: `{ success, url, title, status, content, links, metadata: { engin
 
 - One known URL → `scrape_url`
 - Up to 10 URLs → `batch_scrape`
+- Same-domain page set → `crawl_website` (bounded; results discarded after)
+- Typed JSON fields → `extract_structured` with a JSON Schema
+- Site's URL list → `get_sitemap`
+- Title/OG/favicon only → `extract_metadata`
+- Visual check → `capture_screenshot` (optional)
 - Only part of a page → `scrape_url` with `selector`
 - JavaScript-heavy page → already rendered by Chromium; add
   `wait_until: "networkidle"` for slow apps
 - Need links too → `include_links: true`
 - Raw markup / plain text → `format: "html"` / `"text"`
 
-There is deliberately **no** search, crawl, map, or extract tool. Scrape
-the exact URLs given. Localhost and private-network URLs are blocked by
-design (`BLOCKED_URL`).
+There is deliberately **no search tool** — crawling discovers pages via
+links/sitemaps; it is not web search. Localhost and private-network URLs
+are blocked by design (`BLOCKED_URL`). Nothing is stored: every call
+fetches fresh content and discards it.
 
 ## Rules
 
