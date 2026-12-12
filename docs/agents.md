@@ -1,8 +1,10 @@
 # Agent integrations
 
-OpenScrape is a local Playwright scraping MCP server with exactly two
-tools — `scrape_url` and `batch_scrape`. No API keys, no database, no
-cloud services. This page covers the integration paths.
+OpenScrape is a lightweight, stateless MCP server for web retrieval:
+HTTP-first scraping with local Playwright fallback, plus crawl, sitemap,
+metadata, structured extraction and screenshot tools. No API keys, no
+database, no storage — every call fetches fresh content and discards it.
+This page covers the integration paths.
 
 ## 1. Local MCP over stdio (recommended)
 
@@ -58,14 +60,17 @@ you choose to set `OPENSCRAPE_API_KEYS` on the REST API). See
 
 | Need | Tool |
 | --- | --- |
-| Read one page (JS rendered) | `scrape_url` |
+| Read one page (HTTP-first, JS fallback) | `scrape_url` |
 | Up to 10 pages at once | `batch_scrape` |
+| Same-domain page set (in memory, discarded after) | `crawl_website` |
+| Typed JSON fields (deterministic, no LLM) | `extract_structured` |
+| List a site's URLs from its sitemap | `get_sitemap` |
+| Title/OG/favicon/language only | `extract_metadata` |
+| Visual snapshot | `capture_screenshot` (optional) |
 | Only part of a page | `scrape_url` with `selector` |
-| Links as well | `scrape_url` with `include_links: true` |
-| Raw markup / plain text | `scrape_url` with `format: "html"` / `"text"` |
 
-There is deliberately no search, crawl, map, or extract tool in the MCP
-server. Scrape the exact URLs you need.
+There is deliberately no `search_web` tool: crawling discovers pages via
+links/sitemaps, it does not search the web.
 
 ## Prompt-injection guidance
 

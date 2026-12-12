@@ -1,6 +1,11 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { createBrowserManager, type BrowserManager } from "@openscrape/browser";
 import { createMcpServer } from "@openscrape/mcp-server";
 import { startFixtureServer, type FixtureServer } from "../fixtures/server.js";
@@ -92,4 +97,41 @@ describe("local Playwright rendering", () => {
       bundle.browser.render({ url: "https://example.com", timeoutMs: 5000 }),
     ).rejects.toMatchObject({ code: "BROWSER_UNAVAILABLE" });
   }, 60_000);
+});
+
+describe("stateless operation (no persistent writes)", () => {
+  it("writes nothing to disk while scraping from a scratch cwd", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "openscrape-stateless-"));
+    const env: Record<string, string> = {};
+    for (const key of ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "USER", "SHELL"]) {
+      const value = process.env[key];
+      if (value) env[key] = value;
+    }
+    const transport = new StdioClientTransport({
+      command: "node",
+      args: [join(process.cwd(), "apps/mcp-server/dist/index.js")],
+      cwd: dir,
+      env,
+      stderr: "pipe",
+    });
+    const client = new Client({ name: "openscrape-stateless-test", version: "1.0.0" });
+    try {
+      await client.connect(transport);
+      const result = await client.callTool({
+        name: "scrape_url",
+        arguments: { url: "https://example.com" },
+      });
+      expect(result.isError).toBeFalsy();
+      const payload = JSON.parse(
+        (result.content as Array<{ text: string }>)[0]!.text,
+      ) as { success: boolean };
+      expect(payload.success).toBe(true);
+    } finally {
+      await client.close().catch(() => undefined);
+      await transport.close().catch(() => undefined);
+    }
+    // No database, cache, or stored results may appear in the working dir.
+    expect(readdirSync(dir)).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
+  }, 90_000);
 });

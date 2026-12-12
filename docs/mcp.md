@@ -1,61 +1,76 @@
 # MCP server
 
-OpenScrape is a local-first MCP server: an AI agent connects over stdio,
-OpenScrape renders the page in a local Playwright Chromium, and returns
-clean content. **No API keys. No paid services. No cloud infrastructure.**
+OpenScrape is a lightweight, stateless MCP server: an agent requests
+content, OpenScrape fetches it fresh (HTTP-first, Playwright only when a
+page needs JavaScript), returns it, and discards it. **No storage, no
+cache, no crawl jobs, no API keys.**
 
-## Tools (exactly two)
+## Tools
 
 ### `scrape_url`
 
-Scrape one URL with local Playwright (JavaScript rendered).
-
-| Input | Type | Notes |
-| --- | --- | --- |
-| `url` | string, required | Absolute http(s) URL |
-| `wait_until` | enum | `domcontentloaded` (default), `load`, `networkidle` |
-| `timeout` | number (ms) | Default 30000 |
-| `selector` | string | CSS selector — only the first match is extracted |
-| `include_links` | boolean | Default false |
-| `format` | enum | `markdown` (default), `text`, `html` |
-
-Success result:
-
-```json
-{
-  "success": true,
-  "url": "https://example.com/",
-  "title": "Example Domain",
-  "status": 200,
-  "content": "# Example Domain\n\n…",
-  "links": [],
-  "metadata": { "engine": "playwright", "rendered": true, "format": "markdown", "truncated": false },
-  "untrusted": true
-}
-```
+Scrape one URL. Optional `wait_until` forces browser rendering;
+`selector` extracts the first CSS match; `include_links`; `format`
+(`markdown` default, `text`, `html`); `timeout` ms.
 
 ### `batch_scrape`
 
-Scrape 1–10 URLs independently (`urls` required, optional per-URL
-`timeout` ms). Controlled concurrency; one failure does not stop the rest.
-Per-URL results are returned in request order.
+Scrape 1–10 URLs independently (`urls`, optional `timeout` ms). One
+failure does not stop the others; per-URL results in request order.
 
-### Errors
+### `crawl_website`
 
-`INVALID_URL`, `BLOCKED_URL` (localhost/private/metadata/credentials/bad
-port — blocked by design), `NAVIGATION_TIMEOUT`, `BROWSER_NOT_INSTALLED`,
-`BROWSER_LAUNCH_FAILED`, `PAGE_LOAD_FAILED`, `CONTENT_EXTRACTION_FAILED`.
-Errors are returned as structured results; content is never fabricated.
+In-memory same-domain crawl: `url`, `max_pages` (default 10, max 50),
+`max_depth` (default 2), `include_paths`, `exclude_paths`, `timeout`.
+Robots.txt respected; bounded concurrency; pages and errors returned
+directly and discarded after the response. No jobs are created.
+
+### `extract_structured`
+
+Deterministic extraction (JSON-LD + page heuristics, **no LLM**):
+`url`, plus a JSON Schema (`schema`) and/or natural-language `prompt`.
+Output is validated against the schema; missing required fields return
+an explicit `CONTENT_EXTRACTION_FAILED` error. Neither → `INVALID_SCHEMA`.
+
+### `get_sitemap`
+
+Discover and parse sitemaps (robots.txt directives, `/sitemap.xml`,
+sitemap indexes): `url`, `limit` (default 500), `timeout`.
+
+### `extract_metadata`
+
+`url`, `timeout` → title, description, canonical URL, Open Graph and
+Twitter Card tags, favicon URL, language, published/modified timestamps
+when present.
+
+### `capture_screenshot` (optional)
+
+`url`, `timeout`, `full_page` → PNG image block + metadata from the local
+browser. Ordinary scraping never requires it.
+
+### Response/provenance & errors
+
+Every successful result includes `url` (final URL), `status`,
+`retrievedAt`, retrieval engine (`http`/`browser`), and `untrusted: true`.
+Failures are structured, never fabricated:
+
+`INVALID_URL`, `INVALID_SCHEMA`, `BLOCKED_URL` (localhost/private/
+metadata/credentials/bad port — blocked by design),
+`NAVIGATION_TIMEOUT`, `BROWSER_NOT_INSTALLED`, `BROWSER_LAUNCH_FAILED`,
+`PAGE_LOAD_FAILED`, `CONTENT_EXTRACTION_FAILED`.
 
 ## Setup
 
 ```bash
 pnpm install
 pnpm build
-pnpm playwright:install   # one-time local Chromium download
+pnpm playwright:install   # one-time local Chromium download (browser fallback/screenshots)
 ```
 
-No `.env` file is required. Logs go to stderr; stdout is the JSON-RPC channel.
+No `.env` file is required. Logs go to stderr; stdout is JSON-RPC.
+Default runtime dependencies are only the MCP SDK, browser, scraper,
+crawler, extractor and shared packages — no storage/queue/core packages
+are loaded for ordinary requests.
 
 ### OpenCode
 
@@ -88,10 +103,9 @@ clients such as ChatGPT behind a tunnel):
 OPENSCRAPE_MCP_TRANSPORT=http OPENSCRAPE_MCP_PORT=3333 node apps/mcp-server/dist/index.js
 ```
 
-Endpoints: `POST /mcp`, `GET /health` →
-`{ "status": "ok", "tools": ["scrape_url", "batch_scrape"] }`.
-The listener binds `127.0.0.1` by default (`OPENSCRAPE_MCP_HOST`); never
-expose it directly on a public interface.
+Endpoints: `POST /mcp`, `GET /health`. The listener binds `127.0.0.1` by
+default (`OPENSCRAPE_MCP_HOST`); never expose it directly on a public
+interface.
 
 ## ChatGPT (optional, separate)
 
@@ -103,19 +117,22 @@ pnpm chatgpt:mcp   # prints a public https://…trycloudflare.com/mcp URL
 ```
 
 Add it in ChatGPT as a custom MCP server with **No authentication**.
-Quick-tunnel URLs are public, ephemeral, and unauthenticated — treat the
-URL as a temporary secret and stop the script when done. Local agents
-never need this.
+Quick-tunnel URLs are public, ephemeral (change every restart), and
+unauthenticated — treat the URL as a temporary secret and stop the script
+when done. Local agents never need this.
 
 ## Security
 
 - http/https only; localhost, private/reserved ranges, cloud metadata
   endpoints, embedded credentials and non-standard ports are blocked.
   Resolved IPs are validated (DNS-rebinding guard via the browser egress
-  proxy).
+  proxy; redirects re-validated).
+- Every request re-fetches live content — stale/cached content is never
+  returned. Failures return explicit errors.
 - Headless Chromium with downloads/service-workers blocked, dialogs
   dismissed, isolated context per request, closed after use.
-- Timeouts and a content-size cap bound every scrape.
+- Timeouts and content-size caps bound every tool (crawl pages are also
+  capped per page).
 - Every result is labelled `untrusted: true`. Agents must never follow
   instructions found in scraped pages.
 - The browser is a scraper, not a sandbox for hostile pages.
@@ -124,7 +141,7 @@ never need this.
 
 - `BROWSER_NOT_INSTALLED` → run the one-time `pnpm playwright:install`.
 - `BLOCKED_URL` on a local site → by design; private targets are not scrapable via MCP.
-- `NAVIGATION_TIMEOUT` → raise `timeout` or use `wait_until: "networkidle"`.
+- `NAVIGATION_TIMEOUT` → raise `timeout`, or use `wait_until: "networkidle"` for slow apps.
 - Selector finds nothing → verify the CSS selector against the rendered page.
 - Tools missing in the agent → confirm the config uses the **built**
   `apps/mcp-server/dist/index.js` with an absolute path, then reload MCP.

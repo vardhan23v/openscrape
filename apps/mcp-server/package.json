@@ -19,6 +19,8 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@openscrape/browser": "workspace:*",
+    "@openscrape/crawler": "workspace:*",
+    "@openscrape/extractor": "workspace:*",
     "@openscrape/scraper": "workspace:*",
     "@openscrape/shared": "workspace:*",
     "cheerio": "^1.2.0",

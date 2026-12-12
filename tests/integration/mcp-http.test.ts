@@ -20,7 +20,7 @@ describe("MCP HTTP transport (optional loopback mode)", () => {
     const res = await fetch(`${baseUrl}/health`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as { data: { tools: string[] } };
-    expect(body.data.tools).toEqual(["scrape_url", "batch_scrape"]);
+    expect(body.data.tools).toEqual(["scrape_url","batch_scrape","crawl_website","extract_structured","get_sitemap","extract_metadata","capture_screenshot"]);
   });
 
   it("answers initialize and tools/list over Streamable HTTP", async () => {
@@ -55,6 +55,11 @@ describe("MCP HTTP transport (optional loopback mode)", () => {
     };
     expect(body.result.tools.map((tool) => tool.name).sort()).toEqual([
       "batch_scrape",
+      "capture_screenshot",
+      "crawl_website",
+      "extract_metadata",
+      "extract_structured",
+      "get_sitemap",
       "scrape_url",
     ]);
   }, 60_000);
