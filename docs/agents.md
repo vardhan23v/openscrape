@@ -31,6 +31,13 @@ Copy-paste configs live in [`examples/mcp`](../examples/mcp). Verify with
 your agent's MCP list command — expect exactly `scrape_url` and
 `batch_scrape`, then try: “Scrape https://example.com and summarise it”.
 
+**Prompt-based setup (skill):** [`skills/openscrape/SKILL.md`](../skills/openscrape/SKILL.md)
+is a portable agent skill (setup detection for all agents, tool reference,
+rules, troubleshooting). Copy/symlink it into your agent's skills
+directory (e.g. `~/.claude/skills/`, `~/.config/opencode/skills/`), or
+paste its body as a prompt. The repo also ships
+`.claude/skills/openscrape` as a symlink to it.
+
 ## 2. ChatGPT (remote MCP, optional)
 
 ChatGPT cannot launch local processes. Run `pnpm chatgpt:mcp` to expose

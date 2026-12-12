@@ -177,13 +177,17 @@ Failures return a structured error instead of invented content:
 (`BLOCKED_URL` covers localhost/private/metadata destinations, embedded
 credentials, and non-standard ports — blocked by design.)
 
-## Agent prompt
+## Agent prompt & skill
 
-Copy-paste prompt that teaches any MCP-capable agent to use OpenScrape,
-on the website at <https://openscrape-two.vercel.app/> (section
-“05 / Agent prompt”) or directly at
+Prompt-based setup: [`skills/openscrape/SKILL.md`](skills/openscrape/SKILL.md)
+is a portable agent skill — copy/symlink it into your agent's skills
+directory (e.g. `~/.claude/skills/`, `~/.config/opencode/skills/`) and the
+agent loads it automatically, sets up OpenScrape for its environment
+(local stdio, or the ChatGPT tunnel), and scrapes with the two tools.
+The same content as a paste-ready prompt lives on the website at
+<https://openscrape-two.vercel.app/> (section “05 / Agent prompt”) and
 <https://openscrape-two.vercel.app/agent-prompt.txt> — an agent can fetch
-that URL and follow it. Replace the `MY TASK` line with your request.
+that URL and follow it.
 
 ## Security limitations
 
