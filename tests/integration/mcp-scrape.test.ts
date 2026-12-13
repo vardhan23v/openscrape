@@ -107,9 +107,16 @@ describe("stateless operation (no persistent writes)", () => {
       const value = process.env[key];
       if (value) env[key] = value;
     }
+    // Spawn from source (tsx with the repo tsconfig for path aliases), like
+    // mcp-stdio.test.ts: CI runs tests before build, so dist may not exist.
+    const repoRoot = process.cwd();
     const transport = new StdioClientTransport({
-      command: "node",
-      args: [join(process.cwd(), "apps/mcp-server/dist/index.js")],
+      command: join(repoRoot, "node_modules/.bin/tsx"),
+      args: [
+        "--tsconfig",
+        join(repoRoot, "tsconfig.json"),
+        join(repoRoot, "apps/mcp-server/src/index.ts"),
+      ],
       cwd: dir,
       env,
       stderr: "pipe",
