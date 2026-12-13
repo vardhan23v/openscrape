@@ -1,10 +1,17 @@
 # OpenScrape
 
-[![Node.js](https://img.shields.io/badge/Node.js-22.5%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Playwright](https://img.shields.io/badge/Playwright-1.65-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
-[![MCP](https://img.shields.io/badge/MCP-stdio-6A5ACD)](https://modelcontextprotocol.io)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/vardhan23v/openscrape/ci.yml?style=for-the-badge&label=CI)](https://github.com/vardhan23v/openscrape/actions/workflows/ci.yml)
+[![GitHub Stars](https://img.shields.io/github/stars/vardhan23v/openscrape?style=for-the-badge)](https://github.com/vardhan23v/openscrape/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/vardhan23v/openscrape?style=for-the-badge)](https://github.com/vardhan23v/openscrape/network/members)
+[![License: MIT](https://img.shields.io/github/license/vardhan23v/openscrape?style=for-the-badge)](LICENSE)
+[![Last Commit](https://img.shields.io/github/last-commit/vardhan23v/openscrape?style=for-the-badge)](https://github.com/vardhan23v/openscrape/commits)
+[![Open Issues](https://img.shields.io/github/issues/vardhan23v/openscrape?style=for-the-badge)](https://github.com/vardhan23v/openscrape/issues)
+[![Node.js](https://img.shields.io/badge/Node.js-22.5%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Playwright](https://img.shields.io/badge/Playwright-1.65-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](https://playwright.dev/)
+[![MCP](https://img.shields.io/badge/MCP-stdio-6A5ACD?style=for-the-badge)](https://modelcontextprotocol.io)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Fopenscrape-two.vercel.app&style=for-the-badge&label=Website)](https://openscrape-two.vercel.app)
+[![Downloads](https://img.shields.io/github/downloads/vardhan23v/openscrape/total?style=for-the-badge)](https://github.com/vardhan23v/openscrape/releases)
 
 **No API keys. No paid services. No cloud infrastructure. Local Playwright browser only.**
 
