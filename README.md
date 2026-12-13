@@ -21,6 +21,10 @@ OpenScrape is a lightweight, open-source, local-first MCP server that lets an AI
 AI Agent → OpenScrape MCP → Local Playwright → Website → Clean content
 ```
 
+<p align="center">
+  <a href="https://openscrape-two.vercel.app"><img src="assets/website-screenshot.png" alt="OpenScrape website — turn the open web into clean context" width="900" /></a>
+</p>
+
 It exposes **seven tools**:
 
 | Tool | Purpose |
