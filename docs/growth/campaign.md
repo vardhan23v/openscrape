@@ -17,11 +17,11 @@ pending the maintainer's login** (never bypassed).
 | MCP Registry (official) | `server.json` + publish | Pending — needs maintainer auth | Draft below; needs npm publish of `@openscrape/mcp-server` + `mcp-publisher login github` by maintainer |
 | Glama | Add server | Pending — needs Glama sign-in | https://glama.ai/mcp/servers → “Add Server” → repo URL. Not yet listed (404 verified 2026-12-13) |
 | mcp.so | Listing | **Skipped — paid only** | $69 one-time fee; do not pay without explicit approval |
-| Hacker News | Show HN | Pending — needs HN login | Draft below |
+| Hacker News | Show HN | **Blocked by HN restriction (2026-12-13)** | Draft below. Submit attempt reached HN's “Update re Show HNs” restriction (new/low-participation accounts temporarily restricted). Path forward: participate genuinely on HN first (comments), retry later. Do not circumvent. |
 | Reddit | r/mcp (+ r/ChatGPTCoding where allowed) | Pending — needs Reddit login | Draft below; read each sub's rules first |
 | Product Hunt | Launch | Pending — needs PH login | Materials below |
 | DEV Community | Article | Pending — needs DEV login | Draft below |
-| LinkedIn | Launch post | Pending — needs LinkedIn login | Draft below |
+| LinkedIn | Launch post | **Skipped — maintainer declined (2026-12-13)** | Draft retained below, not posted |
 | DevHunt / Peerlist | Listing/profile | Not started | Low priority vs. above |
 
 ## Drafts (ready to post after login)
