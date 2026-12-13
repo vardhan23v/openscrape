@@ -121,6 +121,22 @@ Quick-tunnel URLs are public, ephemeral (change every restart), and
 unauthenticated — treat the URL as a temporary secret and stop the script
 when done. Local agents never need this.
 
+## Official MCP Registry (publishing)
+
+A ready-to-publish `server.json` draft lives at the repo root
+(`io.github.vardhan23v/openscrape`, npm package `@openscrape/mcp-server`).
+Publishing is a maintainer-only step — it needs accounts the automation
+must not fake:
+
+1. Publish the server package to npm (maintainer npm login):
+   `pnpm --filter @openscrape/mcp-server publish --access public` after bumping versions.
+2. Install the publisher CLI and sign in with GitHub (browser auth):
+   `mcp-publisher login github`
+3. Publish: `mcp-publisher publish` (validates root `server.json`).
+
+Until step 1 lands, the registry entry stays in draft — the tunnel-based
+ChatGPT setup above remains the way to use OpenScrape in ChatGPT.
+
 ## Security
 
 - http/https only; localhost, private/reserved ranges, cloud metadata

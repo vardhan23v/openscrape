@@ -29,9 +29,14 @@ Generic stdio config:
 }
 ```
 
-Copy-paste configs live in [`examples/mcp`](../examples/mcp). Verify with
-your agent's MCP list command — expect exactly `scrape_url` and
-`batch_scrape`, then try: “Scrape https://example.com and summarise it”.
+Copy-paste configs live in [`examples/mcp`](../examples/mcp):
+`claude-desktop.json`, `cursor.json`, `vscode.json`, `windsurf.json`
+(for `~/.codeium/windsurf/mcp_config.json`) and `cline.json` (for Cline's
+`cline_mcp_settings.json`), plus `http-client.sh` for the HTTP transport.
+Verify with your agent's MCP list command — expect the seven tools
+(`scrape_url`, `batch_scrape`, `crawl_website`, `extract_structured`,
+`get_sitemap`, `extract_metadata`, `capture_screenshot`) — then try:
+“Scrape https://example.com and summarise it”.
 
 **Prompt-based setup (skill):** [`skills/openscrape/SKILL.md`](../skills/openscrape/SKILL.md)
 is a portable agent skill (setup detection for all agents, tool reference,
