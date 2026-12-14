@@ -11,7 +11,7 @@
   <br />
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-stdio-6A5ACD?style=for-the-badge" alt="MCP" /></a>
   <a href="https://github.com/vardhan23v/openscrape/commits"><img src="https://img.shields.io/github/last-commit/vardhan23v/openscrape?style=for-the-badge&label=Last%20Commit" alt="Last Commit" /></a>
-  <a href="https://m8ven.ai/mcp/vardhan23v/openscrape?s=readme"><img src="https://m8ven.ai/badge/mcp/vardhan23v/openscrape" alt="M8ven Score" /></a>
+  <a href="https://m8ven.ai/mcp/vardhan23v/openscrape?s=readme"><img src="https://m8ven.ai/badge/mcp/vardhan23v/openscrape" alt="M8ven Score" height="28" /></a>
 </p>
 
 **No API keys. No paid services. No cloud infrastructure. Local Playwright browser only.**
