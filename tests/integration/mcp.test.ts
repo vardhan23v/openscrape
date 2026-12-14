@@ -76,6 +76,33 @@ describe("MCP server (slim, HTTP-first)", () => {
     const metadata = payload.metadata as Record<string, unknown>;
     expect(metadata.rendered).toBe(true);
     expect(metadata.retrievalEngine).toBe("browser");
+    expect(metadata.fallbackReason).toBe("wait_until_requested");
+    expect(metadata.navigationStrategy).toBe("networkidle");
+    expect(metadata.navigationStatus).toBe(200);
+    expect(typeof metadata.durationMs).toBe("number");
+  }, 60_000);
+
+  it("missing required selector fails with selectorFound=false diagnostics", async () => {
+    const result = await client.callTool({
+      name: "scrape_url",
+      arguments: {
+        url: "https://example.com",
+        wait_until: "domcontentloaded",
+        selector: "#definitely-not-present-xyz",
+        selector_timeout: 1500,
+        timeout: 15000,
+      },
+    });
+    expect(result.isError).toBe(true);
+    const payload = payloadOf(result);
+    expect(payload.success).toBe(false);
+    expect((payload.error as Record<string, unknown>).code).toBe(
+      "CONTENT_EXTRACTION_FAILED",
+    );
+    expect(String((payload.error as Record<string, unknown>).message)).toMatch(/selector/i);
+    const diagnostics = payload.diagnostics as Record<string, unknown>;
+    expect(diagnostics.selectorFound).toBe(false);
+    expect(diagnostics.fallbackReason).toBe("wait_until_requested");
   }, 60_000);
 
   it("extracts only the selected element when selector is given", async () => {
@@ -239,5 +266,17 @@ describe("MCP server (slim, HTTP-first)", () => {
     const image = content.find((c) => c.type === "image");
     expect(image?.mimeType).toBe("image/png");
     expect((image?.data ?? "").length).toBeGreaterThan(100);
+  }, 90_000);
+
+  it("capture_screenshot honors custom viewport dimensions", async () => {
+    const result = await client.callTool({
+      name: "capture_screenshot",
+      arguments: { url: "https://example.com", viewport_width: 800, viewport_height: 600 },
+    });
+    expect(result.isError).toBeFalsy();
+    const structured = result.structuredContent as Record<string, unknown>;
+    expect(structured.width).toBe(800);
+    expect(structured.height).toBe(600);
+    expect(typeof structured.durationMs).toBe("number");
   }, 90_000);
 });

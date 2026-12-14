@@ -161,9 +161,18 @@ never need this tunnel.
 | `url` | string, required | Absolute http(s) URL |
 | `wait_until` | enum | `domcontentloaded` (default), `load`, `networkidle` |
 | `timeout` | number (ms) | Navigation timeout, default 30000 |
-| `selector` | string | CSS selector — extract only the first match |
+| `selector` | string | CSS selector — extract only the first match (required: missing selector fails with diagnostics) |
+| `selector_timeout` | number (ms) | Selector wait budget in browser mode (default: `timeout`) |
+| `scroll_to_bottom` | boolean | Progressively scroll to load lazy content (default false) |
+| `max_scrolls` | number | Max scroll iterations (default 5; stops when page height stabilizes) |
+| `scroll_delay_ms` | number | Delay between scrolls in ms (default 300) |
 | `include_links` | boolean | Include resolved page links (default false) |
 | `format` | enum | `markdown` (default), `text`, `html` |
+
+Responses include browser diagnostics in `metadata`: `fallbackReason`
+(why the browser was used), `navigationStrategy`, `navigationStatus`,
+`selectorFound`, `lazyLoading`, `scrollIterations`, `durationMs`,
+`retrievalEngine` (`http` | `browser`), and `retrievedAt`.
 
 Example result:
 
@@ -198,7 +207,7 @@ returned per URL and one failure does not stop the others.
 | `extract_structured` | `url` (required), `schema` (JSON Schema) and/or `prompt`, `timeout`. Deterministic (JSON-LD + heuristics) — no LLM. Fails explicitly when required fields can't be extracted. |
 | `get_sitemap` | `url` (required), `limit` (default 500), `timeout`. Follows robots.txt sitemap directives and sitemap indexes. |
 | `extract_metadata` | `url` (required), `timeout`. Title, description, canonical, Open Graph, Twitter Card, favicon, language, published/modified timestamps when present. |
-| `capture_screenshot` | `url` (required), `timeout`, `full_page`. Returns a PNG image block + metadata. Optional: ordinary scraping never launches a browser for this. |
+| `capture_screenshot` | `url` (required), `timeout`, `full_page`, `viewport_width`/`viewport_height` (validated 320–3840 × 320–2160). Returns a PNG image block + metadata. Optional: ordinary scraping never launches a browser for this. |
 
 Every response carries provenance: requested/final URL, HTTP status,
 retrieval timestamp (`retrievedAt`), and retrieval engine

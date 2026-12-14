@@ -123,13 +123,13 @@
                   <tr><th>Tool</th><th>Purpose</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td><code>scrape_url</code></td><td>Scrape one URL (HTTP-first; browser fallback for JS pages). Optional: <code>wait_until</code> forces browser rendering, <code>timeout</code> ms, <code>selector</code> (CSS, first match only), <code>include_links</code>, <code>format</code> (markdown/text/html, default markdown).</td></tr>
+                  <tr><td><code>scrape_url</code></td><td>Scrape one URL (HTTP-first; browser fallback for JS pages). Optional: <code>wait_until</code> (<code>networkidle</code> degrades gracefully), <code>timeout</code> ms, <code>selector</code> + <code>selector_timeout</code> (missing required selector fails with diagnostics), <code>scroll_to_bottom</code>/<code>max_scrolls</code>/<code>scroll_delay_ms</code> for lazy content, <code>include_links</code>, <code>format</code> (markdown/text/html, default markdown). Responses carry diagnostics: fallback reason, navigation strategy/status, selectorFound, scroll iterations, duration.</td></tr>
                   <tr><td><code>batch_scrape</code></td><td>Scrape up to 10 URLs independently with controlled concurrency. Optional per-URL <code>timeout</code> ms. One failure does not stop the others.</td></tr>
                   <tr><td><code>crawl_website</code></td><td>In-memory same-domain crawl: <code>max_pages</code> (default 10), <code>max_depth</code> (default 2), <code>include_paths</code>/<code>exclude_paths</code>, robots.txt respected. Pages returned directly, then discarded — no jobs, no storage.</td></tr>
                   <tr><td><code>extract_structured</code></td><td>Extract JSON fields from one page via a JSON Schema and/or prompt. Deterministic (JSON-LD + heuristics) — no LLM. Explicit error when required fields can't be extracted.</td></tr>
                   <tr><td><code>get_sitemap</code></td><td>Discover and parse sitemap(s) — robots.txt directives, <code>/sitemap.xml</code>, sitemap indexes — and return the URLs found.</td></tr>
                   <tr><td><code>extract_metadata</code></td><td>Title, description, canonical URL, Open Graph/Twitter tags, favicon, language, published/modified timestamps when present.</td></tr>
-                  <tr><td><code>capture_screenshot</code></td><td>Optional PNG screenshot via the local browser (viewport, or <code>full_page</code>). Ordinary scraping never launches a browser for this.</td></tr>
+                  <tr><td><code>capture_screenshot</code></td><td>Optional PNG screenshot via the local browser (viewport, or <code>full_page</code>; custom <code>viewport_width</code>/<code>viewport_height</code> with validated ranges). Ordinary scraping never launches a browser for this.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -321,6 +321,7 @@ MY TASK (replace this line): Scrape https://example.com and summarise it.
 ---
 
 
+
 # OpenScrape skill
 
 Use OpenScrape for all web scraping tasks in this project. OpenScrape runs
@@ -415,7 +416,9 @@ Never ask the user for an API key. OpenScrape needs none, in any path.
 | `url` (required) | Absolute http(s) URL |
 | `wait_until` | `domcontentloaded` (default), `load`, `networkidle` for slow apps |
 | `timeout` | ms, default 30000 |
-| `selector` | CSS selector — extract only the first match |
+| `selector` | CSS selector — extract only the first match (missing required selector fails with diagnostics) |
+| `selector_timeout` | Selector wait budget in ms (browser mode) |
+| `scroll_to_bottom` / `max_scrolls` / `scroll_delay_ms` | Lazy-load scrolling; stops when page height stabilizes |
 | `include_links` | boolean, default false |
 | `format` | `markdown` (default), `text`, `html` |
 
