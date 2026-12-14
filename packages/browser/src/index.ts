@@ -62,17 +62,34 @@ export interface BrowserRenderOptions {
   /** Page-readiness condition for navigation. Defaults to domcontentloaded. */
   waitUntil?: "domcontentloaded" | "load" | "networkidle";
   waitForSelector?: string;
+  /** Fail the render when waitForSelector cannot be found in time (default false: warn only). */
+  requireSelector?: boolean;
+  /** Selector wait budget in ms (defaults to timeoutMs). */
+  selectorTimeoutMs?: number;
   waitForTimeout?: number;
   actions?: BrowserAction[];
   mobile?: boolean;
   locale?: string;
   scrollToBottom?: boolean;
   maxScrolls?: number;
+  /** Delay between scroll iterations in ms (default 300, capped 5000). */
+  scrollDelayMs?: number;
   screenshot?: boolean;
   fullPageScreenshot?: boolean;
   viewport?: { width: number; height: number };
   userAgent?: string;
   signal?: AbortSignal;
+}
+
+export interface BrowserRenderDiagnostics {
+  waitUntil: "domcontentloaded" | "load" | "networkidle";
+  navigationStatus: number;
+  selectorFound?: boolean;
+  /** True when networkidle was requested but timed out gracefully (render continued). */
+  networkIdleTimedOut: boolean;
+  scrollEnabled: boolean;
+  scrollIterations: number;
+  durationMs: number;
 }
 
 export interface BrowserRenderResult {
@@ -82,6 +99,7 @@ export interface BrowserRenderResult {
   title?: string;
   actionLog: string[];
   screenshot?: ScreenshotResult;
+  diagnostics: BrowserRenderDiagnostics;
 }
 
 const DESKTOP_USER_AGENT =
@@ -391,6 +409,7 @@ export class BrowserManager {
     throwIfAborted(signal);
     return this.semaphore.run(async () => {
       throwIfAborted(signal);
+      const startedAt = Date.now();
       const browser = await this.getBrowser();
       let context: BrowserContext | null = null;
       const actionLog: string[] = [];
@@ -431,18 +450,48 @@ export class BrowserManager {
         });
 
         let statusCode = 0;
+        let selectorFound: boolean | undefined;
+        let networkIdleTimedOut = false;
+        let scrollIterations = 0;
+        const requestedWaitUntil = options.waitUntil ?? "domcontentloaded";
         throwIfAborted(signal);
+        // networkidle: navigate on domcontentloaded, then wait a bounded
+        // grace period for idle — pages with long-lived connections must
+        // degrade gracefully instead of failing the whole render.
         const response = await page.goto(options.url, {
-          waitUntil: options.waitUntil ?? "domcontentloaded",
+          waitUntil: requestedWaitUntil === "networkidle" ? "domcontentloaded" : requestedWaitUntil,
           timeout,
         });
         statusCode = response?.status() ?? 0;
+        if (requestedWaitUntil === "networkidle") {
+          try {
+            await page.waitForLoadState("networkidle", { timeout: Math.min(3000, timeout) });
+          } catch {
+            networkIdleTimedOut = true;
+          }
+        }
         throwIfAborted(signal);
 
         if (options.waitForSelector) {
+          const selectorTimeout = Math.min(
+            options.selectorTimeoutMs ?? timeout,
+            timeout,
+          );
           try {
-            await page.waitForSelector(options.waitForSelector, { timeout, state: "attached" });
+            await page.waitForSelector(options.waitForSelector, {
+              timeout: selectorTimeout,
+              state: "attached",
+            });
+            selectorFound = true;
           } catch (error) {
+            selectorFound = false;
+            if (options.requireSelector) {
+              throw new OpenScrapeError(
+                "EXTRACTION_ERROR",
+                `Required selector not found within ${selectorTimeout}ms: ${options.waitForSelector}`,
+                { cause: error },
+              );
+            }
             this.logger.warn("waitForSelector timed out", {
               selector: options.waitForSelector,
               error: error instanceof Error ? error.message : String(error),
@@ -458,19 +507,44 @@ export class BrowserManager {
         }
 
         if (options.scrollToBottom) {
-          const maxScrolls = options.maxScrolls ?? 5;
+          const maxScrolls = Math.min(Math.max(options.maxScrolls ?? 5, 0), 50);
+          const scrollDelay = Math.min(
+            Math.max(options.scrollDelayMs ?? 300, 0),
+            5000,
+          );
+          let lastHeight = await page.evaluate(() => document.documentElement.scrollHeight);
           for (let i = 0; i < maxScrolls; i += 1) {
-            await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-            await sleep(300);
+            await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+            scrollIterations += 1;
+            // Poll for a height change up to the delay window: scroll
+            // listeners append asynchronously and can lag on loaded runners.
+            let newHeight = lastHeight;
+            let waited = 0;
+            while (waited < scrollDelay) {
+              const step = Math.min(50, scrollDelay - waited);
+              await sleep(step);
+              waited += step;
+              newHeight = await page.evaluate(
+                () => document.documentElement.scrollHeight,
+              );
+              if (newHeight !== lastHeight) break;
+            }
+            if (scrollDelay === 0) {
+              newHeight = await page.evaluate(
+                () => document.documentElement.scrollHeight,
+              );
+            }
+            if (newHeight === lastHeight) break;
+            lastHeight = newHeight;
           }
-          actionLog.push(`scrollToBottom ${maxScrolls}`);
+          actionLog.push(`scrollToBottom ${scrollIterations}`);
         }
 
         // Give late JS a short chance to settle without blocking on infinite connections.
         try {
           await page.waitForLoadState("networkidle", { timeout: Math.min(3000, timeout) });
         } catch {
-          // expected on pages with long-lived connections
+          networkIdleTimedOut = true;
         }
 
         const html = await page.content();
@@ -494,12 +568,17 @@ export class BrowserManager {
             timeout,
           });
           const viewport = page.viewportSize();
+          const fullPage = options.fullPageScreenshot ?? false;
           screenshot = {
             mimeType: "image/png",
             base64: buffer.toString("base64"),
             width: viewport?.width,
-            height: viewport?.height,
-            fullPage: options.fullPageScreenshot ?? false,
+            height: fullPage
+              ? await page
+                  .evaluate(() => document.documentElement.scrollHeight)
+                  .catch(() => viewport?.height)
+              : viewport?.height,
+            fullPage,
           };
         }
 
@@ -510,6 +589,15 @@ export class BrowserManager {
           title: title || undefined,
           actionLog,
           screenshot,
+          diagnostics: {
+            waitUntil: requestedWaitUntil,
+            navigationStatus: statusCode,
+            selectorFound,
+            networkIdleTimedOut,
+            scrollEnabled: options.scrollToBottom ?? false,
+            scrollIterations,
+            durationMs: Date.now() - startedAt,
+          },
         };
       } catch (error) {
         if (signal?.aborted) {

@@ -9,9 +9,16 @@ cache, no crawl jobs, no API keys.**
 
 ### `scrape_url`
 
-Scrape one URL. Optional `wait_until` forces browser rendering;
-`selector` extracts the first CSS match; `include_links`; `format`
-(`markdown` default, `text`, `html`); `timeout` ms.
+Scrape one URL. Optional `wait_until` forces browser rendering
+(`load`/`domcontentloaded`/`networkidle` — networkidle degrades
+gracefully instead of failing); `selector` extracts the first CSS match
+(required in browser mode: missing selector fails with
+`selectorFound: false` diagnostics); `selector_timeout` ms;
+`scroll_to_bottom` + `max_scrolls` + `scroll_delay_ms` for lazy-loaded
+content (stops when page height stabilizes); `include_links`; `format`
+(`markdown` default, `text`, `html`); `timeout` ms. Responses carry
+diagnostics (`fallbackReason`, `navigationStrategy`, `selectorFound`,
+`scrollIterations`, `durationMs`, `retrievalEngine`, `retrievedAt`).
 
 ### `batch_scrape`
 
@@ -45,8 +52,9 @@ when present.
 
 ### `capture_screenshot` (optional)
 
-`url`, `timeout`, `full_page` → PNG image block + metadata from the local
-browser. Ordinary scraping never requires it.
+`url`, `timeout`, `full_page`, `viewport_width`/`viewport_height`
+(validated ranges) → PNG image block + metadata from the local browser.
+Ordinary scraping never requires it.
 
 ### Response/provenance & errors
 

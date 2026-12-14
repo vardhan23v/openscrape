@@ -260,8 +260,12 @@ interface ScrapeInput {
   waitUntil?: "domcontentloaded" | "load" | "networkidle";
   timeoutMs?: number;
   selector?: string;
+  selectorTimeoutMs?: number;
   includeLinks?: boolean;
   format?: OutputFormat;
+  scrollToBottom?: boolean;
+  maxScrolls?: number;
+  scrollDelayMs?: number;
 }
 
 async function scrapeOne(
@@ -271,6 +275,11 @@ async function scrapeOne(
 ) {
   const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const format: OutputFormat = input.format ?? "markdown";
+  const startedAt = Date.now();
+  let fallbackReason: string | undefined;
+  let selectorFound: boolean | undefined;
+  let scrollIterations: number | undefined;
+  let networkIdleTimedOut: boolean | undefined;
   try {
     await validateUrlForFetch(input.url);
 
@@ -283,15 +292,26 @@ async function scrapeOne(
 
     if (input.waitUntil) {
       // Explicit wait_until ⇒ caller asked for browser-render semantics.
+      fallbackReason = "wait_until_requested";
+      if (input.selector) selectorFound = false;
       const rendered = await ctx.browser.render({
         url: input.url,
         timeoutMs,
         waitUntil: input.waitUntil,
         waitForSelector: input.selector,
+        requireSelector: Boolean(input.selector),
+        selectorTimeoutMs: input.selectorTimeoutMs,
+        scrollToBottom: input.scrollToBottom,
+        maxScrolls: input.maxScrolls,
+        scrollDelayMs: input.scrollDelayMs,
       });
       finalUrl = rendered.finalUrl;
       status = rendered.statusCode;
       engine = "browser";
+      fallbackReason = "wait_until_requested";
+      selectorFound = rendered.diagnostics.selectorFound;
+      scrollIterations = rendered.diagnostics.scrollIterations;
+      networkIdleTimedOut = rendered.diagnostics.networkIdleTimedOut;
       let html = rendered.html;
       if (input.selector) {
         const $ = cheerio.load(html);
@@ -323,16 +343,20 @@ async function scrapeOne(
       finalUrl = fetched.finalUrl;
       status = fetched.status;
       engine = fetched.engine;
+      fallbackReason =
+        engine === "browser" ? "js_shell_detected" : input.selector ? "selector_http_fetch" : undefined;
       let fragment = fetched.html;
       if (input.selector) {
         const $ = cheerio.load(fetched.html);
         const el = $(input.selector).first();
         if (el.length === 0) {
+          selectorFound = false;
           throw new OpenScrapeError(
             "EXTRACTION_ERROR",
             `Selector matched no elements: ${input.selector}`,
           );
         }
+        selectorFound = true;
         fragment = $.html(el) ?? "";
       }
       let extraction: HtmlExtraction;
@@ -364,7 +388,12 @@ async function scrapeOne(
           });
           const renderedExtraction = extractHtml(rendered.html, rendered.finalUrl);
           links = [...new Set(renderedExtraction.links.map((link) => link.url))];
-          if (links.length > 0) engine = "browser";
+          if (links.length > 0) {
+            engine = "browser";
+            fallbackReason = "js_injected_links";
+            scrollIterations = rendered.diagnostics.scrollIterations;
+            networkIdleTimedOut = rendered.diagnostics.networkIdleTimedOut;
+          }
         }
       }
     } else {
@@ -385,8 +414,8 @@ async function scrapeOne(
         mobile: false,
         screenshot: false,
         fullPageScreenshot: false,
-        scrollToBottom: false,
-        maxScrolls: 5,
+        scrollToBottom: input.scrollToBottom ?? false,
+        maxScrolls: input.maxScrolls ?? 5,
         cache: false,
         respectRobotsTxt: false,
       };
@@ -394,6 +423,7 @@ async function scrapeOne(
       finalUrl = result.finalUrl;
       status = result.statusCode ?? 0;
       engine = result.engine === "browser" ? "browser" : "http";
+      if (engine === "browser") fallbackReason = "auto_js_fallback";
       title = result.title ?? result.metadata.title ?? "";
       content =
         format === "html"
@@ -427,13 +457,31 @@ async function scrapeOne(
         rendered: engine === "browser",
         format,
         truncated,
+        fallbackReason,
+        navigationStrategy: input.waitUntil ?? "auto",
+        navigationStatus: status,
+        ...(selectorFound !== undefined ? { selectorFound } : {}),
+        lazyLoading: input.scrollToBottom ?? false,
+        ...(scrollIterations !== undefined ? { scrollIterations } : {}),
+        ...(networkIdleTimedOut !== undefined ? { networkIdleTimedOut } : {}),
+        durationMs: Date.now() - startedAt,
         ...provenance(input.url, finalUrl, status, engine),
       },
       retrievedAt: new Date().toISOString(),
       untrusted: true as const,
     };
   } catch (error) {
-    return errorResult(input.url, error);
+    const failure = errorResult(input.url, error);
+    const diagnostics = {
+      ...(fallbackReason ? { fallbackReason } : {}),
+      navigationStrategy: input.waitUntil ?? "auto",
+      ...(selectorFound !== undefined ? { selectorFound } : {}),
+      lazyLoading: input.scrollToBottom ?? false,
+      ...(scrollIterations !== undefined ? { scrollIterations } : {}),
+      ...(networkIdleTimedOut !== undefined ? { networkIdleTimedOut } : {}),
+      durationMs: Date.now() - startedAt,
+    };
+    return { ...failure, diagnostics };
   }
 }
 
@@ -504,6 +552,31 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           .max(1000)
           .optional()
           .describe("CSS selector; extract only the first matching element"),
+        selector_timeout: z
+          .number()
+          .int()
+          .min(1000)
+          .max(120000)
+          .optional()
+          .describe("Selector wait budget in milliseconds in browser mode (default: timeout). Missing required selector fails with CONTENT_EXTRACTION_FAILED and selectorFound=false diagnostics."),
+        scroll_to_bottom: z
+          .boolean()
+          .optional()
+          .describe("Progressively scroll to load lazy content before extracting (default false)"),
+        max_scrolls: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe("Maximum scroll iterations when scroll_to_bottom is true (default 5; stops earlier when page height stabilizes)"),
+        scroll_delay_ms: z
+          .number()
+          .int()
+          .min(0)
+          .max(5000)
+          .optional()
+          .describe("Delay between scroll iterations in milliseconds (default 300)"),
         include_links: z
           .boolean()
           .optional()
@@ -523,6 +596,10 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           waitUntil: args.wait_until,
           timeoutMs: args.timeout ?? options.defaultTimeoutMs,
           selector: args.selector,
+          selectorTimeoutMs: args.selector_timeout,
+          scrollToBottom: args.scroll_to_bottom,
+          maxScrolls: args.max_scrolls,
+          scrollDelayMs: args.scroll_delay_ms,
           includeLinks: args.include_links,
           format: args.format,
         },
@@ -929,6 +1006,20 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           .boolean()
           .optional()
           .describe("Capture the full scrollable page instead of the viewport (default false)"),
+        viewport_width: z
+          .number()
+          .int()
+          .min(320)
+          .max(3840)
+          .optional()
+          .describe("Viewport width in pixels (default 1440)"),
+        viewport_height: z
+          .number()
+          .int()
+          .min(320)
+          .max(2160)
+          .optional()
+          .describe("Viewport height in pixels (default 900)"),
       },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
@@ -942,6 +1033,14 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           timeoutMs,
           screenshot: true,
           fullPageScreenshot: args.full_page ?? false,
+          ...(args.viewport_width !== undefined || args.viewport_height !== undefined
+            ? {
+                viewport: {
+                  width: args.viewport_width ?? 1440,
+                  height: args.viewport_height ?? 900,
+                },
+              }
+            : {}),
         });
         if (!rendered.screenshot) {
           throw new OpenScrapeError("RENDER_ERROR", "Screenshot was not produced");
@@ -954,6 +1053,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           width: rendered.screenshot.width,
           height: rendered.screenshot.height,
           fullPage: args.full_page ?? false,
+          durationMs: rendered.diagnostics.durationMs,
           retrievedAt,
           untrusted: true,
         };

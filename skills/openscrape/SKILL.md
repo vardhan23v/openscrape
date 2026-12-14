@@ -99,7 +99,9 @@ Never ask the user for an API key. OpenScrape needs none, in any path.
 | `url` (required) | Absolute http(s) URL |
 | `wait_until` | `domcontentloaded` (default), `load`, `networkidle` for slow apps |
 | `timeout` | ms, default 30000 |
-| `selector` | CSS selector — extract only the first match |
+| `selector` | CSS selector — extract only the first match (missing required selector fails with diagnostics) |
+| `selector_timeout` | Selector wait budget in ms (browser mode) |
+| `scroll_to_bottom` / `max_scrolls` / `scroll_delay_ms` | Lazy-load scrolling; stops when page height stabilizes |
 | `include_links` | boolean, default false |
 | `format` | `markdown` (default), `text`, `html` |
 
