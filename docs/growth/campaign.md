@@ -15,7 +15,7 @@ pending the maintainer's login** (never bypassed).
 | Awesome MCP Servers | Listing PR | **Submitted** (pending review) | https://github.com/punkpeye/awesome-mcp-servers/pull/22887 — added under “Search & Data Extraction” |
 | GitHub repo | Topics, description, badges, screenshot, good-first issues | **Done** | 20 topics; issues #19–#21 created (`good first issue`/`help wanted`) |
 | MCP Registry (official) | `server.json` + publish | Pending — needs maintainer auth | Draft below; needs npm publish of `@openscrape/mcp-server` + `mcp-publisher login github` by maintainer |
-| Glama | Add server | Pending — needs Glama sign-in | https://glama.ai/mcp/servers → “Add Server” → repo URL. Not yet listed (404 verified 2026-12-13) |
+| Glama | Add server | **Submitted — Pending Review (2026-12-13)** | https://glama.ai/mcp/servers → Add Server → https://github.com/vardhan23v/openscrape. Confirmation email received (“pending review”). Root `Dockerfile` on main is ready for their checks. Next: when listed, add Glama score badge to Awesome PR #22887 entry and comment there. Note: no submission CLI exists (npm `glama` is the unrelated fastmcp framework; directory API is read-only with account API key) — web form is the submission path. |
 | mcp.so | Listing | **Skipped — paid only** | $69 one-time fee; do not pay without explicit approval |
 | Hacker News | Show HN | **Blocked by HN restriction (2026-12-13)** | Draft below. Submit attempt reached HN's “Update re Show HNs” restriction (new/low-participation accounts temporarily restricted). Path forward: participate genuinely on HN first (comments), retry later. Do not circumvent. |
 | Reddit | r/mcp (+ r/ChatGPTCoding where allowed) | Pending — needs Reddit login | Draft below; read each sub's rules first |
