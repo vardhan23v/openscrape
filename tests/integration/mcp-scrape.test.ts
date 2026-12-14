@@ -312,7 +312,7 @@ describe("browser rendering diagnostics and waiting", () => {
           timeoutMs: 30_000,
           scrollToBottom: true,
           maxScrolls: 4,
-          scrollDelayMs: 50,
+          scrollDelayMs: 300,
         });
         expect(rendered.diagnostics.scrollIterations).toBe(4);
         expect(rendered.html).toContain("inf-chunk-");

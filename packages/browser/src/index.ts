@@ -516,10 +516,24 @@ export class BrowserManager {
           for (let i = 0; i < maxScrolls; i += 1) {
             await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
             scrollIterations += 1;
-            if (scrollDelay > 0) await sleep(scrollDelay);
-            const newHeight = await page.evaluate(
-              () => document.documentElement.scrollHeight,
-            );
+            // Poll for a height change up to the delay window: scroll
+            // listeners append asynchronously and can lag on loaded runners.
+            let newHeight = lastHeight;
+            let waited = 0;
+            while (waited < scrollDelay) {
+              const step = Math.min(50, scrollDelay - waited);
+              await sleep(step);
+              waited += step;
+              newHeight = await page.evaluate(
+                () => document.documentElement.scrollHeight,
+              );
+              if (newHeight !== lastHeight) break;
+            }
+            if (scrollDelay === 0) {
+              newHeight = await page.evaluate(
+                () => document.documentElement.scrollHeight,
+              );
+            }
             if (newHeight === lastHeight) break;
             lastHeight = newHeight;
           }
