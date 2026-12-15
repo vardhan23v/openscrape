@@ -124,6 +124,19 @@ function findInDocument(
       .filter(Boolean),
   );
 
+  // A schema asks for "title" on almost every page, but pages carry it as
+  // the <title> element or og:title meta — neither normalizes to "title",
+  // so without this the most common field always missed.
+  if (normalized === "title") {
+    const ogTitle =
+      cleanCandidate($('meta[property="og:title"]').attr("content")) ??
+      cleanCandidate($('meta[name="twitter:title"]').attr("content")) ??
+      cleanCandidate($('meta[property="twitter:title"]').attr("content"));
+    if (ogTitle) return ogTitle;
+    const titleTag = cleanCandidate($("title").first().text());
+    if (titleTag) return titleTag;
+  }
+
   const meta = $("meta").filter((_, element) => {
     const key = normalizeKey(
       $(element).attr("name") ?? $(element).attr("property") ?? $(element).attr("itemprop") ?? "",
@@ -150,12 +163,25 @@ function findInDocument(
       return text === variant || text === `${variant}:`;
     });
     if (dt.length > 0) {
-      const next = dt.first().next();
-      const value =
-        cleanCandidate(next.text()) ??
-        cleanCandidate(next.find("a,span,strong").first().text()) ??
-        cleanCandidate(dt.first().parent().find("td").eq(1).text());
-      if (value) return value;
+      const label = dt.first();
+      // A <th> label's value is the <td> in the same row at the same cell
+      // index — never the next sibling cell (that returned the neighbouring
+      // header, e.g. plan="Price" for a Plan/Price header row). A header
+      // cell with no <td> in its row has no value; do not fall through to
+      // the sibling heuristic for <th> at all.
+      if (label.is("th")) {
+        const row = label.closest("tr");
+        const cellIndex = row.children("th,td").index(label.get(0));
+        const cellValue = cleanCandidate(row.children("td").eq(cellIndex).text());
+        if (cellValue) return cellValue;
+      } else {
+        const next = label.next();
+        const value =
+          cleanCandidate(next.text()) ??
+          cleanCandidate(next.find("a,span,strong").first().text()) ??
+          cleanCandidate(label.parent().find("td").eq(1).text());
+        if (value) return value;
+      }
     }
 
     const labelled = $(
