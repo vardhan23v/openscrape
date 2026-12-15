@@ -372,6 +372,51 @@ program
   });
 
 program
+  .command("metadata")
+  .description("Extract page metadata (title, description, favicon, OG image, timestamps)")
+  .argument("<url>", "URL")
+  .option("--json-output", "shortcut for --json")
+  .action(async (url: string, options, command: Command) => {
+    try {
+      const result = await getClient().extractMetadata({ url });
+      if (jsonFlag(command) || options.jsonOutput) {
+        printJson(result);
+        return;
+      }
+      for (const [key, value] of Object.entries(result)) {
+        if (value !== undefined && value !== null && value !== "") {
+          process.stdout.write(`${key}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}\n`);
+        }
+      }
+    } catch (error) {
+      fail(error);
+    }
+  });
+
+program
+  .command("sitemap")
+  .description("List URLs from a site's sitemap(s)")
+  .argument("<url>", "URL")
+  .option("-l, --limit <n>", "maximum URLs to return", (value) => Number.parseInt(value, 10), 500)
+  .option("--json-output", "shortcut for --json")
+  .action(async (url: string, options, command: Command) => {
+    try {
+      const result = await getClient().getSitemap({ url, limit: options.limit });
+      if (jsonFlag(command) || options.jsonOutput) {
+        printJson(result);
+        return;
+      }
+      process.stdout.write(`${result.count} URLs from ${result.sitemaps.length} sitemap(s)\n`);
+      for (const entry of result.entries) {
+        process.stdout.write(`${entry.url}${entry.lastmod ? `\t${entry.lastmod}` : ""}\n`);
+      }
+      for (const warning of result.warnings) process.stderr.write(`warning: ${warning}\n`);
+    } catch (error) {
+      fail(error);
+    }
+  });
+
+program
   .command("screenshot")
   .description("Take a page screenshot")
   .argument("<url>", "URL")

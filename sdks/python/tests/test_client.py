@@ -124,6 +124,35 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
             return
+        if self.path == "/v1/metadata":
+            self._send(
+                200,
+                {
+                    "success": True,
+                    "data": {
+                        "url": body.get("url"),
+                        "title": "Hello",
+                        "status": 200,
+                        "untrusted": True,
+                    },
+                },
+            )
+            return
+        if self.path == "/v1/sitemap":
+            self._send(
+                200,
+                {
+                    "success": True,
+                    "data": {
+                        "url": body.get("url"),
+                        "sitemaps": ["https://example.com/sitemap.xml"],
+                        "entries": [{"url": "https://example.com/", "source": "sitemap"}],
+                        "count": 1,
+                        "untrusted": True,
+                    },
+                },
+            )
+            return
         if self.path == "/v1/batch/scrape":
             urls = body.get("urls", [])
             self._send(
@@ -191,6 +220,18 @@ class ClientTests(unittest.TestCase):
     def test_search(self):
         results = self.client.search("hello", limit=1)["results"]
         self.assertEqual(results[0]["title"], "One")
+
+    def test_metadata_and_sitemap(self):
+        metadata = self.client.metadata("https://example.com")
+        self.assertEqual(metadata["title"], "Hello")
+        self.assertTrue(metadata["untrusted"])
+        also = self.client.extract_metadata("https://example.com")
+        self.assertEqual(also["status"], 200)
+        sitemap = self.client.get_sitemap("https://example.com")
+        self.assertEqual(sitemap["count"], 1)
+        self.assertEqual(sitemap["entries"][0]["url"], "https://example.com/")
+        page = self.client.scrape_url("https://example.com")
+        self.assertEqual(page["markdown"], "# Hello")
 
     def test_context_manager(self):
         with OpenScrape(self.base_url) as client:

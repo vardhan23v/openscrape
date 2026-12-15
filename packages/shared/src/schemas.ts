@@ -278,6 +278,21 @@ export type BrowserActionRequestParsed = z.infer<typeof BrowserActionRequestSche
 export type ScreenshotRequestParsed = z.infer<typeof ScreenshotRequestSchema>;
 export type LinksRequestParsed = z.infer<typeof LinksRequestSchema>;
 
+export const MetadataRequestSchema = z.object({
+  url: HttpUrlSchema,
+  timeoutMs: z.number().int().min(1000).max(120_000).default(30_000),
+  respectRobotsTxt: z.boolean().default(true),
+});
+
+export const SitemapRequestSchema = z.object({
+  url: HttpUrlSchema,
+  limit: z.number().int().min(1).max(5000).default(500),
+  timeoutMs: z.number().int().min(1000).max(120_000).default(30_000),
+});
+
+export type MetadataRequestParsed = z.infer<typeof MetadataRequestSchema>;
+export type SitemapRequestParsed = z.infer<typeof SitemapRequestSchema>;
+
 export function assertNever(value: never): never {
   throw new Error(`Unhandled value: ${String(value)}`);
 }

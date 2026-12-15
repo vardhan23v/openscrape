@@ -16,6 +16,8 @@ import type {
   LinksResult,
   MapRequestInput,
   MapResult,
+  MetadataRequestInput,
+  MetadataResult,
   ReadinessResult,
   ScrapeRequestInput,
   ScrapeResult,
@@ -23,6 +25,8 @@ import type {
   ScreenshotResponse,
   SearchRequestInput,
   SearchResult,
+  SitemapRequestInput,
+  SitemapResult,
   VersionResult,
 } from "@openscrape/shared";
 
@@ -279,11 +283,56 @@ export class OpenScrapeClient {
     return this.request<ScreenshotResponse>("POST", "/v1/screenshot", body, options);
   }
 
+  async extractMetadata(
+    urlOrRequest: string | MetadataRequestInput,
+    options: RequestOptions = {},
+  ): Promise<MetadataResult> {
+    const body = typeof urlOrRequest === "string" ? { url: urlOrRequest } : urlOrRequest;
+    return this.request<MetadataResult>("POST", "/v1/metadata", body, options);
+  }
+
+  async getSitemap(
+    urlOrRequest: string | SitemapRequestInput,
+    options: RequestOptions = {},
+  ): Promise<SitemapResult> {
+    const body = typeof urlOrRequest === "string" ? { url: urlOrRequest } : urlOrRequest;
+    return this.request<SitemapResult>("POST", "/v1/sitemap", body, options);
+  }
+
   async browserAction(
     request: BrowserActionRequestInput,
     options: RequestOptions = {},
   ): Promise<ScrapeResult> {
     return this.request<ScrapeResult>("POST", "/v1/browser-action", request, options);
+  }
+
+  // Spec-named aliases (same REST contracts, friendlier names).
+  async scrapeUrl(
+    urlOrRequest: string | ScrapeRequestInput,
+    options: RequestOptions = {},
+  ): Promise<ScrapeResult> {
+    return this.scrape(urlOrRequest, options);
+  }
+
+  async crawlWebsite(
+    urlOrRequest: string | CrawlRequestInput,
+    options: RequestOptions = {},
+  ): Promise<CrawlJobSummary> {
+    return this.crawl(urlOrRequest, options);
+  }
+
+  async extractStructured(
+    urlOrRequest: string | ExtractRequestInput,
+    options: RequestOptions = {},
+  ): Promise<ExtractResult> {
+    return this.extract(urlOrRequest, options);
+  }
+
+  async captureScreenshot(
+    urlOrRequest: string | ScreenshotRequestInput,
+    options: RequestOptions = {},
+  ): Promise<ScreenshotResponse> {
+    return this.screenshot(urlOrRequest, options);
   }
 
   async health(options: RequestOptions = {}): Promise<HealthResult> {
