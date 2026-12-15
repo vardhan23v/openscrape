@@ -110,11 +110,26 @@ function firstJsonLdValue(
   return undefined;
 }
 
+function firstSrcsetUrl(srcset: string | undefined): string | undefined {
+  if (!srcset) return undefined;
+  const firstCandidate = srcset.split(",")[0]?.trim();
+  return firstCandidate ? firstCandidate.split(/\s+/)[0] : undefined;
+}
+
 function parseJsonLd($: cheerio.CheerioAPI): StructuredDataEntry[] {
   const entries: StructuredDataEntry[] = [];
+  const seen = new Set<string>();
   $('script[type="application/ld+json"]').each((_, element) => {
     if (entries.length >= MAX_STRUCTURED_ENTRIES) return;
-    const raw = $(element).contents().text().trim();
+    // Some generators wrap JSON-LD in an HTML comment (<!-- ... -->);
+    // strip the wrapper on a best-effort basis before parsing.
+    const raw = $(element)
+      .contents()
+      .text()
+      .trim()
+      .replace(/^<!--/, "")
+      .replace(/-->$/, "")
+      .trim();
     if (!raw) return;
     try {
       const parsed: unknown = JSON.parse(raw);
@@ -131,6 +146,11 @@ function parseJsonLd($: cheerio.CheerioAPI): StructuredDataEntry[] {
           : typeof rawType === "string"
             ? rawType
             : "Unknown";
+        // Identical blocks (templating mistakes, duplicated embeds) must
+        // not surface as duplicate records downstream.
+        const fingerprint = JSON.stringify(record);
+        if (seen.has(fingerprint)) return;
+        seen.add(fingerprint);
         entries.push({ type, data: record });
       };
       if (Array.isArray(parsed)) {
@@ -180,7 +200,9 @@ function extractLinks($: cheerio.CheerioAPI, baseUrl: string): LinkInfo[] {
     const text = $(element).text().replace(/\s+/g, " ").trim().slice(0, 300);
     const rel = $(element).attr("rel");
     links.push({
-      url: absolute,
+      // Emit the same normalized URL used for dedupe: emitting the raw
+      // absolute URL kept tracking parameters the dedupe had discarded.
+      url: normalized,
       text,
       ...(rel ? { rel } : {}),
       internal: isSameSite(absolute, baseUrl),
@@ -192,23 +214,36 @@ function extractLinks($: cheerio.CheerioAPI, baseUrl: string): LinkInfo[] {
 function extractImages($: cheerio.CheerioAPI, baseUrl: string): ImageInfo[] {
   const images: ImageInfo[] = [];
   const seen = new Set<string>();
+  const pushImage = (rawSrc: string | undefined, alt: string | undefined, width?: number, height?: number) => {
+    if (images.length >= MAX_IMAGES) return;
+    const absolute = absoluteUrl(rawSrc, baseUrl);
+    if (!absolute || seen.has(absolute)) return;
+    seen.add(absolute);
+    images.push({
+      url: absolute,
+      ...(alt?.trim() ? { alt: alt.trim() } : {}),
+      ...(width !== undefined && Number.isFinite(width) ? { width } : {}),
+      ...(height !== undefined && Number.isFinite(height) ? { height } : {}),
+    });
+  };
   $("img").each((_, element) => {
     if (images.length >= MAX_IMAGES) return;
     const src =
       $(element).attr("src") ??
       $(element).attr("data-src") ??
-      $(element).attr("data-lazy-src");
-    const absolute = absoluteUrl(src, baseUrl);
-    if (!absolute || seen.has(absolute)) return;
-    seen.add(absolute);
-    const width = Number.parseInt($(element).attr("width") ?? "", 10);
-    const height = Number.parseInt($(element).attr("height") ?? "", 10);
-    images.push({
-      url: absolute,
-      ...($(element).attr("alt")?.trim() ? { alt: $(element).attr("alt")!.trim() } : {}),
-      ...(Number.isFinite(width) ? { width } : {}),
-      ...(Number.isFinite(height) ? { height } : {}),
-    });
+      $(element).attr("data-lazy-src") ??
+      // Lazy/responsive markup often carries only srcset.
+      firstSrcsetUrl($(element).attr("srcset"));
+    pushImage(
+      src,
+      $(element).attr("alt"),
+      Number.parseInt($(element).attr("width") ?? "", 10),
+      Number.parseInt($(element).attr("height") ?? "", 10),
+    );
+  });
+  // <picture><source srcset> carries the real asset on responsive pages.
+  $("source[srcset]").each((_, element) => {
+    pushImage(firstSrcsetUrl($(element).attr("srcset")), undefined);
   });
   return images;
 }
@@ -232,7 +267,8 @@ function makeAbsoluteAndSafe(
     const src =
       $(element).attr("src") ??
       $(element).attr("data-src") ??
-      $(element).attr("data-lazy-src");
+      $(element).attr("data-lazy-src") ??
+      firstSrcsetUrl($(element).attr("srcset"));
     const absolute = absoluteUrl(src, baseUrl);
     if (absolute) $(element).attr("src", absolute);
     else $(element).remove();
@@ -279,6 +315,11 @@ function htmlToPlainText(html: string): string {
     "p,div,section,article,main,header,footer,aside,nav,li,tr,h1,h2,h3,h4,h5,h6,blockquote,pre,table,ul,ol",
   ).each((_, element) => {
     $(element).append("\n");
+  });
+  // Separate table cells with a space so "Free"/"0" does not fuse into
+  // "Free0" in plain-text output (Markdown tables are unaffected).
+  $("td,th").each((_, element) => {
+    $(element).append(" ");
   });
   const text = $.root().text();
   return sanitizeText(text)
@@ -354,7 +395,7 @@ export function extractHtml(
   const links = extractLinks($, baseUrl);
   const images = extractImages($, baseUrl);
 
-  const titleTag = $("title").first().text().trim();
+  const titleTag = $("title").first().text().trim() || undefined;
   const ogTitle = metaContent($, ["og:title", "twitter:title"]);
   const description =
     metaContent($, ["description", "og:description", "twitter:description"]) ?? undefined;

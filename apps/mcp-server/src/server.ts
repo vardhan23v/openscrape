@@ -1011,6 +1011,10 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
         };
         const openGraph = metaMap("og:");
         const twitterCard = metaMap("twitter:");
+        // og:image is often relative; the shared extraction already
+        // resolved it against the final URL — reuse that absolute value.
+        const sharedOgImage = fetched.extraction?.metadata?.ogImage;
+        if (sharedOgImage && openGraph.image) openGraph.image = sharedOgImage;
         const md = fetched.extraction?.metadata ?? {};
         const result: Record<string, unknown> = {
           success: true,

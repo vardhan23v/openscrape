@@ -488,6 +488,32 @@ export async function startFixtureServer(): Promise<FixtureServer> {
       case "/slow":
         setTimeout(() => html(200, page("Slow Page", `<p>${LONG_TEXT}</p>`)), 100);
         return;
+      case "/rich-article":
+        html(
+          200,
+          `<!doctype html><html lang="en"><head>
+            <title>Rich Fixture</title>
+            <meta name="description" content="Rich fixture description">
+            <meta property="og:title" content="Rich Fixture">
+            <meta property="og:image" content="/rich.jpg">
+            <script type="application/ld+json">${JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "Article",
+              headline: "Rich Fixture",
+              author: { "@type": "Person", name: "Ada Lovelace" },
+              datePublished: "2026-01-02",
+            })}</script>
+          </head><body>
+            <main><article>
+              <h1>Rich Fixture</h1>
+              <p>${LONG_TEXT}</p>
+              <p><a href="/about?utm_source=fixture">About (tracked)</a> <a href="/about">About</a></p>
+              <img srcset="/rich-srcset.jpg 1x" alt="Rich image">
+              <table><tr><th>Plan</th><td>Pro</td></tr></table>
+            </article></main>
+          </body></html>`,
+        );
+        return;
       case "/slow-render":
         // 2.5s response delay: holds a browser concurrency slot long enough
         // to queue behind (reliability tests).
