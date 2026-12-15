@@ -54,6 +54,8 @@ export interface BrowserManagerOptions {
   logger?: Logger;
   /** Allow launching Chromium as root (which requires disabling the sandbox). */
   allowRoot?: boolean;
+  /** Max rendered HTML length in chars (default 10,000,000, matching the HTTP fetch cap). */
+  maxHtmlChars?: number;
 }
 
 export interface BrowserRenderOptions {
@@ -79,6 +81,8 @@ export interface BrowserRenderOptions {
   viewport?: { width: number; height: number };
   userAgent?: string;
   signal?: AbortSignal;
+  /** Per-call override of the rendered-HTML size cap (chars). */
+  maxHtmlChars?: number;
 }
 
 export interface BrowserRenderDiagnostics {
@@ -407,8 +411,9 @@ export class BrowserManager {
     const timeout = options.timeoutMs ?? this.options.timeoutMs;
     const signal = options.signal;
     throwIfAborted(signal);
-    return this.semaphore.run(async () => {
-      throwIfAborted(signal);
+    return this.semaphore.run(
+      async () => {
+        throwIfAborted(signal);
       const startedAt = Date.now();
       const browser = await this.getBrowser();
       let context: BrowserContext | null = null;
@@ -548,6 +553,14 @@ export class BrowserManager {
         }
 
         const html = await page.content();
+        const maxHtmlChars = options.maxHtmlChars ?? this.options.maxHtmlChars ?? 10_000_000;
+        if (html.length > maxHtmlChars) {
+          throw new OpenScrapeError(
+            "TOO_LARGE",
+            `Rendered HTML exceeds the ${maxHtmlChars} character limit`,
+            { details: { htmlChars: html.length, maxHtmlChars } },
+          );
+        }
         const finalUrl = page.url();
         const title = await page.title().catch(() => undefined);
         throwIfAborted(signal);
@@ -616,13 +629,17 @@ export class BrowserManager {
         throw new OpenScrapeError("RENDER_ERROR", `Browser rendering failed: ${message}`, {
           cause: error,
         });
-      } finally {
-        if (onAbort) signal?.removeEventListener("abort", onAbort);
-        if (context) {
-          await context.close().catch(() => undefined);
+        } finally {
+          if (onAbort) signal?.removeEventListener("abort", onAbort);
+          if (context) {
+            await context.close().catch(() => undefined);
+          }
         }
-      }
-    });
+      },
+      // Queued renders honor the caller's abort signal and timeout budget
+      // instead of waiting unbounded behind long-running renders.
+      { signal, queueTimeoutMs: timeout },
+    );
   }
 
   async close(): Promise<void> {

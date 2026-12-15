@@ -332,6 +332,7 @@ export class ScraperService {
           fullPageScreenshot: request.fullPageScreenshot,
           viewport: request.viewport,
           signal,
+          maxHtmlChars: this.options.maxBytes,
         });
         html = rendered.html;
         finalUrl = rendered.finalUrl;
@@ -349,6 +350,9 @@ export class ScraperService {
           warnings.push("JavaScript rendering was required; Playwright was used.");
         }
       } catch (error) {
+        // A caller cancellation (crawl cancel, shutdown, client disconnect)
+        // is never masked by the HTTP fallback below.
+        if (signal?.aborted) throw error;
         if (request.render === "auto" && httpResult && html) {
           warnings.push(
             `Browser rendering failed, returning HTTP-rendered content: ${

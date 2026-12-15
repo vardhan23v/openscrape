@@ -32,6 +32,8 @@
     "docker:down": "docker compose down",
     "release": "node scripts/release.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "benchmark": "node scripts/benchmark.mjs",
+    "benchmark:json": "node --expose-gc scripts/benchmark.mjs --json",
     "test:python": "PYTHONPATH=sdks/python python3 -m unittest discover -s sdks/python/tests",
     "lint:strict": "oxlint --deny-warnings packages apps tests scripts"
   },

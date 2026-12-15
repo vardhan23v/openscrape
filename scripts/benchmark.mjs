@@ -64,17 +64,28 @@ const engine = await createEngine({ config });
 const results = [];
 
 async function timed(name, iterations, fn, concurrency = 1) {
-  const times = Array.from({ length: iterations });
+  const times = [];
+  let succeeded = 0;
+  let failed = 0;
+  const failures = {};
   let next = 0;
   const started = performance.now();
+  const heapBefore = process.memoryUsage().heapUsed;
   const worker = async () => {
     while (true) {
       const index = next;
       next += 1;
       if (index >= iterations) return;
       const start = performance.now();
-      await fn(index);
-      times[index] = performance.now() - start;
+      try {
+        await fn(index);
+        succeeded += 1;
+        times.push(performance.now() - start);
+      } catch (error) {
+        failed += 1;
+        const code = error?.code ?? error?.name ?? "Error";
+        failures[code] = (failures[code] ?? 0) + 1;
+      }
     }
   };
   await Promise.all(
@@ -82,14 +93,28 @@ async function timed(name, iterations, fn, concurrency = 1) {
   );
   const total = performance.now() - started;
   const sorted = [...times].sort((a, b) => a - b);
+  const pct = (p) =>
+    sorted.length === 0
+      ? 0
+      : Math.round(sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)] ?? 0);
   results.push({
     benchmark: name,
     iterations,
+    succeeded,
+    failed,
+    ...(failed > 0 ? { failures } : {}),
     totalMs: Math.round(total),
-    meanMs: Math.round(total / iterations),
-    p50Ms: Math.round(sorted[Math.floor(sorted.length * 0.5)] ?? 0),
-    p95Ms: Math.round(sorted[Math.floor(sorted.length * 0.95)] ?? 0),
+    // Per-request latency over completed ops (not total/iterations, which
+    // understates latency whenever concurrency > 1).
+    meanMs:
+      times.length === 0
+        ? 0
+        : Math.round(times.reduce((sum, value) => sum + value, 0) / times.length),
+    p50Ms: pct(0.5),
+    p95Ms: pct(0.95),
     opsPerSecond: Number((iterations / (total / 1000)).toFixed(1)),
+    heapDeltaMb:
+      Math.round(((process.memoryUsage().heapUsed - heapBefore) / 1024 / 1024) * 10) / 10,
   });
 }
 
@@ -120,7 +145,21 @@ try {
     if (!result.cached) throw new Error("expected cache hit");
   });
 
-  await timed("Browser scrape (JS page)", 3, async () => {
+  await timed("Batch scrape (10 good + 1 blocked port, concurrency 5)", 3, async () => {
+    const urls = [
+      ...Array.from({ length: 10 }, (_, i) => `${base}/page/${i + 1}`),
+      // Port 9 is outside OPENSCRAPE_ALLOWED_PORTS: one deterministic
+      // per-item failure (partial failure must not abort the batch).
+      "http://127.0.0.1:9/down",
+    ];
+    const batch = await engine.batchScrape({ urls, concurrency: 5, formats: ["markdown"], cache: false });
+    const okCount = batch.results.filter((item) => item.success).length;
+    if (batch.results.length !== 11 || okCount !== 10) {
+      throw new Error(`batch partial failure not reported as expected: ${okCount}/11 ok`);
+    }
+  });
+
+  const browserScrape = async () => {
     const result = await engine.scrape({
       url: `${base}/spa`,
       formats: ["markdown"],
@@ -129,7 +168,12 @@ try {
       cache: false,
     });
     if (result.engine !== "browser") throw new Error("expected browser render");
-  });
+  };
+  // First render pays Chromium launch; kept as its own row so steady-state
+  // numbers below are not skewed by it.
+  await timed("Browser scrape (JS page, incl. launch)", 1, browserScrape);
+  await timed("Browser scrape (JS page, repeated x10)", 10, browserScrape);
+  await timed("Browser scrape (JS page, concurrency 2)", 6, browserScrape, 2);
 
   await timed("Crawl 20 pages", 1, async () => {
     const job = await engine.crawl({
@@ -150,9 +194,35 @@ try {
   });
 
   const rssAfter = rssMb();
-  console.table(results);
-  console.log(`RSS before: ${rssBefore} MB, after: ${rssAfter} MB, delta: ${Math.round((rssAfter - rssBefore) * 10) / 10} MB`);
-  console.log("Benchmarks are local-fixture measurements, not a capacity guarantee.");
+  const heapAfterGcMb = (() => {
+    if (typeof global.gc !== "function") return null;
+    global.gc();
+    return Math.round((process.memoryUsage().heapUsed / 1024 / 1024) * 10) / 10;
+  })();
+  if (process.argv.includes("--json")) {
+    console.log(
+      JSON.stringify(
+        {
+          environment: { node: process.version, platform: process.platform, arch: process.arch },
+          results,
+          rssBeforeMb: rssBefore,
+          rssAfterMb: rssAfter,
+          ...(heapAfterGcMb !== null ? { heapAfterGcMb } : {}),
+        },
+        null,
+        2,
+      ),
+    );
+  } else {
+    console.table(results);
+    console.log(`RSS before: ${rssBefore} MB, after: ${rssAfter} MB, delta: ${Math.round((rssAfter - rssBefore) * 10) / 10} MB`);
+    if (heapAfterGcMb !== null) {
+      console.log(
+        `Heap after GC: ${heapAfterGcMb} MB (run with --expose-gc; RSS is a V8 high-water mark, heap-after-GC shows retention)`,
+      );
+    }
+    console.log("Benchmarks are local-fixture measurements, not a capacity guarantee.");
+  }
 } finally {
   await engine.close();
   server.closeAllConnections?.();

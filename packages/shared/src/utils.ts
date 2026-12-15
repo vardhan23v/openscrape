@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { OpenScrapeError } from "./errors.js";
 
 export interface Logger {
   debug(message: string, meta?: Record<string, unknown>): void;
@@ -117,35 +118,90 @@ export async function withRetry<T>(
   throw lastError;
 }
 
+export interface SemaphoreRunOptions {
+  /** Cancels a queued wait (and only the wait — not the running fn). */
+  signal?: AbortSignal;
+  /** Max ms to wait for a slot before rejecting with TIMEOUT. */
+  queueTimeoutMs?: number;
+}
+
+interface SemaphoreWaiter {
+  settled: boolean;
+  grant: () => void;
+}
+
 export class Semaphore {
   private active = 0;
-  private readonly queue: Array<() => void> = [];
+  private readonly queue: SemaphoreWaiter[] = [];
 
   constructor(private readonly limit: number) {
     if (limit < 1) throw new Error("Semaphore limit must be >= 1");
   }
 
-  async acquire(): Promise<() => void> {
+  async acquire(options: SemaphoreRunOptions = {}): Promise<() => void> {
+    const { signal, queueTimeoutMs } = options;
+    if (signal?.aborted) {
+      throw new OpenScrapeError("CANCELLED", "Cancelled while waiting for a concurrency slot");
+    }
     if (this.active < this.limit) {
       this.active += 1;
-      return () => this.release();
+      return this.makeRelease();
     }
-    return new Promise((resolve) => {
-      this.queue.push(() => {
-        this.active += 1;
-        resolve(() => this.release());
-      });
+    return new Promise<() => void>((resolve, reject) => {
+      const waiter: SemaphoreWaiter = { settled: false, grant: () => undefined };
+      const settle = (action: () => void) => {
+        if (waiter.settled) return;
+        waiter.settled = true;
+        const index = this.queue.indexOf(waiter);
+        if (index >= 0) this.queue.splice(index, 1);
+        if (timer) clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+        action();
+      };
+      const onAbort = () =>
+        settle(() =>
+          reject(new OpenScrapeError("CANCELLED", "Cancelled while waiting for a concurrency slot")),
+        );
+      const timer =
+        queueTimeoutMs !== undefined
+          ? setTimeout(
+              () =>
+                settle(() =>
+                  reject(
+                    new OpenScrapeError(
+                      "TIMEOUT",
+                      `Timed out after ${queueTimeoutMs}ms waiting for a concurrency slot`,
+                      { retryable: true },
+                    ),
+                  ),
+                ),
+              queueTimeoutMs,
+            )
+          : undefined;
+      timer?.unref?.();
+      waiter.grant = () =>
+        settle(() => {
+          this.active += 1;
+          resolve(this.makeRelease());
+        });
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.queue.push(waiter);
     });
   }
 
-  private release(): void {
-    this.active -= 1;
-    const next = this.queue.shift();
-    if (next) next();
+  private makeRelease(): () => void {
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.active -= 1;
+      const next = this.queue.shift();
+      if (next) next.grant();
+    };
   }
 
-  async run<T>(fn: () => Promise<T>): Promise<T> {
-    const release = await this.acquire();
+  async run<T>(fn: () => Promise<T>, options: SemaphoreRunOptions = {}): Promise<T> {
+    const release = await this.acquire(options);
     try {
       return await fn();
     } finally {
@@ -154,9 +210,11 @@ export class Semaphore {
   }
 }
 
-export function createLimiter(concurrency: number): <T>(fn: () => Promise<T>) => Promise<T> {
+export function createLimiter(
+  concurrency: number,
+): <T>(fn: () => Promise<T>, options?: SemaphoreRunOptions) => Promise<T> {
   const semaphore = new Semaphore(concurrency);
-  return (fn) => semaphore.run(fn);
+  return (fn, options) => semaphore.run(fn, options);
 }
 
 export class PerDomainLimiter {
@@ -164,13 +222,13 @@ export class PerDomainLimiter {
 
   constructor(private readonly perDomain: number) {}
 
-  run<T>(domain: string, fn: () => Promise<T>): Promise<T> {
+  run<T>(domain: string, fn: () => Promise<T>, options?: SemaphoreRunOptions): Promise<T> {
     let semaphore = this.semaphores.get(domain);
     if (!semaphore) {
       semaphore = new Semaphore(this.perDomain);
       this.semaphores.set(domain, semaphore);
     }
-    return semaphore.run(fn);
+    return semaphore.run(fn, options);
   }
 }
 

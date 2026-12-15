@@ -488,6 +488,26 @@ export async function startFixtureServer(): Promise<FixtureServer> {
       case "/slow":
         setTimeout(() => html(200, page("Slow Page", `<p>${LONG_TEXT}</p>`)), 100);
         return;
+      case "/slow-render":
+        // 2.5s response delay: holds a browser concurrency slot long enough
+        // to queue behind (reliability tests).
+        setTimeout(() => html(200, page("Slow Render", `<p>${LONG_TEXT}</p>`)), 2500);
+        return;
+      case "/shell-slow-nav": {
+        // HTTP scrapes send x-http-scrape and get the shell instantly;
+        // browser navigations (no custom headers) are delayed 2.5s, giving
+        // cancellation tests a deterministic in-flight render window.
+        const shell = `<!doctype html><html><head><title>Shell Fixture</title></head><body>
+          <div id="app">Loading...</div>
+          <script>setTimeout(function(){document.getElementById('app').innerHTML='<article><h1>Rendered Shell</h1><p>${LONG_TEXT}</p></article>';},150);</script>
+          </body></html>`;
+        if (req.headers["x-http-scrape"]) html(200, shell);
+        else setTimeout(() => html(200, shell), 2500);
+        return;
+      }
+      case "/huge-dom":
+        html(200, page("Huge DOM", `<p>${"x".repeat(300_000)}</p>`));
+        return;
       default:
         html(404, page("Not Found", "<p>Nothing here.</p>"));
     }
