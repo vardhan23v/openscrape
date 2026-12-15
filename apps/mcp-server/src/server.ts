@@ -4,6 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
+import { TtlLruCache } from "./cache.js";
 import { BrowserManager, createBrowserManager } from "@openscrape/browser";
 import { crawlSite, discoverSitemapEntries, type DocumentFetcher } from "@openscrape/crawler";
 import { createExtractorService } from "@openscrape/extractor";
@@ -68,6 +69,10 @@ export interface McpServerOptions {
   browser?: BrowserManager;
   defaultTimeoutMs?: number;
   maxContentChars?: number;
+  /** In-memory scrape cache TTL in ms (0 = disabled, default). Env: OPENSCRAPE_CACHE_TTL_MS. */
+  cacheTtlMs?: number;
+  /** Max cached scrape entries (default 100). Env: OPENSCRAPE_CACHE_MAX_ENTRIES. */
+  cacheMaxEntries?: number;
 }
 
 export interface McpServerBundle {
@@ -268,8 +273,22 @@ interface ScrapeInput {
   scrollDelayMs?: number;
 }
 
+type ScrapeSuccess = {
+  success: true;
+  url: string;
+  title: string;
+  status: number;
+  content: string;
+  links: string[];
+  metadata: Record<string, unknown>;
+  retrievedAt: string;
+  untrusted: true;
+};
+
+type ScrapeCache = TtlLruCache<ScrapeSuccess>;
+
 async function scrapeOne(
-  ctx: { browser: BrowserManager; scraper: ScraperService },
+  ctx: { browser: BrowserManager; scraper: ScraperService; cache?: ScrapeCache | null },
   input: ScrapeInput,
   maxContentChars: number,
 ) {
@@ -282,6 +301,29 @@ async function scrapeOne(
   let networkIdleTimedOut: boolean | undefined;
   try {
     await validateUrlForFetch(input.url);
+
+    const cacheKey = ctx.cache
+      ? JSON.stringify([
+          input.url,
+          format,
+          input.waitUntil ?? "",
+          input.selector ?? "",
+          input.selectorTimeoutMs ?? 0,
+          input.includeLinks ?? false,
+          input.scrollToBottom ?? false,
+          input.maxScrolls ?? 0,
+          input.scrollDelayMs ?? 0,
+          timeoutMs,
+        ])
+      : null;
+    if (cacheKey) {
+      const hit = ctx.cache?.get(cacheKey);
+      if (hit?.success) {
+        const clone = structuredClone(hit);
+        (clone.metadata as Record<string, unknown>).cacheHit = true;
+        return clone;
+      }
+    }
 
     let content: string;
     let title = "";
@@ -445,7 +487,7 @@ async function scrapeOne(
 
     const { content: capped, truncated } = capContent(content, maxContentChars);
 
-    return {
+    const outcome = {
       success: true as const,
       url: finalUrl,
       title,
@@ -470,6 +512,8 @@ async function scrapeOne(
       retrievedAt: new Date().toISOString(),
       untrusted: true as const,
     };
+    if (cacheKey) ctx.cache?.set(cacheKey, structuredClone(outcome));
+    return outcome;
   } catch (error) {
     const failure = errorResult(input.url, error);
     const diagnostics = {
@@ -485,7 +529,7 @@ async function scrapeOne(
   }
 }
 
-type ScrapeOutcome = Awaited<ReturnType<typeof scrapeOne>>;
+type ScrapeOutcome = ScrapeSuccess | ReturnType<typeof errorResult>;
 
 /* ------------------------------------------------------------------ */
 /* MCP server                                                          */
@@ -505,7 +549,17 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
   const scraper = createScraper(browser);
   const extractor = createExtractorService();
   const maxContentChars = options.maxContentChars ?? DEFAULT_MAX_CONTENT_CHARS;
-  const ctx = { browser, scraper };
+  const cacheTtlMs = options.cacheTtlMs ?? envNumber("OPENSCRAPE_CACHE_TTL_MS", 0, 0, 600_000);
+  const cacheMaxEntries =
+    options.cacheMaxEntries ?? envNumber("OPENSCRAPE_CACHE_MAX_ENTRIES", 100, 0, 1000);
+  const scrapeCache =
+    cacheTtlMs > 0 && cacheMaxEntries > 0
+      ? new TtlLruCache<ScrapeSuccess>({
+          maxEntries: cacheMaxEntries,
+          ttlMs: cacheTtlMs,
+        })
+      : null;
+  const ctx = { browser, scraper, cache: scrapeCache };
   const fetchDocument: DocumentFetcher = (url, fetchOptions) =>
     scraper.fetchDocument(url, fetchOptions);
 

@@ -102,6 +102,19 @@ opencode mcp list   # expect: ✓ openscrape  connected
 
 Claude Code: `claude mcp add openscrape -- node /absolute/path/to/openscrape/apps/mcp-server/dist/index.js`
 
+## Optional in-memory cache (off by default)
+
+Repeated identical scrapes can be served from a bounded in-memory
+TTL/LRU cache — no disk or database persistence:
+
+```bash
+OPENSCRAPE_CACHE_TTL_MS=60000 OPENSCRAPE_CACHE_MAX_ENTRIES=100 node apps/mcp-server/dist/index.js
+```
+
+Disabled when `OPENSCRAPE_CACHE_TTL_MS` is unset/0. Cache hits return the
+stored outcome with `metadata.cacheHit: true` (original `retrievedAt`
+preserved); different URLs/formats/selectors/timeouts are different keys.
+
 ## Optional HTTP transport
 
 Stateless Streamable HTTP on loopback, no authentication (for remote MCP

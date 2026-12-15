@@ -283,6 +283,12 @@ Optional, non-secret environment variables for the MCP server:
 `OPENSCRAPE_MCP_HOST`, `OPENSCRAPE_MCP_PORT`. None are credentials; all have
 sane defaults.
 
+Optional in-memory scrape cache (disabled by default): set
+`OPENSCRAPE_CACHE_TTL_MS` (e.g. `60000`) and optionally
+`OPENSCRAPE_CACHE_MAX_ENTRIES` (default 100) to skip re-fetching identical
+scrape requests within the TTL window. Bounded LRU, memory-only — hits are
+reported as `metadata.cacheHit: true`; nothing is written to disk.
+
 ## Uninstallation
 
 Remove the `openscrape` entry from your agent's MCP configuration, then
