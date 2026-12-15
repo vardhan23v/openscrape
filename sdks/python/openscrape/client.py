@@ -241,6 +241,26 @@ class OpenScrape:
 
     browserAction = browser_action
 
+    def metadata(self, url: Union[str, Mapping[str, Any]], **options: Any) -> Dict[str, Any]:
+        body = {"url": url} if isinstance(url, str) else dict(url)
+        body.update(options)
+        return self._request("POST", "/v1/metadata", body)
+
+    extract_metadata = metadata
+
+    def sitemap(self, url: Union[str, Mapping[str, Any]], **options: Any) -> Dict[str, Any]:
+        body = {"url": url} if isinstance(url, str) else dict(url)
+        body.update(options)
+        return self._request("POST", "/v1/sitemap", body)
+
+    get_sitemap = sitemap
+
+    # Spec-named aliases (same REST contracts).
+    scrape_url = scrape
+    crawl_website = crawl
+    extract_structured = extract
+    capture_screenshot = screenshot
+
     def health(self) -> Dict[str, Any]:
         return self._request("GET", "/v1/health")
 

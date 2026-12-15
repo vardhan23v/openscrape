@@ -22,10 +22,12 @@ import {
   ExtractRequestSchema,
   LinksRequestSchema,
   MapRequestSchema,
+  MetadataRequestSchema,
   OpenScrapeError,
   ScrapeRequestSchema,
   ScreenshotRequestSchema,
   SearchRequestSchema,
+  SitemapRequestSchema,
   toOpenScrapeError,
   type Logger,
 } from "@openscrape/shared";
@@ -422,6 +424,16 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
     },
   );
 
+  // Hyphenated alias of /v1/batch/scrape (same contract, hidden from docs).
+  app.post<{ Body: unknown }>(
+    "/v1/batch-scrape",
+    { schema: { hide: true } },
+    async (request) => {
+      const input = parseWith(BatchScrapeRequestSchema, request.body);
+      return ok(await engine.batchScrape(input));
+    },
+  );
+
   app.post<{ Body: unknown }>(
     "/v1/scrape",
     {
@@ -677,6 +689,91 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
     async (request) => {
       const input = parseWith(ScreenshotRequestSchema, request.body);
       return ok(await engine.takeScreenshot(input));
+    },
+  );
+
+  app.post<{ Body: unknown }>(
+    "/v1/metadata",
+    {
+      schema: withSchema(MetadataRequestSchema, {
+        tags: ["scrape"],
+        summary: "Extract page metadata",
+        operationId: "metadata",
+        description:
+          "Fetches a page and returns lightweight metadata: title, description, canonical URL, language, author, favicon, Open Graph image, keywords, and timestamps when present.",
+      }),
+    },
+    async (request) => {
+      const input = parseWith(MetadataRequestSchema, request.body);
+      const parsed = parseWith(ScrapeRequestSchema, {
+        url: input.url,
+        timeoutMs: input.timeoutMs,
+        respectRobotsTxt: input.respectRobotsTxt,
+      });
+      const result = await engine.scrape({
+        ...parsed,
+        formats: ["markdown"],
+        includeLinks: false,
+        includeImages: false,
+        cache: false,
+      });
+      const md = result.metadata ?? {};
+      const data: Record<string, unknown> = {
+        url: result.finalUrl,
+        requestedUrl: input.url,
+        finalUrl: result.finalUrl,
+        title: result.title ?? md.title,
+        description: result.description ?? md.description,
+        canonicalUrl: result.canonicalUrl ?? md.canonicalUrl,
+        language: result.language ?? md.language,
+        author: result.author ?? md.author,
+        publishedAt: result.publishedAt ?? md.publishedAt,
+        siteName: md.siteName,
+        faviconUrl: result.favicon ?? md.favicon,
+        ogImage: md.ogImage,
+        keywords: md.keywords,
+        robots: md.robots,
+        status: result.statusCode,
+        contentType: result.contentType,
+        retrievedAt: new Date().toISOString(),
+        untrusted: true,
+      };
+      for (const key of Object.keys(data)) {
+        if (data[key] === undefined) delete data[key];
+      }
+      return ok(data);
+    },
+  );
+
+  app.post<{ Body: unknown }>(
+    "/v1/sitemap",
+    {
+      schema: withSchema(SitemapRequestSchema, {
+        tags: ["map"],
+        summary: "Get a site's sitemap URLs",
+        operationId: "sitemap",
+        description:
+          "Discovers sitemaps (robots.txt directives, /sitemap.xml, sitemap indexes) and returns the URLs they contain.",
+      }),
+    },
+    async (request) => {
+      const input = parseWith(SitemapRequestSchema, request.body);
+      const result = await engine.map({
+        url: input.url,
+        limit: input.limit,
+        includeSitemaps: true,
+        timeoutMs: input.timeoutMs,
+      });
+      return ok({
+        url: input.url,
+        finalUrl: result.finalUrl,
+        sitemaps: result.sitemaps,
+        entries: result.urls,
+        count: result.total,
+        warnings: result.warnings,
+        retrievedAt: new Date().toISOString(),
+        untrusted: true,
+      });
     },
   );
 

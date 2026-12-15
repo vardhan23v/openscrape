@@ -12,3 +12,4 @@ release/
 *.tgz
 .vercel
 a11y-audit-raw.json
+__pycache__/

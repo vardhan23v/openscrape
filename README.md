@@ -295,6 +295,14 @@ rm -rf ~/Library/Caches/ms-playwright   # macOS; ~/.cache/ms-playwright on Linux
 
 Nothing else is installed system-wide, and no accounts or keys exist to revoke.
 
+## Integrations
+
+One engine, every agent: MCP (stdio/HTTP), REST API, CLI, and official
+TypeScript + Python SDKs — plus thin adapters for LangChain, CrewAI,
+LlamaIndex, AutoGen and Google ADK. See
+[docs/integrations.md](docs/integrations.md) for the compatibility matrix
+and per-platform setup.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

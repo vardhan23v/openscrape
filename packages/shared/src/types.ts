@@ -613,6 +613,52 @@ export interface LinksRequestInput {
   includeExternal?: boolean;
 }
 
+export interface MetadataResult {
+  success: boolean;
+  url: string;
+  requestedUrl: string;
+  finalUrl: string;
+  title?: string;
+  description?: string;
+  canonicalUrl?: string;
+  language?: string;
+  author?: string;
+  publishedAt?: string;
+  siteName?: string;
+  faviconUrl?: string;
+  ogImage?: string;
+  keywords?: string[];
+  robots?: string;
+  status?: number;
+  contentType?: string;
+  retrievedAt: string;
+  untrusted: true;
+}
+
+export interface MetadataRequestInput {
+  url: string;
+  timeoutMs?: number;
+  respectRobotsTxt?: boolean;
+}
+
+export interface SitemapResult {
+  success: boolean;
+  url: string;
+  finalUrl: string;
+  sitemaps: string[];
+  entries: MappedUrl[];
+  count: number;
+  warnings: string[];
+  retrievedAt: string;
+  untrusted: true;
+}
+
+export interface SitemapRequestInput {
+  url: string;
+  limit?: number;
+  timeoutMs?: number;
+}
+
 export interface ScreenshotResponse {
   success: boolean;
   url: string;

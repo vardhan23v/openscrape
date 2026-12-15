@@ -216,6 +216,114 @@ pnpm dev
           </div>
         </div>
       </section>
+      <section class="section" id="integrations">
+        <div class="wrap split">
+          <div class="split-copy">
+            <span class="section-index">05 / Integrations</span>
+            <h2>One engine. Every agent. Every application.</h2>
+            <p>
+              The same core powers MCP, REST, the CLI and the official
+              TypeScript and Python SDKs — pick the interface your stack
+              already speaks. No API keys against a local instance.
+            </p>
+            <ul class="checklist">
+              <li>MCP over stdio for Claude Code, Cursor, Windsurf, Cline, OpenCode — and ChatGPT via the optional tunnel.</li>
+              <li>REST with OpenAPI 3.1 + Swagger UI for any HTTP client or browser app.</li>
+              <li>Typed SDKs for TypeScript and Python; thin adapters for LangChain, CrewAI, LlamaIndex, AutoGen and Google ADK.</li>
+              <li>Set <code>OPENSCRAPE_API_KEYS</code> before exposing a REST instance publicly.</li>
+            </ul>
+            <p class="split-note">
+              <a class="link-arrow" href="/docs/mcp.html">MCP guide <span class="arrow">→</span></a>
+              <a class="link-arrow" href="/docs/sdks.html">SDKs &amp; CLI <span class="arrow">→</span></a>
+            </p>
+          </div>
+
+          <div class="code-shell" data-tabs>
+            <div class="code-tabs" role="tablist" aria-label="Integration examples">
+              <button class="code-tab" role="tab" id="tab-pg-mcp" aria-controls="panel-pg-mcp" aria-selected="true" tabindex="0">MCP</button>
+              <button class="code-tab" role="tab" id="tab-pg-rest" aria-controls="panel-pg-rest" aria-selected="false" tabindex="-1">REST</button>
+              <button class="code-tab" role="tab" id="tab-pg-ts" aria-controls="panel-pg-ts" aria-selected="false" tabindex="-1">TypeScript</button>
+              <button class="code-tab" role="tab" id="tab-pg-py" aria-controls="panel-pg-py" aria-selected="false" tabindex="-1">Python</button>
+              <button class="code-tab" role="tab" id="tab-pg-cli" aria-controls="panel-pg-cli" aria-selected="false" tabindex="-1">CLI</button>
+            </div>
+
+            <div class="code-panel active" role="tabpanel" id="panel-pg-mcp" aria-labelledby="tab-pg-mcp">
+              <div class="code-label">
+                <span class="lang">MCP · stdio (any MCP client)</span>
+                <button class="copy-btn" type="button" data-copy="#code-pg-mcp">Copy</button>
+              </div>
+              <div class="code-block">
+                <pre id="code-pg-mcp" tabindex="0"><code># OpenCode
+opencode mcp add openscrape --global -- node /absolute/path/to/openscrape/apps/mcp-server/dist/index.js
+
+# Claude Code
+claude mcp add openscrape -- node /absolute/path/to/openscrape/apps/mcp-server/dist/index.js
+
+# Generic stdio clients (Claude Desktop, Cursor, Windsurf, Cline):
+# { "mcpServers": { "openscrape": { "command": "node", "args": ["/absolute/path/to/openscrape/apps/mcp-server/dist/index.js"] } } }</code></pre>
+              </div>
+            </div>
+
+            <div class="code-panel" role="tabpanel" id="panel-pg-rest" aria-labelledby="tab-pg-rest" hidden>
+              <div class="code-label">
+                <span class="lang">REST · /v1</span>
+                <button class="copy-btn" type="button" data-copy="#code-pg-rest">Copy</button>
+              </div>
+              <div class="code-block">
+                <pre id="code-pg-rest" tabindex="0"><code>curl -s http://localhost:3000/v1/scrape \
+  -H 'content-type: application/json' \
+  -d '{"url":"https://example.com","formats":["markdown"]}'
+
+curl -s http://localhost:3000/v1/metadata \
+  -H 'content-type: application/json' -d '{"url":"https://example.com"}'</code></pre>
+              </div>
+            </div>
+
+            <div class="code-panel" role="tabpanel" id="panel-pg-ts" aria-labelledby="tab-pg-ts" hidden>
+              <div class="code-label">
+                <span class="lang">TypeScript · @openscrape/sdk</span>
+                <button class="copy-btn" type="button" data-copy="#code-pg-ts">Copy</button>
+              </div>
+              <div class="code-block">
+                <pre id="code-pg-ts" tabindex="0"><code>import { OpenScrapeClient } from "@openscrape/sdk";
+
+const client = new OpenScrapeClient({ baseUrl: "http://localhost:3000" });
+const page = await client.scrapeUrl("https://example.com");
+const meta = await client.extractMetadata("https://example.com");
+console.log(page.markdown, meta.title);</code></pre>
+              </div>
+            </div>
+
+            <div class="code-panel" role="tabpanel" id="panel-pg-py" aria-labelledby="tab-pg-py" hidden>
+              <div class="code-label">
+                <span class="lang">Python · openscrape</span>
+                <button class="copy-btn" type="button" data-copy="#code-pg-py">Copy</button>
+              </div>
+              <div class="code-block">
+                <pre id="code-pg-py" tabindex="0"><code>from openscrape import OpenScrape
+
+client = OpenScrape("http://localhost:3000")
+page = client.scrape_url("https://example.com")
+meta = client.metadata("https://example.com")
+print(page["markdown"], meta["title"])</code></pre>
+              </div>
+            </div>
+
+            <div class="code-panel" role="tabpanel" id="panel-pg-cli" aria-labelledby="tab-pg-cli" hidden>
+              <div class="code-label">
+                <span class="lang">CLI</span>
+                <button class="copy-btn" type="button" data-copy="#code-pg-cli">Copy</button>
+              </div>
+              <div class="code-block">
+                <pre id="code-pg-cli" tabindex="0"><code>openscrape scrape https://example.com
+openscrape metadata https://example.com
+openscrape sitemap https://example.com --limit 50
+openscrape screenshot https://example.com --full-page -o shot.png</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="footer">
