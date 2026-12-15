@@ -48,7 +48,15 @@ export interface ApiServer {
   close(): Promise<void>;
 }
 
-const PUBLIC_PATHS = new Set(["/", "/health", "/v1/health", "/openapi.json"]);
+const PUBLIC_PATHS = new Set([
+  "/",
+  "/health",
+  "/v1/health",
+  "/ready",
+  "/v1/ready",
+  "/v1/version",
+  "/openapi.json",
+]);
 
 function isPublicPath(url: string): boolean {
   const path = url.split("?")[0] ?? url;

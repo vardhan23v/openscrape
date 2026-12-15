@@ -1,4 +1,5 @@
-import { createServer, type Server as HttpServer } from "node:http";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
 import * as cheerio from "cheerio";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -73,6 +74,30 @@ export interface McpServerOptions {
   cacheTtlMs?: number;
   /** Max cached scrape entries (default 100). Env: OPENSCRAPE_CACHE_MAX_ENTRIES. */
   cacheMaxEntries?: number;
+  /** Shared cache instance (HTTP mode: one per listener, not per request). */
+  scrapeCache?: ScrapeCache | null;
+}
+
+function envCsv(name: string): string[] {
+  const raw = process.env[name];
+  if (!raw) return [];
+  return raw.split(",").map((v) => v.trim()).filter(Boolean);
+}
+
+function envBool(name: string, fallback: boolean): boolean {
+  const raw = process.env[name];
+  if (raw === undefined) return fallback;
+  return ["1", "true", "yes", "on"].includes(raw.toLowerCase());
+}
+
+function resolveScrapeCache(options: McpServerOptions): ScrapeCache | null {
+  if (options.scrapeCache !== undefined) return options.scrapeCache;
+  const cacheTtlMs = options.cacheTtlMs ?? envNumber("OPENSCRAPE_CACHE_TTL_MS", 0, 0, 600_000);
+  const cacheMaxEntries =
+    options.cacheMaxEntries ?? envNumber("OPENSCRAPE_CACHE_MAX_ENTRIES", 100, 0, 1000);
+  return cacheTtlMs > 0 && cacheMaxEntries > 0
+    ? new TtlLruCache<ScrapeSuccess>({ maxEntries: cacheMaxEntries, ttlMs: cacheTtlMs })
+    : null;
 }
 
 export interface McpServerBundle {
@@ -273,7 +298,7 @@ interface ScrapeInput {
   scrollDelayMs?: number;
 }
 
-type ScrapeSuccess = {
+export type ScrapeSuccess = {
   success: true;
   url: string;
   title: string;
@@ -549,17 +574,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
   const scraper = createScraper(browser);
   const extractor = createExtractorService();
   const maxContentChars = options.maxContentChars ?? DEFAULT_MAX_CONTENT_CHARS;
-  const cacheTtlMs = options.cacheTtlMs ?? envNumber("OPENSCRAPE_CACHE_TTL_MS", 0, 0, 600_000);
-  const cacheMaxEntries =
-    options.cacheMaxEntries ?? envNumber("OPENSCRAPE_CACHE_MAX_ENTRIES", 100, 0, 1000);
-  const scrapeCache =
-    cacheTtlMs > 0 && cacheMaxEntries > 0
-      ? new TtlLruCache<ScrapeSuccess>({
-          maxEntries: cacheMaxEntries,
-          ttlMs: cacheTtlMs,
-        })
-      : null;
-  const ctx = { browser, scraper, cache: scrapeCache };
+  const ctx = { browser, scraper, cache: resolveScrapeCache(options) };
   const fetchDocument: DocumentFetcher = (url, fetchOptions) =>
     scraper.fetchDocument(url, fetchOptions);
 
@@ -1153,10 +1168,17 @@ export async function runMcpServer(options: McpServerOptions = {}): Promise<void
   if (process.env.OPENSCRAPE_MCP_TRANSPORT === "http") {
     const http = await startHttpMcpServer(options);
     process.stderr.write(
-      `OpenScrape MCP HTTP listening on http://${http.host}:${http.port}/mcp (loopback, no authentication)\n`,
+      `OpenScrape MCP HTTP listening on http://${http.host}:${http.port}/mcp\n`,
     );
+    let shuttingDown = false;
     const shutdown = () => {
-      void http.close().then(() => process.exit(0));
+      if (shuttingDown) process.exit(1);
+      shuttingDown = true;
+      const force = setTimeout(() => process.exit(1), 15_000);
+      void http.close().then(() => {
+        clearTimeout(force);
+        process.exit(0);
+      });
     };
     process.on("SIGINT", shutdown);
     process.on("SIGTERM", shutdown);
@@ -1169,43 +1191,282 @@ export async function runMcpServer(options: McpServerOptions = {}): Promise<void
   await bundle.server.connect(transport);
   process.stderr.write(`OpenScrape MCP server listening on stdio (${TOOL_NAMES.length} tools)\n`);
 
+  let shuttingDown = false;
   const shutdown = () => {
-    void bundle.close().then(() => process.exit(0));
+    if (shuttingDown) process.exit(1);
+    shuttingDown = true;
+    const force = setTimeout(() => process.exit(1), 15_000);
+    void bundle.close().then(() => {
+      clearTimeout(force);
+      process.exit(0);
+    });
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 }
 
+export interface HttpMcpServerOptions extends McpServerOptions {
+  host?: string;
+  port?: number;
+  /** API keys for /mcp (env: OPENSCRAPE_API_KEYS). Empty = loopback-only open listener. */
+  apiKeys?: string[];
+  /** Explicit opt-in to a non-loopback listener without keys (env: OPENSCRAPE_ALLOW_UNAUTHENTICATED). */
+  allowUnauthenticated?: boolean;
+  /** Host-header allowlist, enables SDK DNS-rebinding protection (env: OPENSCRAPE_MCP_ALLOWED_HOSTS). */
+  allowedHosts?: string[];
+  /** Origin allowlist for CORS + SDK validation (env: OPENSCRAPE_MCP_ALLOWED_ORIGINS). */
+  allowedOrigins?: string[];
+  /** Requests per rate-limit window per client IP (env: OPENSCRAPE_MCP_RATE_LIMIT_MAX, 0 disables). */
+  rateLimitMax?: number;
+  rateLimitWindowMs?: number;
+  /** Max POST body bytes for /mcp (env: OPENSCRAPE_MCP_MAX_BODY_BYTES). */
+  maxBodyBytes?: number;
+  /** Trust cf-connecting-ip/x-forwarded-for for rate limiting (env: OPENSCRAPE_TRUST_PROXY). */
+  trustProxy?: boolean;
+}
+
+function isLoopbackHost(host: string): boolean {
+  return host === "127.0.0.1" || host === "::1" || host === "localhost";
+}
+
+function keyMatches(candidate: string, provided: string): boolean {
+  // Hash first so timingSafeEqual never leaks key length.
+  return timingSafeEqual(
+    createHash("sha256").update(candidate).digest(),
+    createHash("sha256").update(provided).digest(),
+  );
+}
+
+function gatewayLog(record: Record<string, unknown>): void {
+  // Structured one-line JSON to stderr (stdout is JSON-RPC on stdio only;
+  // HTTP mode may log anywhere). Never logs bodies, headers, keys, or URLs
+  // beyond the route path.
+  process.stderr.write(`${JSON.stringify({ ts: new Date().toISOString(), service: "openscrape-mcp", ...record })}\n`);
+}
+
 export async function startHttpMcpServer(
-  options: McpServerOptions = {},
+  options: HttpMcpServerOptions = {},
 ): Promise<HttpMcpServer> {
-  const host = process.env.OPENSCRAPE_MCP_HOST || "127.0.0.1";
-  const port = envNumber("OPENSCRAPE_MCP_PORT", 3333, 0, 65535);
+  const host = options.host ?? process.env.OPENSCRAPE_MCP_HOST ?? "127.0.0.1";
+  const port = options.port ?? envNumber("OPENSCRAPE_MCP_PORT", 3333, 0, 65535);
+  const apiKeys =
+    options.apiKeys ?? envCsv("OPENSCRAPE_API_KEYS").concat(envCsv("OPENSCRAPE_API_KEY"));
+  const authRequired = apiKeys.length > 0;
+  if (!authRequired && envBool("OPENSCRAPE_REQUIRE_AUTH", false) && options.apiKeys === undefined) {
+    throw new Error("OPENSCRAPE_REQUIRE_AUTH=true requires at least one OPENSCRAPE_API_KEYS value");
+  }
+  const allowUnauthenticated =
+    options.allowUnauthenticated ?? envBool("OPENSCRAPE_ALLOW_UNAUTHENTICATED", false);
+  if (!authRequired && !allowUnauthenticated && !isLoopbackHost(host)) {
+    throw new Error(
+      `Refusing to listen on ${host} without authentication. Set OPENSCRAPE_API_KEYS, ` +
+        "or set OPENSCRAPE_ALLOW_UNAUTHENTICATED=true to explicitly opt in.",
+    );
+  }
+  const allowedHosts = options.allowedHosts ?? envCsv("OPENSCRAPE_MCP_ALLOWED_HOSTS");
+  const allowedOrigins = options.allowedOrigins ?? envCsv("OPENSCRAPE_MCP_ALLOWED_ORIGINS");
+  const rateLimitMax =
+    options.rateLimitMax ?? envNumber("OPENSCRAPE_MCP_RATE_LIMIT_MAX", 120, 0, 1_000_000);
+  const rateLimitWindowMs =
+    options.rateLimitWindowMs ?? envNumber("OPENSCRAPE_MCP_RATE_LIMIT_WINDOW_MS", 60_000, 1000, 86_400_000);
+  const maxBodyBytes =
+    options.maxBodyBytes ?? envNumber("OPENSCRAPE_MCP_MAX_BODY_BYTES", 2 * 1024 * 1024, 1024, 64 * 1024 * 1024);
+  const trustProxy = options.trustProxy ?? envBool("OPENSCRAPE_TRUST_PROXY", false);
+
   const browser = options.browser ?? createBrowserFromEnv();
+  // One shared cache per listener (HTTP mode builds a fresh tool bundle per
+  // request; without this the cache would reset on every call).
+  const sharedCache = resolveScrapeCache(options);
+
+  const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+  const rateLimited = (key: string): number => {
+    if (rateLimitMax === 0) return 0;
+    const now = Date.now();
+    if (rateBuckets.size > 10_000) {
+      for (const [k, v] of rateBuckets) if (v.resetAt <= now) rateBuckets.delete(k);
+    }
+    const bucket = rateBuckets.get(key);
+    if (!bucket || bucket.resetAt <= now) {
+      rateBuckets.set(key, { count: 1, resetAt: now + rateLimitWindowMs });
+      return 0;
+    }
+    bucket.count += 1;
+    return bucket.count > rateLimitMax ? Math.ceil((bucket.resetAt - now) / 1000) : 0;
+  };
+
+  const clientIp = (req: IncomingMessage): string => {
+    if (trustProxy) {
+      const cf = req.headers["cf-connecting-ip"];
+      if (typeof cf === "string" && cf) return cf;
+      const forwarded = req.headers["x-forwarded-for"];
+      if (typeof forwarded === "string" && forwarded) return forwarded.split(",")[0]!.trim();
+    }
+    return req.socket.remoteAddress ?? "unknown";
+  };
+
+  const sendJson = (res: ServerResponse, status: number, body: unknown, extra?: Record<string, string>) => {
+    res.writeHead(status, { "content-type": "application/json", ...extra });
+    res.end(JSON.stringify(body));
+  };
+
+  const readBody = async (req: IncomingMessage): Promise<unknown> => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of req) {
+      const buf = chunk as Buffer;
+      total += buf.length;
+      if (total > maxBodyBytes) throw new Error("PAYLOAD_TOO_LARGE");
+      chunks.push(buf);
+    }
+    const text = Buffer.concat(chunks).toString("utf8");
+    return text ? JSON.parse(text) : undefined;
+  };
 
   const httpServer = createServer(async (req, res) => {
+    const requestId = randomUUID();
+    const startedAt = Date.now();
     const requestUrl = new URL(req.url ?? "/", "http://127.0.0.1");
-    if (requestUrl.pathname === "/health") {
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify({
+    const route = requestUrl.pathname;
+    res.setHeader("x-request-id", requestId);
+    res.on("finish", () => {
+      gatewayLog({
+        level: res.statusCode >= 500 ? "error" : "info",
+        msg: "mcp_http_request",
+        requestId,
+        method: req.method ?? "GET",
+        route,
+        status: res.statusCode,
+        durationMs: Date.now() - startedAt,
+      });
+    });
+
+    // CORS: reflect only allowlisted origins; no allowlist => no CORS headers.
+    const origin = req.headers.origin;
+    const originAllowed =
+      typeof origin === "string" &&
+      (allowedOrigins.includes(origin) || allowedOrigins.includes("*"));
+    if (originAllowed) {
+      res.setHeader("access-control-allow-origin", origin);
+      res.setHeader("vary", "Origin");
+      res.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
+      res.setHeader("access-control-allow-headers", "content-type, accept, authorization, x-api-key, mcp-session-id, mcp-protocol-version");
+      res.setHeader("access-control-expose-headers", "mcp-session-id");
+    }
+    if (req.method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    if (route === "/health" || route === "/ready" || route === "/version") {
+      if (req.method !== "GET") {
+        sendJson(res, 405, { error: { code: "METHOD_NOT_ALLOWED", message: "Use GET" } }, { allow: "GET" });
+        return;
+      }
+      if (route === "/version") {
+        sendJson(res, 200, {
           success: true,
-          data: { status: "ok", version: VERSION, tools: [...TOOL_NAMES] },
-        }),
+          data: { name: "openscrape", version: VERSION, transport: "streamable-http", toolCount: TOOL_NAMES.length, node: process.version },
+        });
+        return;
+      }
+      const browserAvailable = browser.available;
+      const browserError = browser.available ? null : browser.getLastError();
+      if (route === "/health") {
+        sendJson(res, 200, {
+          success: true,
+          data: { status: "ok", version: VERSION, tools: [...TOOL_NAMES], browserAvailable },
+        });
+        return;
+      }
+      // Ready = listener up and browser not in a failed-launch state.
+      // Chromium launches lazily, so "no launch yet" is ready.
+      const ready = browserAvailable || browserError === null;
+      sendJson(
+        res,
+        ready ? 200 : 503,
+        {
+          success: ready,
+          data: {
+            status: ready ? "ready" : "not-ready",
+            version: VERSION,
+            browserAvailable,
+            authRequired,
+            ...(browserError ? { browserError: browserError.split("\n")[0]!.slice(0, 200) } : {}),
+          },
+        },
       );
       return;
     }
-    if (requestUrl.pathname !== "/mcp") {
-      res.writeHead(404, { "content-type": "application/json" });
-      res.end(JSON.stringify({ error: "Not found" }));
+
+    if (route !== "/mcp") {
+      sendJson(res, 404, { error: { code: "NOT_FOUND", message: "Not found" } });
       return;
     }
+
+    if (authRequired) {
+      const authorization = req.headers.authorization;
+      const provided =
+        (authorization?.startsWith("Bearer ") || authorization?.startsWith("bearer ")
+          ? authorization.slice(7).trim()
+          : undefined) ??
+        (typeof req.headers["x-api-key"] === "string" ? req.headers["x-api-key"] : undefined);
+      if (!provided || !apiKeys.some((candidate) => keyMatches(candidate, provided))) {
+        sendJson(
+          res,
+          401,
+          { jsonrpc: "2.0", id: null, error: { code: -32001, message: "Unauthorized: a valid API key is required" } },
+          { "www-authenticate": 'Bearer realm="openscrape"' },
+        );
+        return;
+      }
+    }
+
+    const retryAfter = rateLimited(clientIp(req));
+    if (retryAfter > 0) {
+      sendJson(
+        res,
+        429,
+        { jsonrpc: "2.0", id: null, error: { code: -32029, message: "Rate limit exceeded" } },
+        { "retry-after": String(retryAfter) },
+      );
+      return;
+    }
+
+    let parsedBody: unknown;
+    if (req.method === "POST") {
+      try {
+        parsedBody = await readBody(req);
+      } catch (error) {
+        const tooLarge = error instanceof Error && error.message === "PAYLOAD_TOO_LARGE";
+        sendJson(
+          res,
+          tooLarge ? 413 : 400,
+          {
+            jsonrpc: "2.0",
+            id: null,
+            error: {
+              code: tooLarge ? -32013 : -32700,
+              message: tooLarge ? `Request body exceeds ${maxBodyBytes} bytes` : "Parse error: invalid JSON body",
+            },
+          },
+        );
+        req.destroy();
+        return;
+      }
+    }
+
     // Stateless Streamable HTTP: one short-lived server+transport per request,
     // all sharing the single local browser/scraper (nothing persisted).
-    const bundle = createMcpServer({ ...options, browser });
+    const bundle = createMcpServer({ ...options, browser, scrapeCache: sharedCache });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
+      ...(allowedHosts.length > 0 ? { allowedHosts } : {}),
+      ...(allowedOrigins.length > 0 ? { allowedOrigins } : {}),
+      ...(allowedHosts.length > 0 || allowedOrigins.length > 0
+        ? { enableDnsRebindingProtection: true }
+        : {}),
     });
     res.on("close", () => {
       void transport.close().catch(() => undefined);
@@ -1213,14 +1474,25 @@ export async function startHttpMcpServer(
     });
     try {
       await bundle.server.connect(transport);
-      await transport.handleRequest(req, res);
-    } catch {
+      await transport.handleRequest(req, res, parsedBody);
+    } catch (error) {
+      gatewayLog({
+        level: "error",
+        msg: "mcp_http_handler_error",
+        requestId,
+        error: error instanceof Error ? error.message.split("\n")[0]!.slice(0, 300) : String(error),
+      });
       if (!res.headersSent) {
-        res.writeHead(500, { "content-type": "application/json" });
+        sendJson(res, 500, { jsonrpc: "2.0", id: null, error: { code: -32603, message: "Internal server error" } });
+      } else if (!res.writableEnded) {
+        res.end();
       }
-      res.end(JSON.stringify({ error: "Internal server error" }));
     }
   });
+
+  httpServer.headersTimeout = 20_000;
+  httpServer.requestTimeout = 180_000;
+  httpServer.keepAliveTimeout = 5_000;
 
   await new Promise<void>((resolveListen, rejectListen) => {
     httpServer.once("error", rejectListen);
@@ -1237,9 +1509,13 @@ export async function startHttpMcpServer(
     close: async () => {
       if (closed) return;
       closed = true;
+      const force = setTimeout(() => httpServer.closeAllConnections(), 10_000);
+      force.unref();
+      httpServer.closeIdleConnections();
       await new Promise<void>((resolveClose) => {
         httpServer.close(() => resolveClose());
       });
+      clearTimeout(force);
       await browser.close().catch(() => undefined);
     },
   };

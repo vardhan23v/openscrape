@@ -47,6 +47,6 @@ USER pwuser
 EXPOSE 3000 3333
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.OPENSCRAPE_PORT||3000)+'/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+  CMD node -e "const mcp=process.env.OPENSCRAPE_MCP_TRANSPORT==='http';const u=mcp?'http://127.0.0.1:'+(process.env.OPENSCRAPE_MCP_PORT||3333)+'/health':'http://127.0.0.1:'+(process.env.OPENSCRAPE_PORT||3000)+'/v1/health';fetch(u).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
 
 CMD ["node", "apps/api/dist/index.js"]

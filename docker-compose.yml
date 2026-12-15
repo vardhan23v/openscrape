@@ -48,8 +48,11 @@ services:
       context: .
       dockerfile: docker/Dockerfile
     command: ["node", "apps/mcp-server/dist/index.js"]
+    # Loopback on the host by default: reach it via a reverse proxy or
+    # Cloudflare Tunnel, not directly. Override with OPENSCRAPE_MCP_BIND=0.0.0.0
+    # only behind your own authenticated gateway.
     ports:
-      - "${OPENSCRAPE_MCP_PORT:-3333}:3333"
+      - "${OPENSCRAPE_MCP_BIND:-127.0.0.1}:${OPENSCRAPE_MCP_PORT:-3333}:3333"
     env_file:
       - path: .env
         required: false
@@ -57,21 +60,13 @@ services:
       OPENSCRAPE_MCP_TRANSPORT: http
       OPENSCRAPE_MCP_HOST: 0.0.0.0
       OPENSCRAPE_MCP_PORT: 3333
+      # The slim MCP server enforces these keys on /mcp (it is stateless and
+      # uses no database, queue, or storage — those env vars do not apply).
       OPENSCRAPE_API_KEYS: ${OPENSCRAPE_API_KEYS:?Set OPENSCRAPE_API_KEYS to a long random value}
-      OPENSCRAPE_REQUIRE_AUTH: "true"
-      OPENSCRAPE_DATA_DIR: /data
-      # Share the API database so MCP crawl/status tools observe API crawls.
-      OPENSCRAPE_SQLITE_PATH: /data/openscrape.db
-      OPENSCRAPE_STORAGE: ${OPENSCRAPE_STORAGE:-sqlite}
-      OPENSCRAPE_DATABASE_URL: ${OPENSCRAPE_DATABASE_URL:-}
-      OPENSCRAPE_QUEUE: ${OPENSCRAPE_QUEUE:-local}
-      OPENSCRAPE_REDIS_URL: ${OPENSCRAPE_REDIS_URL:-}
-      OPENSCRAPE_LOG_PRETTY: "false"
-    volumes:
-      - openscrape-data:/data
-    depends_on:
-      api:
-        condition: service_healthy
+      OPENSCRAPE_MCP_ALLOWED_HOSTS: ${OPENSCRAPE_MCP_ALLOWED_HOSTS:-}
+      OPENSCRAPE_MCP_ALLOWED_ORIGINS: ${OPENSCRAPE_MCP_ALLOWED_ORIGINS:-}
+      OPENSCRAPE_MCP_RATE_LIMIT_MAX: ${OPENSCRAPE_MCP_RATE_LIMIT_MAX:-120}
+      OPENSCRAPE_TRUST_PROXY: ${OPENSCRAPE_TRUST_PROXY:-false}
     restart: unless-stopped
     healthcheck:
       test:

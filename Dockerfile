@@ -40,4 +40,7 @@ RUN chown -R pwuser:pwuser /app
 USER pwuser
 
 # Default: MCP server over stdio (transport env unset).
+# For remote Streamable HTTP instead:
+#   docker run -e OPENSCRAPE_MCP_TRANSPORT=http -e OPENSCRAPE_API_KEYS=… -p 127.0.0.1:3333:3333 …
+EXPOSE 3333
 CMD ["node", "apps/mcp-server/dist/index.js"]
