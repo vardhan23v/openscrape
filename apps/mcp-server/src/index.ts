@@ -4,7 +4,13 @@ import { pathToFileURL } from "node:url";
 import { runMcpServer } from "./server.js";
 
 export { createMcpServer, runMcpServer, startHttpMcpServer } from "./server.js";
-export type { HttpMcpServer, McpServerBundle, McpServerOptions } from "./server.js";
+export type {
+  HttpMcpServer,
+  HttpMcpServerOptions,
+  McpServerBundle,
+  McpServerOptions,
+  ScrapeSuccess,
+} from "./server.js";
 
 const invokedDirectly =
   process.argv[1] !== undefined &&

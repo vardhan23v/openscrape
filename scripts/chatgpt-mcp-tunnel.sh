@@ -164,7 +164,8 @@ cat <<EOF
 
  WARNING: this URL is public and has NO authentication. Anyone with
  the link can use this proxy. Keep this terminal open for the session
- and press Ctrl+C when you are finished.
+ and press Ctrl+C when you are finished. For a stable, authenticated
+ endpoint (named tunnel + API key), follow docs/remote-access.md.
 
  Logs: $MCP_LOG
        $CF_LOG

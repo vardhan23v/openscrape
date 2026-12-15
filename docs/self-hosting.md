@@ -9,13 +9,17 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Both containers bind `0.0.0.0` inside the container and require the same
-`OPENSCRAPE_API_KEYS` value. Put a reverse proxy in front for TLS.
+Both containers require the same `OPENSCRAPE_API_KEYS` value (the MCP
+server enforces it on `/mcp`; probes stay public). Put TLS and a reverse
+proxy or tunnel in front — the MCP port publishes on host loopback by
+default. See [remote-access.md](remote-access.md) for the gateway,
+Cloudflare Tunnel, and client-configuration guide.
 
 Services:
 
 - `api` — REST API on `:3000`, SQLite volume at `/data`.
-- `mcp` — MCP Streamable HTTP on `:3333/mcp`.
+- `mcp` — MCP Streamable HTTP on `:3333/mcp`, stateless (no volume, no
+  dependency on the API container).
 - `postgres` — optional, profile `postgres`.
 - `redis` — optional, profile `redis`.
 
@@ -45,6 +49,10 @@ The API and MCP server are separate processes. Run the MCP HTTP server if remote
 ```bash
 OPENSCRAPE_MCP_TRANSPORT=http OPENSCRAPE_API_KEYS=... node apps/mcp-server/dist/index.js
 ```
+
+With keys set, `/mcp` requires the bearer/`x-api-key` credential; without
+them the listener must stay on loopback. `/health`, `/ready`, and
+`/version` are public probes on both transports.
 
 ## Reverse proxy
 

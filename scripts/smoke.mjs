@@ -229,6 +229,11 @@ async function checkMcpHttp() {
 
   try {
     await waitFor(`${base}/health`);
+    const ready = await (await fetch(`${base}/ready`)).json();
+    if (ready.data?.status !== "ready") throw new Error(`MCP HTTP /ready not ready: ${JSON.stringify(ready)}`);
+    const version = await (await fetch(`${base}/version`)).json();
+    if (version.data?.transport !== "streamable-http") throw new Error(`MCP HTTP /version unexpected: ${JSON.stringify(version)}`);
+    ok("MCP HTTP /ready + /version");
     const initResponse = await fetch(`${base}/mcp`, {
       method: "POST",
       headers,

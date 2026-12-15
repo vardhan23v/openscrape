@@ -289,6 +289,18 @@ Optional in-memory scrape cache (disabled by default): set
 scrape requests within the TTL window. Bounded LRU, memory-only — hits are
 reported as `metadata.cacheHit: true`; nothing is written to disk.
 
+## Remote MCP & deployment
+
+The HTTP transport is a small authenticated gateway: set
+`OPENSCRAPE_API_KEYS` and `/mcp` requires a bearer/`x-api-key` credential
+(`/health`, `/ready`, `/version` stay public), with rate limiting,
+request-size caps, CORS/host allowlists, and structured logs; a
+non-loopback listener without keys refuses to start. Docker Compose and
+Cloudflare Tunnel (stable hostname) deployment, plus per-client config
+for ChatGPT, Claude, Cursor, Windsurf, Cline, and OpenCode, are covered
+in [docs/remote-access.md](docs/remote-access.md) — note the public
+hostname activates only once the domain's DNS delegation completes.
+
 ## Uninstallation
 
 Remove the `openscrape` entry from your agent's MCP configuration, then

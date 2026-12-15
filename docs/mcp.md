@@ -117,16 +117,24 @@ preserved); different URLs/formats/selectors/timeouts are different keys.
 
 ## Optional HTTP transport
 
-Stateless Streamable HTTP on loopback, no authentication (for remote MCP
-clients such as ChatGPT behind a tunnel):
+Stateless Streamable HTTP on loopback by default (for remote MCP clients
+such as ChatGPT behind a tunnel):
 
 ```bash
 OPENSCRAPE_MCP_TRANSPORT=http OPENSCRAPE_MCP_PORT=3333 node apps/mcp-server/dist/index.js
 ```
 
-Endpoints: `POST /mcp`, `GET /health`. The listener binds `127.0.0.1` by
-default (`OPENSCRAPE_MCP_HOST`); never expose it directly on a public
-interface.
+Endpoints: `POST /mcp`, `GET /health`, `GET /ready`, `GET /version`
+(probes are public). The listener binds `127.0.0.1` by default
+(`OPENSCRAPE_MCP_HOST`); never expose it directly on a public interface.
+
+For remote deployments the listener is a small gateway: set
+`OPENSCRAPE_API_KEYS` and `/mcp` requires `Authorization: Bearer <key>` or
+`x-api-key: <key>` (probes stay public); a non-loopback bind without keys
+refuses to start. Rate limiting, body-size cap, CORS/host allowlists, and
+structured request logs are configurable too. Full guide (Docker,
+Cloudflare named tunnel, client configs, verification):
+[remote-access.md](remote-access.md).
 
 ## ChatGPT (optional, separate)
 

@@ -52,6 +52,8 @@ the loopback HTTP transport through a free Cloudflare quick tunnel, then
 add the printed `https://…trycloudflare.com/mcp` URL as a custom MCP
 server with **No authentication**. The URL is public and ephemeral —
 personal testing only; see [mcp.md](mcp.md#chatgpt-optional-separate).
+For a stable remote endpoint (named tunnel + API-key gateway, Docker,
+client configs), see [remote-access.md](remote-access.md).
 
 ## 3. REST API / CLI / SDKs (retained packages)
 
