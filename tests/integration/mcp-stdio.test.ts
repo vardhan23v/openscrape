@@ -30,16 +30,22 @@ afterAll(async () => {
 });
 
 describe("MCP stdio transport (zero-config)", () => {
-  it("initializes and lists exactly seven tools", async () => {
+  it("initializes and lists exactly thirteen tools", async () => {
     expect(client.getServerVersion()?.name).toBe("openscrape");
     const tools = await client.listTools();
     expect(tools.tools.map((tool) => tool.name).sort()).toEqual([
       "batch_scrape",
       "capture_screenshot",
       "crawl_website",
+      "extract_forms",
+      "extract_media",
       "extract_metadata",
+      "extract_page_outline",
       "extract_structured",
+      "get_page_links",
+      "get_robots_txt",
       "get_sitemap",
+      "inspect_url",
       "scrape_url",
     ]);
   });
