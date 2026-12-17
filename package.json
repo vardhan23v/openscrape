@@ -41,7 +41,7 @@
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^26.6.12",
-    "bullmq": "^6.7.13",
+    "bullmq": "^6.7.14",
     "ioredis": "^6.1.1",
     "oxlint": "^1.97.0",
     "tsup": "^9.0.0",

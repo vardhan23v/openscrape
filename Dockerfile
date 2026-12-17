@@ -4,7 +4,7 @@
 # run the MCP server over stdio for introspection (initialize/tools-list).
 # The full REST API image lives in docker/Dockerfile.
 
-FROM mcr.microsoft.com/playwright:v1.65.2-noble AS build
+FROM mcr.microsoft.com/playwright:v1.66.0-noble AS build
 
 USER root
 
@@ -24,7 +24,7 @@ COPY scripts ./scripts
 RUN pnpm install --frozen-lockfile
 RUN pnpm build
 
-FROM mcr.microsoft.com/playwright:v1.65.2-noble AS runtime
+FROM mcr.microsoft.com/playwright:v1.66.0-noble AS runtime
 
 USER root
 
