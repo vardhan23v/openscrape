@@ -20,7 +20,7 @@ describe("MCP HTTP transport (optional loopback mode)", () => {
     const res = await fetch(`${baseUrl}/health`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as { data: { tools: string[] } };
-    expect(body.data.tools).toEqual(["scrape_url","batch_scrape","crawl_website","extract_structured","get_sitemap","extract_metadata","capture_screenshot"]);
+    expect(body.data.tools).toEqual(["scrape_url","batch_scrape","crawl_website","extract_structured","get_sitemap","extract_metadata","get_page_links","extract_page_outline","get_robots_txt","inspect_url","extract_forms","extract_media","capture_screenshot"]);
   });
 
   it("answers initialize and tools/list over Streamable HTTP", async () => {
@@ -57,9 +57,15 @@ describe("MCP HTTP transport (optional loopback mode)", () => {
       "batch_scrape",
       "capture_screenshot",
       "crawl_website",
+      "extract_forms",
+      "extract_media",
       "extract_metadata",
+      "extract_page_outline",
       "extract_structured",
+      "get_page_links",
+      "get_robots_txt",
       "get_sitemap",
+      "inspect_url",
       "scrape_url",
     ]);
   }, 60_000);

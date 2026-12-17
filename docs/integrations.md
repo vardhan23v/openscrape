@@ -30,7 +30,7 @@ itself is not a repo dependency, so it is syntax-checked only.
 
 | Platform / interface | Status | Notes |
 | --- | --- | --- |
-| MCP over stdio (OpenCode) | **Verified** | `opencode mcp add …`, 7 tools; integration + stdio tests |
+| MCP over stdio (OpenCode) | **Verified** | `opencode mcp add …`, 13 tools; integration + stdio tests |
 | MCP over stdio (Claude Code, Claude Desktop, Cursor, Windsurf, Cline) | **Verified config format** | Same stdio server; copy-paste configs in [`examples/mcp`](../examples/mcp) |
 | MCP Streamable HTTP (loopback) | **Verified** | Stateless, no auth; `OPENSCRAPE_MCP_TRANSPORT=http` |
 | ChatGPT (remote MCP plugin) | **Verified locally** | Via `pnpm chatgpt:mcp` tunnel script; plugin registration is manual in ChatGPT (URL must be updated when the tunnel restarts) |

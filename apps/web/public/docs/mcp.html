@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="OpenScrape MCP server guide: seven HTTP-first tools (scrape, batch, crawl, structured extraction, sitemap, metadata, screenshot), stateless stdio transport, no API keys, optional loopback HTTP and ChatGPT notes." />
+    <meta name="description" content="OpenScrape MCP server guide: thirteen HTTP-first tools (scrape, batch, crawl, structured extraction, sitemap, metadata, links, outline, robots, inspect, forms, media, screenshot), stateless stdio transport, no API keys, optional loopback HTTP and ChatGPT notes." />
     <title>MCP server — OpenScrape Docs</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -15,7 +15,7 @@
     <link rel="canonical" href="https://openscrape-two.vercel.app/docs/mcp" />
     <meta property="og:type"        content="article" />
     <meta property="og:title"       content="MCP server — OpenScrape Docs" />
-    <meta property="og:description" content="OpenScrape MCP server guide: seven HTTP-first tools (scrape, batch, crawl, structured extraction, sitemap, metadata, screenshot), stateless stdio transport, no API keys, optional loopback HTTP and ChatGPT notes." />
+    <meta property="og:description" content="OpenScrape MCP server guide: thirteen HTTP-first tools (scrape, batch, crawl, structured extraction, sitemap, metadata, links, outline, robots, inspect, forms, media, screenshot), stateless stdio transport, no API keys, optional loopback HTTP and ChatGPT notes." />
     <meta property="og:url"         content="https://openscrape-two.vercel.app/docs/mcp" />
     <meta property="og:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
     <meta property="og:image:width" content="1200" />
@@ -25,7 +25,7 @@
     <meta name="twitter:card"        content="summary_large_image" />
     <meta name="twitter:site"        content="@openscrape" />
     <meta name="twitter:title"       content="MCP server — OpenScrape Docs" />
-    <meta name="twitter:description" content="OpenScrape MCP server guide: seven HTTP-first tools (scrape, batch, crawl, structured extraction, sitemap, metadata, screenshot), stateless stdio transport, no API keys, optional loopback HTTP and ChatGPT notes." />
+    <meta name="twitter:description" content="OpenScrape MCP server guide: thirteen HTTP-first tools (scrape, batch, crawl, structured extraction, sitemap, metadata, links, outline, robots, inspect, forms, media, screenshot), stateless stdio transport, no API keys, optional loopback HTTP and ChatGPT notes." />
     <meta name="twitter:image"       content="https://openscrape-two.vercel.app/og-image.svg" />
   </head>
   <body>
@@ -129,6 +129,12 @@
                   <tr><td><code>extract_structured</code></td><td>Extract JSON fields from one page via a JSON Schema and/or prompt. Deterministic (JSON-LD + heuristics) — no LLM. Explicit error when required fields can't be extracted.</td></tr>
                   <tr><td><code>get_sitemap</code></td><td>Discover and parse sitemap(s) — robots.txt directives, <code>/sitemap.xml</code>, sitemap indexes — and return the URLs found.</td></tr>
                   <tr><td><code>extract_metadata</code></td><td>Title, description, canonical URL, Open Graph/Twitter tags, favicon, language, published/modified timestamps when present.</td></tr>
+                  <tr><td><code>get_page_links</code></td><td>Normalized, de-duplicated links with anchor text and internal/external scope filter and limit.</td></tr>
+                  <tr><td><code>extract_page_outline</code></td><td>Heading outline (levels, text, anchor ids) without body content; max_level and limit.</td></tr>
+                  <tr><td><code>get_robots_txt</code></td><td>robots.txt text (size-capped) with parsed Sitemap directives and exists flag.</td></tr>
+                  <tr><td><code>inspect_url</code></td><td>Network preflight: final URL, status, redirects, safe headers, content type/size, robots allowance — no body.</td></tr>
+                  <tr><td><code>extract_forms</code></td><td>Form fields (name, type, required, label) with absolute action/method; values never returned, never submitted.</td></tr>
+                  <tr><td><code>extract_media</code></td><td>Image/video/audio URLs (srcset, picture sources, video poster), absolute and de-duplicated.</td></tr>
                   <tr><td><code>capture_screenshot</code></td><td>Optional PNG screenshot via the local browser (viewport, or <code>full_page</code>; custom <code>viewport_width</code>/<code>viewport_height</code> with validated ranges). Ordinary scraping never launches a browser for this.</td></tr>
                 </tbody>
               </table>
@@ -226,7 +232,7 @@ node apps/mcp-server/dist/index.js</code></pre>
               <dt>Endpoint</dt>
               <dd><code>http://127.0.0.1:3333/mcp</code></dd>
               <dt>Health</dt>
-              <dd><code>http://127.0.0.1:3333/health</code> → <code>{ "status": "ok", "tools": ["scrape_url", "batch_scrape", "crawl_website", "extract_structured", "get_sitemap", "extract_metadata", "capture_screenshot"] }</code></dd>
+              <dd><code>http://127.0.0.1:3333/health</code> → <code>{ "status": "ok", "tools": ["scrape_url", "batch_scrape", "crawl_website", "extract_structured", "get_sitemap", "extract_metadata", "get_page_links", "extract_page_outline", "get_robots_txt", "inspect_url", "extract_forms", "extract_media", "capture_screenshot"] }</code></dd>
               <dt>Auth</dt>
               <dd>None. The listener binds loopback by default (<code>OPENSCRAPE_MCP_HOST</code>); never expose it directly on a public interface.</dd>
               <dt>Sessions</dt>
@@ -329,7 +335,7 @@ a local Playwright Chromium on this machine and returns clean extracted
 content. It needs **no API keys, no paid services, no database, and no
 `.env` file**.
 
-## Tools (seven)
+## Tools (thirteen)
 
 - `scrape_url` — scrape one URL (HTTP-first, browser fallback)
 - `batch_scrape` — scrape up to 10 URLs in one call
@@ -337,6 +343,12 @@ content. It needs **no API keys, no paid services, no database, and no
 - `extract_structured` — JSON-schema fields, deterministic (no LLM)
 - `get_sitemap` — discover/parse sitemap URLs
 - `extract_metadata` — title/description/OG/favicon/language
+- `get_page_links` — normalized links with internal/external filter
+- `extract_page_outline` — heading levels/ids without body content
+- `get_robots_txt` — robots.txt text + Sitemap directives
+- `inspect_url` — status/redirects/headers/robots preflight, no body
+- `extract_forms` — form fields described (values never returned, never submitted)
+- `extract_media` — image/video/audio URLs (srcset, picture, poster)
 - `capture_screenshot` — optional PNG snapshot via local browser
 
 If these tools are missing, follow **Setup** below before trying to scrape.
@@ -384,7 +396,7 @@ entry point `/absolute/path/to/openscrape/apps/mcp-server/dist/index.js`):
   agent loads it automatically in future sessions.
 
 Reload MCP / start a new session if your agent requires it, then verify:
-`tools/list` must show the seven tools above, and one
+`tools/list` must show the thirteen tools above, and one
 verification scrape of `https://example.com` must succeed (status 200,
 title “Example Domain”, `engine: &quot;playwright&quot;`, `untrusted: true`).
 
@@ -403,7 +415,7 @@ server* → name `OpenScrape`, URL = printed `/mcp` address, Authentication
 in a new chat. Warn the user: quick-tunnel URLs are public, ephemeral
 (change every restart), and unauthenticated — keep sessions short and
 stop the script (`Ctrl+C`) when done. Verify before registering:
-`curl https://YOUR-TUNNEL/health` must return 200 listing the seven tools.
+`curl https://YOUR-TUNNEL/health` must return 200 listing the thirteen tools.
 
 Never ask the user for an API key. OpenScrape needs none, in any path.
 
@@ -500,7 +512,7 @@ fetches fresh content and discards it.
               Tested in-repo with the official MCP SDK client over a real stdio
               subprocess (with a scrubbed, zero-config environment), an
               in-memory transport, and stateless Streamable HTTP on loopback.
-              Covered: initialize, <code>tools/list</code> (the seven tools),
+              Covered: initialize, <code>tools/list</code> (the thirteen tools),
               <code>tools/call</code> success and structured errors, invalid
               arguments, blocked private destinations, and stdout/stderr
               stream hygiene.

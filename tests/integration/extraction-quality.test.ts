@@ -115,11 +115,12 @@ describe("metadata og:image", () => {
   });
 });
 
-// MCP's built-in scraper only allows ports 80/443 (SSRF policy), so tool
-// calls against the loopback fixture are BLOCKED_URL by design — the same
-// behavior mcp.test.ts pins for scrape_url. The og:image absolutization
-// the MCP metadata tool reuses is covered at package level above.
-describe("MCP tools against loopback fixture (blocked by SSRF policy)", () => {
+// MCP's built-in HTTP scraper only allows ports 80/443 (SSRF policy), so
+// against the loopback fixture the tool falls back to the test browser
+// manager (which explicitly allows the fixture port) — production
+// managers block there too and the original BLOCKED_URL is rethrown
+// (pinned at package level above and by mcp.test.ts for scrape_url).
+describe("MCP tools against loopback fixture (browser fallback)", () => {
   let fixture: FixtureServer;
   let browser: BrowserManager;
   let bundle: McpServerBundle;
@@ -155,9 +156,10 @@ describe("MCP tools against loopback fixture (blocked by SSRF policy)", () => {
     return JSON.parse(content[0]!.text!) as Record<string, any>;
   }
 
-  it("extract_metadata is BLOCKED_URL for a non-standard loopback port", async () => {
+  it("extract_metadata absolutizes og:image via the fallback path", async () => {
     const out = await callTool("extract_metadata", { url: `${fixture.baseUrl}/rich-article` });
-    expect(out.success).toBe(false);
-    expect(out.error?.code).toBe("BLOCKED_URL");
+    expect(out.success).toBe(true);
+    expect(out.openGraph?.image).toBe(`${fixture.baseUrl}/rich.jpg`);
+    expect(out.title).toBeTruthy();
   }, 60_000);
 });
