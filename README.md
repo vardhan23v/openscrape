@@ -26,7 +26,7 @@ AI Agent → OpenScrape MCP → Local Playwright → Website → Clean content
   <a href="https://openscrape-two.vercel.app"><img src="assets/website-screenshot.png" alt="OpenScrape website — turn the open web into clean context" width="900" /></a>
 </p>
 
-It exposes **seven tools**:
+It exposes **thirteen tools**:
 
 | Tool | Purpose |
 | --- | --- |
@@ -36,6 +36,12 @@ It exposes **seven tools**:
 | `extract_structured` | Extract JSON fields via a JSON Schema (deterministic, no LLM) |
 | `get_sitemap` | Discover and parse a site's sitemap(s) |
 | `extract_metadata` | Title, description, OG/Twitter tags, favicon, language |
+| `get_page_links` | List a page's normalized links (internal/external filter) |
+| `extract_page_outline` | Heading outline (levels/ids) without body content |
+| `get_robots_txt` | Fetch robots.txt + parsed Sitemap directives |
+| `inspect_url` | Network preflight: status, redirects, headers, robots check |
+| `extract_forms` | Describe form fields (never values, never submitted) |
+| `extract_media` | Images, video (poster), and audio URLs |
 | `capture_screenshot` | PNG screenshot via the local browser (optional) |
 
 One job, done well: fetch fresh web content on demand and return it —

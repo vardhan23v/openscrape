@@ -50,6 +50,50 @@ sitemap indexes): `url`, `limit` (default 500), `timeout`.
 Twitter Card tags, favicon URL, language, published/modified timestamps
 when present.
 
+### `get_page_links`
+
+`url`, `scope` (`all` default / `internal` / `external`), `limit`
+(default 500, max 5000), `timeout` → absolute, normalized
+(tracking-parameter-stripped), de-duplicated links with anchor text and
+`internal` flags, plus `count`/`returned`/`truncated`. Fragment-only
+links are excluded. (REST equivalent: `POST /v1/links`.)
+
+### `extract_page_outline`
+
+`url`, `max_level` (1–6, default 6), `limit` (default 200), `timeout` →
+heading outline (`level`, `text`, `id` when present) without body
+content — cheap structure discovery before scraping.
+
+### `get_robots_txt`
+
+`url` (any URL on the site), `timeout` → the site's `robots.txt` text
+(SSRF-validated fetch, 512 KB cap, returned text capped at 32 KB),
+parsed `sitemaps` directives, HTTP `status`, and `exists`
+(`false` when the site has no robots.txt).
+
+### `inspect_url`
+
+`url`, `check_robots` (default true), `timeout` → network preflight
+without body content: `finalUrl` after redirects, `status`, `engine`,
+`contentType`, `byteLength`, redirect chain, allowlisted safe headers
+(content-type/length, server, etag, last-modified, cache-control,
+location), `title`/`description`/`canonicalUrl`/`language`, and
+`robotsAllowed` (omitted when `check_robots: false`).
+
+### `extract_forms`
+
+`url`, `timeout` → forms (max 20) with absolute `action`, `method`,
+and fields (max 100/form): `name`, `type`, `required`, associated
+`label` text, `placeholder`. Field **values are never returned**
+(hidden/CSRF values included) and forms are never submitted.
+
+### `extract_media`
+
+`url`, `kinds` (`image`/`video`/`audio`, default all), `limit`
+(default 500, max 2000), `timeout` → absolute, de-duplicated media
+URLs: images (incl. `srcset`/`picture` sources, `alt` and dimensions
+when present in markup), videos (with `poster` when present), audio.
+
 ### `capture_screenshot` (optional)
 
 `url`, `timeout`, `full_page`, `viewport_width`/`viewport_height`

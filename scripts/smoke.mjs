@@ -15,7 +15,7 @@ const checks = [];
 
 // Keep in sync with the tool registrations in apps/mcp-server/src/server.ts
 // (HTTP-first slim server: scrape/batch/crawl/extract/sitemap/metadata/screenshot).
-const EXPECTED_MCP_TOOLS = ["batch_scrape", "capture_screenshot", "crawl_website", "extract_metadata", "extract_structured", "get_sitemap", "scrape_url"].sort();
+const EXPECTED_MCP_TOOLS = ["batch_scrape", "capture_screenshot", "crawl_website", "extract_forms", "extract_media", "extract_metadata", "extract_page_outline", "extract_structured", "get_page_links", "get_robots_txt", "get_sitemap", "inspect_url", "scrape_url"].sort();
 
 function ok(name, detail = "") {
   checks.push({ name, detail });

@@ -514,6 +514,71 @@ export async function startFixtureServer(): Promise<FixtureServer> {
           </body></html>`,
         );
         return;
+      case "/links-page":
+        html(
+          200,
+          page(
+            "Links Page",
+            `<p>${LONG_TEXT}</p>
+             <p><a href="/about">About internal</a>
+             <a href="/about?utm_source=fixture">About tracked duplicate</a>
+             <a href="https://external.example.com/page">External page</a>
+             <a href="//cdn.example.com/asset">Protocol relative</a>
+             <a href="#fragment">Fragment only</a></p>`,
+          ),
+        );
+        return;
+      case "/outline-page":
+        html(
+          200,
+          page(
+            "Outline Page",
+            `<p>${LONG_TEXT}</p>
+             <h1 id="main-heading">Main Heading</h1>
+             <h2>Section One</h2>
+             <h3>Subsection</h3>
+             <h2>Section Two</h2>
+             <h4>Deep Detail</h4>
+             <h2></h2>`,
+          ),
+        );
+        return;
+      case "/forms-page":
+        html(
+          200,
+          page(
+            "Forms Page",
+            `<p>${LONG_TEXT}</p>
+             <form name="signup" method="post" action="/submit-signup">
+               <label for="email">Email address</label>
+               <input id="email" name="email" type="email" required>
+               <label>Password <input name="password" type="password" required></label>
+               <input type="hidden" name="csrf_token" value="do-not-leak-me">
+               <input name="query" type="text" placeholder="Search..." aria-label="Search query">
+               <select name="plan"><option>Pro</option></select>
+               <textarea name="notes"></textarea>
+               <input type="submit" name="go" value="Sign up">
+             </form>
+             <form action="https://external.example.com/lead" method="get">
+               <input name="lead_email" type="email">
+             </form>`,
+          ),
+        );
+        return;
+      case "/media-page":
+        html(
+          200,
+          page(
+            "Media Page",
+            `<p>${LONG_TEXT}</p>
+             <img src="/media/photo.jpg" alt="A photo" width="640" height="480">
+             <img srcset="/media/srcset.jpg 1x" alt="Srcset photo">
+             <picture><source srcset="/media/picture.jpg"><img src="/media/fallback.jpg" alt="Fallback"></picture>
+             <video poster="/media/poster.jpg" src="/media/clip.mp4"></video>
+             <audio src="/media/sound.mp3"></audio>`,
+          ),
+        );
+        return;
       case "/slow-render":
         // 2.5s response delay: holds a browser concurrency slot long enough
         // to queue behind (reliability tests).
