@@ -35,7 +35,7 @@ a local Playwright Chromium on this machine and returns clean extracted
 content. It needs **no API keys, no paid services, no database, and no
 `.env` file**.
 
-## Tools (thirteen)
+## Tools (fourteen)
 
 - `scrape_url` — scrape one URL (HTTP-first, browser fallback)
 - `batch_scrape` — scrape up to 10 URLs in one call
@@ -49,6 +49,7 @@ content. It needs **no API keys, no paid services, no database, and no
 - `inspect_url` — status/redirects/headers/robots preflight, no body
 - `extract_forms` — form fields described (values never returned, never submitted)
 - `extract_media` — image/video/audio URLs (srcset, picture, poster)
+- `youtube_trending` — YouTube Trending videos by region (structured data/DOM, honest empty states)
 - `capture_screenshot` — optional PNG snapshot via local browser
 
 If these tools are missing, follow **Setup** below before trying to scrape.
@@ -96,7 +97,7 @@ entry point `/absolute/path/to/openscrape/apps/mcp-server/dist/index.js`):
   agent loads it automatically in future sessions.
 
 Reload MCP / start a new session if your agent requires it, then verify:
-`tools/list` must show the thirteen tools above, and one
+`tools/list` must show the fourteen tools above, and one
 verification scrape of `https://example.com` must succeed (status 200,
 title “Example Domain”, `engine: "playwright"`, `untrusted: true`).
 
@@ -115,7 +116,7 @@ server* → name `OpenScrape`, URL = printed `/mcp` address, Authentication
 in a new chat. Warn the user: quick-tunnel URLs are public, ephemeral
 (change every restart), and unauthenticated — keep sessions short and
 stop the script (`Ctrl+C`) when done. Verify before registering:
-`curl https://YOUR-TUNNEL/health` must return 200 listing the thirteen tools.
+`curl https://YOUR-TUNNEL/health` must return 200 listing the fourteen tools.
 
 Never ask the user for an API key. OpenScrape needs none, in any path.
 

@@ -18,7 +18,10 @@ gracefully instead of failing); `selector` extracts the first CSS match
 content (stops when page height stabilizes); `include_links`; `format`
 (`markdown` default, `text`, `html`); `timeout` ms. Responses carry
 diagnostics (`fallbackReason`, `navigationStrategy`, `selectorFound`,
-`scrollIterations`, `durationMs`, `retrievalEngine`, `retrievedAt`).
+`scrollIterations`, `durationMs`, `retrievalEngine`, `retrievedAt`, and
+browser `pageState` flags — `consentWall`, `loginRequired`,
+`captchaChallenge`, `unavailable` — when a browser rendered the page;
+detection only, walls are never bypassed).
 
 ### `batch_scrape`
 
@@ -93,6 +96,25 @@ and fields (max 100/form): `name`, `type`, `required`, associated
 (default 500, max 2000), `timeout` → absolute, de-duplicated media
 URLs: images (incl. `srcset`/`picture` sources, `alt` and dimensions
 when present in markup), videos (with `poster` when present), audio.
+
+### `youtube_trending`
+
+`region` (two-letter code, e.g. `US`/`DE`/`JP`), `limit` (default 20,
+max 50), `category`, `include_metadata` (default true), `timeout` →
+videos from YouTube's public Trending page: `videoId`, `title`, `url`,
+`channelName`/`channelUrl`, `thumbnailUrl`, `description`,
+`viewCountText`, `publishedText` — each included only when the page
+provides it. Parsed from the page's `ytInitialData` structured data
+first, DOM fallback second, merged by video ID. `metadata` reports the
+parse `source`, `engine`, `missingFields` counts, and browser
+`pageState` when rendered. `category` values other than `default`
+return a warning (the public page serves one default feed).
+**Known live limitation:** from some networks/clients YouTube serves an
+empty shell or homepage redirect with no trending items (and may show
+consent/sign-in/bot walls); the tool then returns `success: false`,
+`videos: []`, and explanatory `warnings` instead of fabricated results.
+Detection is surfaced via `pageState` (consent/login/CAPTCHA/unavailable
+heuristics in browser diagnostics) — nothing is bypassed.
 
 ### `capture_screenshot` (optional)
 

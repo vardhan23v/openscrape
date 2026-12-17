@@ -26,7 +26,7 @@ function payloadOf(result: Awaited<ReturnType<Client["callTool"]>>) {
 }
 
 describe("MCP server (slim, HTTP-first)", () => {
-  it("exposes exactly the thirteen documented tools", async () => {
+  it("exposes exactly the fourteen documented tools", async () => {
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name).sort();
     expect(names).toEqual(
@@ -44,6 +44,7 @@ describe("MCP server (slim, HTTP-first)", () => {
         "get_sitemap",
         "inspect_url",
         "scrape_url",
+        "youtube_trending",
       ].sort(),
     );
     for (const tool of tools.tools) {
