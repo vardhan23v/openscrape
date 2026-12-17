@@ -26,7 +26,7 @@ AI Agent → OpenScrape MCP → Local Playwright → Website → Clean content
   <a href="https://openscrape-two.vercel.app"><img src="assets/website-screenshot.png" alt="OpenScrape website — turn the open web into clean context" width="900" /></a>
 </p>
 
-It exposes **thirteen tools**:
+It exposes **fourteen tools**:
 
 | Tool | Purpose |
 | --- | --- |
@@ -42,6 +42,7 @@ It exposes **thirteen tools**:
 | `inspect_url` | Network preflight: status, redirects, headers, robots check |
 | `extract_forms` | Describe form fields (never values, never submitted) |
 | `extract_media` | Images, video (poster), and audio URLs |
+| `youtube_trending` | YouTube Trending videos by region (adapter over structured data/DOM) |
 | `capture_screenshot` | PNG screenshot via the local browser (optional) |
 
 One job, done well: fetch fresh web content on demand and return it —

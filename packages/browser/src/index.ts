@@ -68,6 +68,8 @@ export interface BrowserRenderOptions {
   requireSelector?: boolean;
   /** Selector wait budget in ms (defaults to timeoutMs). */
   selectorTimeoutMs?: number;
+  /** Wait until the page's visible text contains this string (warn-only on timeout). */
+  waitForText?: string;
   waitForTimeout?: number;
   actions?: BrowserAction[];
   mobile?: boolean;
@@ -85,15 +87,25 @@ export interface BrowserRenderOptions {
   maxHtmlChars?: number;
 }
 
+/** Heuristic page-state flags (detection only — nothing is bypassed). */
+export interface PageStateInfo {
+  consentWall: boolean;
+  loginRequired: boolean;
+  captchaChallenge: boolean;
+  unavailable: boolean;
+}
+
 export interface BrowserRenderDiagnostics {
   waitUntil: "domcontentloaded" | "load" | "networkidle";
   navigationStatus: number;
   selectorFound?: boolean;
+  textFound?: boolean;
   /** True when networkidle was requested but timed out gracefully (render continued). */
   networkIdleTimedOut: boolean;
   scrollEnabled: boolean;
   scrollIterations: number;
   durationMs: number;
+  pageState: PageStateInfo;
 }
 
 export interface BrowserRenderResult {
@@ -503,6 +515,24 @@ export class BrowserManager {
             });
           }
         }
+        let textFound: boolean | undefined;
+        if (options.waitForText) {
+          const textTimeout = Math.min(options.selectorTimeoutMs ?? timeout, timeout);
+          try {
+            await page.waitForFunction(
+              (needle) => document.body?.innerText?.includes(needle ?? "") ?? false,
+              options.waitForText,
+              { timeout: textTimeout },
+            );
+            textFound = true;
+          } catch {
+            textFound = false;
+            this.logger.warn("waitForText timed out", {
+              text: options.waitForText.slice(0, 80),
+              timeoutMs: textTimeout,
+            });
+          }
+        }
         if (options.waitForTimeout && options.waitForTimeout > 0) {
           await sleep(Math.min(options.waitForTimeout, 30_000));
         }
@@ -551,6 +581,35 @@ export class BrowserManager {
         } catch {
           networkIdleTimedOut = true;
         }
+
+        throwIfAborted(signal);
+        const pageState: PageStateInfo = await page
+          .evaluate(() => {
+            const text = document.body?.innerText ?? "";
+            const has = (re: RegExp) => re.test(text);
+            const any = (sel: string) => document.querySelector(sel) !== null;
+            return {
+              consentWall:
+                any('form[action*="consent"]') ||
+                window.location.hostname.startsWith("consent.") ||
+                has(/before you continue/i),
+              loginRequired: has(
+                /sign in to confirm|sign in to continue|please log in|please sign in|log in to continue/i,
+              ),
+              captchaChallenge:
+                any('iframe[src*="captcha"], .g-recaptcha, #captcha, form[action*="sorry"]') ||
+                has(/unusual traffic from your computer|are you a robot|not a robot/i),
+              unavailable: has(
+                /this video is unavailable|video unavailable|this page isn.t available|this content isn.t available|removed for violating/i,
+              ),
+            };
+          })
+          .catch(() => ({
+            consentWall: false,
+            loginRequired: false,
+            captchaChallenge: false,
+            unavailable: false,
+          }));
 
         const html = await page.content();
         const maxHtmlChars = options.maxHtmlChars ?? this.options.maxHtmlChars ?? 10_000_000;
@@ -606,10 +665,12 @@ export class BrowserManager {
             waitUntil: requestedWaitUntil,
             navigationStatus: statusCode,
             selectorFound,
+            ...(textFound !== undefined ? { textFound } : {}),
             networkIdleTimedOut,
             scrollEnabled: options.scrollToBottom ?? false,
             scrollIterations,
             durationMs: Date.now() - startedAt,
+            pageState,
           },
         };
       } catch (error) {

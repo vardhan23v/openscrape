@@ -33,7 +33,7 @@ Copy-paste configs live in [`examples/mcp`](../examples/mcp):
 `claude-desktop.json`, `cursor.json`, `vscode.json`, `windsurf.json`
 (for `~/.codeium/windsurf/mcp_config.json`) and `cline.json` (for Cline's
 `cline_mcp_settings.json`), plus `http-client.sh` for the HTTP transport.
-Verify with your agent's MCP list command — expect the thirteen tools
+Verify with your agent's MCP list command — expect the fourteen tools
 (`scrape_url`, `batch_scrape`, `crawl_website`, `extract_structured`,
 `get_sitemap`, `extract_metadata`, `capture_screenshot`) — then try:
 “Scrape https://example.com and summarise it”.
@@ -77,6 +77,7 @@ you choose to set `OPENSCRAPE_API_KEYS` on the REST API). See
 | A site's robots.txt and its sitemaps | `get_robots_txt` |
 | Form fields (described, never submitted) | `extract_forms` |
 | Images, video, or audio on a page | `extract_media` |
+| YouTube Trending videos for a region | `youtube_trending` |
 | Visual snapshot | `capture_screenshot` (optional) |
 | Only part of a page | `scrape_url` with `selector` |
 

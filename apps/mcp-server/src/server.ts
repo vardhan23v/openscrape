@@ -5,7 +5,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 import { TtlLruCache } from "./cache.js";
-import { BrowserManager, createBrowserManager } from "@openscrape/browser";
+import { parseYouTubeTrendingHtml, trendingUrl, type YouTubeVideoInfo } from "./youtube.js";
+import { BrowserManager, createBrowserManager, type PageStateInfo } from "@openscrape/browser";
 import { crawlSite, discoverSitemapEntries, type DocumentFetcher } from "@openscrape/crawler";
 import { createExtractorService } from "@openscrape/extractor";
 import {
@@ -58,6 +59,7 @@ const TOOL_NAMES = [
   "inspect_url",
   "extract_forms",
   "extract_media",
+  "youtube_trending",
   "capture_screenshot",
 ] as const;
 
@@ -212,6 +214,7 @@ interface FetchedPage {
   status: number;
   engine: "http" | "browser";
   extraction: HtmlExtraction | null;
+  pageState?: PageStateInfo;
   /** HTTP-only diagnostics (absent when the browser produced the page). */
   headers?: Record<string, string>;
   redirects?: string[];
@@ -265,6 +268,7 @@ async function fetchHtmlRaw(
         status: rendered.statusCode,
         engine: "browser",
         extraction,
+        pageState: rendered.diagnostics.pageState,
       };
     } catch (browserError) {
       // If the HTTP path was blocked before attempting (e.g. port policy)
@@ -285,12 +289,14 @@ async function fetchHtmlRaw(
   } catch {
     extraction = null;
   }
+  let renderedPageState: PageStateInfo | undefined;
   if (!extraction || extraction.emptyAppShell || extraction.cleanText.trim().length === 0) {
     const rendered = await ctx.browser.render({
       url: finalUrl,
       timeoutMs,
       waitUntil: "domcontentloaded",
     });
+    renderedPageState = rendered.diagnostics.pageState;
     html = rendered.html;
     finalUrl = rendered.finalUrl;
     status = rendered.statusCode || status;
@@ -307,6 +313,7 @@ async function fetchHtmlRaw(
     status,
     engine,
     extraction,
+    ...(renderedPageState ? { pageState: renderedPageState } : {}),
     headers: doc.headers,
     redirects: doc.redirects,
     contentType: doc.contentType,
@@ -487,6 +494,7 @@ async function scrapeOne(
   let selectorFound: boolean | undefined;
   let scrollIterations: number | undefined;
   let networkIdleTimedOut: boolean | undefined;
+  let pageState: PageStateInfo | undefined;
   try {
     await validateUrlForFetch(input.url);
 
@@ -542,6 +550,7 @@ async function scrapeOne(
       selectorFound = rendered.diagnostics.selectorFound;
       scrollIterations = rendered.diagnostics.scrollIterations;
       networkIdleTimedOut = rendered.diagnostics.networkIdleTimedOut;
+      pageState = rendered.diagnostics.pageState;
       let html = rendered.html;
       if (input.selector) {
         const $ = cheerio.load(html);
@@ -573,6 +582,7 @@ async function scrapeOne(
       finalUrl = fetched.finalUrl;
       status = fetched.status;
       engine = fetched.engine;
+      pageState = fetched.pageState;
       fallbackReason =
         engine === "browser" ? "js_shell_detected" : input.selector ? "selector_http_fetch" : undefined;
       let fragment = fetched.html;
@@ -694,6 +704,7 @@ async function scrapeOne(
         lazyLoading: input.scrollToBottom ?? false,
         ...(scrollIterations !== undefined ? { scrollIterations } : {}),
         ...(networkIdleTimedOut !== undefined ? { networkIdleTimedOut } : {}),
+        ...(pageState ? { pageState } : {}),
         durationMs: Date.now() - startedAt,
         ...provenance(input.url, finalUrl, status, engine),
       },
@@ -711,6 +722,7 @@ async function scrapeOne(
       lazyLoading: input.scrollToBottom ?? false,
       ...(scrollIterations !== undefined ? { scrollIterations } : {}),
       ...(networkIdleTimedOut !== undefined ? { networkIdleTimedOut } : {}),
+      ...(pageState ? { pageState } : {}),
       durationMs: Date.now() - startedAt,
     };
     return { ...failure, diagnostics };
@@ -1562,6 +1574,132 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
         }) as never;
       } catch (error) {
         return textResult(errorResult(args.url, error), true) as never;
+      }
+    },
+  );
+
+  server.registerTool(
+    "youtube_trending",
+    {
+      title: "youtube_trending",
+      description:
+        `List videos from YouTube's public Trending page (optionally by two-letter region code), parsed from the page's structured data/DOM via HTTP-first fetch with browser fallback. Returns videoId, title, URL, channel, thumbnail, description, view count text, and publish time when the page provides them; missing fields are omitted and counted, never invented. No login/CAPTCHA bypass; no video download. ${UNTRUSTED_NOTE}`,
+      inputSchema: {
+        region: z
+          .string()
+          .regex(/^[A-Za-z]{2}$/, "region must be a two-letter country code")
+          .optional()
+          .describe("Two-letter region code (e.g. US, DE, JP); default is YouTube's default region"),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe("Maximum videos to return (default 20)"),
+        category: z
+          .string()
+          .min(1)
+          .max(64)
+          .optional()
+          .describe("Category label; the public trending page only serves the default feed, other values return a warning and default results"),
+        include_metadata: z
+          .boolean()
+          .optional()
+          .describe("Include retrieval metadata: parse source, final URL, engine, missing-field counts, page state (default true)"),
+        timeout: z
+          .number()
+          .int()
+          .min(1000)
+          .max(120000)
+          .optional()
+          .describe("Per-request timeout in milliseconds (default 30000)"),
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+    },
+    async (args) => {
+      const retrievedAt = new Date().toISOString();
+      const url = trendingUrl(args.region?.toUpperCase());
+      const warnings: string[] = [];
+      try {
+        if (args.category && args.category !== "default") {
+          warnings.push(
+            `category "${args.category}" is not supported by the public YouTube trending page; returning default trending`,
+          );
+        }
+        const timeoutMs = args.timeout ?? options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+        const fetched = await fetchHtmlRaw(ctx, url, timeoutMs);
+        let parsed = parseYouTubeTrendingHtml(fetched.html, fetched.finalUrl);
+        let pageState = fetched.pageState;
+        if (parsed.videos.length === 0) {
+          try {
+            const rendered = await ctx.browser.render({
+              url: fetched.finalUrl,
+              timeoutMs,
+              waitUntil: "domcontentloaded",
+              waitForSelector: "ytd-rich-item-renderer a#video-title",
+              selectorTimeoutMs: Math.min(15_000, timeoutMs),
+            });
+            pageState = rendered.diagnostics.pageState;
+            const reparsed = parseYouTubeTrendingHtml(rendered.html, rendered.finalUrl);
+            if (reparsed.videos.length > 0) parsed = reparsed;
+          } catch (browserError) {
+            warnings.push(
+              `Browser rendering attempt found no trending videos (${cleanMessage(browserError instanceof Error ? browserError.message : String(browserError))})`,
+            );
+          }
+        }
+        if (pageState?.captchaChallenge) {
+          warnings.push("Detected a bot challenge (CAPTCHA/unusual-traffic) wall; trending data is unavailable from this client");
+        }
+        if (pageState?.loginRequired && !pageState.captchaChallenge) {
+          warnings.push("Detected a sign-in wall; trending data may be incomplete");
+        }
+        if (pageState?.consentWall) {
+          warnings.push("Detected a consent wall; trending data may be unavailable");
+        }
+        if (pageState?.unavailable) {
+          warnings.push("Page reported itself unavailable");
+        }
+        const limit = args.limit ?? 20;
+        const videos: YouTubeVideoInfo[] = parsed.videos.slice(0, limit);
+        if (videos.length === 0) {
+          warnings.push(
+            "No trending videos were found in the page data. The public trending page may require JavaScript rendering beyond the initial load, a consent interaction, or may be serving an empty/blocked feed to this client.",
+          );
+        }
+        const missingFields: Record<string, number> = {};
+        for (const field of ["channelName", "channelUrl", "thumbnailUrl", "description", "viewCountText", "publishedText"] as const) {
+          missingFields[field] = videos.filter((v) => v[field] === undefined).length;
+        }
+        return textResult(
+          {
+            success: videos.length > 0,
+            region: args.region?.toUpperCase() ?? "default",
+            ...(args.category ? { category: args.category } : {}),
+            count: videos.length,
+            totalFound: parsed.videos.length,
+            truncated: parsed.videos.length > videos.length,
+            videos,
+            warnings,
+            ...(args.include_metadata !== false
+              ? {
+                  metadata: {
+                    source: parsed.source,
+                    engine: fetched.engine,
+                    finalUrl: fetched.finalUrl,
+                    missingFields,
+                    ...(pageState ? { pageState } : {}),
+                  },
+                }
+              : {}),
+            retrievedAt,
+            untrusted: true,
+          },
+          videos.length === 0,
+        ) as never;
+      } catch (error) {
+        return textResult(errorResult(url, error), true) as never;
       }
     },
   );

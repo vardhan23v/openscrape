@@ -579,6 +579,26 @@ export async function startFixtureServer(): Promise<FixtureServer> {
           ),
         );
         return;
+      case "/bot-wall":
+        html(
+          200,
+          `<!doctype html><html><head><title>Before you continue</title></head><body>
+            <p>Sign in to confirm you're not a robot. Our systems have detected unusual traffic from your computer network.</p>
+            <div class="g-recaptcha"></div>
+          </body></html>`,
+        );
+        return;
+      case "/consent-wall":
+        html(
+          200,
+          `<!doctype html><html><head><title>Before you continue to this site</title></head><body>
+            <form action="https://consent.google.com/save" method="post">
+              <p>Before you continue to this site, we use cookies to deliver our services.</p>
+              <button type="submit">Accept all</button>
+            </form>
+          </body></html>`,
+        );
+        return;
       case "/slow-render":
         // 2.5s response delay: holds a browser concurrency slot long enough
         // to queue behind (reliability tests).
