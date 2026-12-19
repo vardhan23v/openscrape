@@ -599,6 +599,109 @@ export async function startFixtureServer(): Promise<FixtureServer> {
           </body></html>`,
         );
         return;
+      case "/product-page":
+        html(
+          200,
+          `<!doctype html><html lang="en"><head><title>Widget Pro</title>
+            <script type="application/ld+json">${JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "Product",
+              name: "Widget Pro",
+              description: "A sturdy test widget.",
+              sku: "W-100",
+              gtin13: "4006381333931",
+              brand: { "@type": "Brand", name: "Acme" },
+              image: ["/img/widget-front.jpg", "/img/widget-back.jpg"],
+              offers: {
+                "@type": "Offer",
+                price: "49.99",
+                priceCurrency: "USD",
+                availability: "https://schema.org/InStock",
+              },
+              aggregateRating: { "@type": "AggregateRating", ratingValue: "4.8", reviewCount: "120" },
+            })}</script></head>
+            <body><main><article><h1>Widget Pro</h1><p>${LONG_TEXT}</p></article></main></body></html>`,
+        );
+        return;
+      case "/product-microdata":
+        html(
+          200,
+          `<!doctype html><html><head><title>Micro Widget</title></head><body>
+            <main><article itemscope itemtype="https://schema.org/Product">
+              <h1 itemprop="name">Micro Widget</h1>
+              <p>${LONG_TEXT}</p>
+              <span itemprop="brand" itemscope itemtype="https://schema.org/Brand"><span itemprop="name">MicroBrand</span></span>
+              <span itemprop="sku">M-9</span>
+              <div itemprop="offers" itemscope itemtype="https://schema.org/Offer">
+                <meta itemprop="priceCurrency" content="EUR">
+                <span itemprop="price">19.50</span>
+                <link itemprop="availability" href="https://schema.org/OutOfStock">
+              </div>
+            </article></main></body></html>`,
+        );
+        return;
+      case "/article-page":
+        html(
+          200,
+          `<!doctype html><html lang="en"><head><title>Article Headline</title>
+            <meta name="description" content="Article fixture description">
+            <link rel="canonical" href="/article-page">
+            <script type="application/ld+json">${JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "NewsArticle",
+              headline: "Article Headline",
+              author: { "@type": "Person", name: "Grace Hopper" },
+              publisher: { "@type": "Organization", name: "Daily Fixture" },
+              datePublished: "2026-01-02",
+              dateModified: "2026-01-03",
+              description: "Article fixture description",
+              image: "/img/article.jpg",
+            })}</script></head>
+            <body><main><article><h1>Article Headline</h1><p>${LONG_TEXT}</p></article></main></body></html>`,
+        );
+        return;
+      case "/job-page":
+        html(
+          200,
+          `<!doctype html><html><head><title>Senior Engineer</title>
+            <script type="application/ld+json">${JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "JobPosting",
+              title: "Senior Engineer",
+              hiringOrganization: { "@type": "Organization", name: "Acme Co" },
+              employmentType: "FULL_TIME",
+              jobLocationType: "TELECOMMUTE",
+              jobLocation: {
+                "@type": "Place",
+                address: { "@type": "PostalAddress", addressLocality: "Berlin", addressCountry: "DE" },
+              },
+              baseSalary: {
+                "@type": "MonetaryAmount",
+                currency: "EUR",
+                value: { "@type": "QuantitativeValue", minValue: 60000, maxValue: 80000, unitText: "YEAR" },
+              },
+              datePosted: "2026-01-05",
+              validThrough: "2026-02-05",
+              description: "Build scraping infrastructure.",
+              skills: ["TypeScript", "Node.js"],
+            })}</script></head>
+            <body><main><article><h1>Senior Engineer</h1><p>${LONG_TEXT}</p></article></main></body></html>`,
+        );
+        return;
+      case "/tables-page":
+        html(
+          200,
+          page(
+            "Tables Page",
+            `<p>${LONG_TEXT}</p>
+             <table><thead><tr><th colspan="2">Group</th><th rowspan="2">Solo</th></tr><tr><th>A</th><th>B</th></tr></thead>
+             <tbody><tr><td>1</td><td></td><td rowspan="2">span</td></tr><tr><td>2</td><td>x</td></tr></tbody></table>
+             <pre><code class="language-python">def f( x ):
+    return  x + 1</code></pre>
+             <p>Run <code>npm install</code> now.</p>`,
+          ),
+        );
+        return;
       case "/slow-render":
         // 2.5s response delay: holds a browser concurrency slot long enough
         // to queue behind (reliability tests).

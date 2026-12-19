@@ -201,6 +201,55 @@ function expectFields(caseName, data, expected) {
   check(name, "schema title stays missing on empty page", out.data.title === undefined, JSON.stringify(out.data));
 }
 
+// 8. Phase 1 typed entities (product/article/job) + table/code fidelity.
+{
+  const name = "phase1-entities";
+  console.log(`case ${name}`);
+  const product = page(
+    `<title>Widget Pro</title><script type="application/ld+json">${JSON.stringify({
+      "@type": "Product", name: "Widget Pro", sku: "W-100", gtin13: "4006381333931",
+      brand: { "@type": "Brand", name: "Acme" },
+      offers: { price: "49.99", priceCurrency: "USD", availability: "https://schema.org/InStock" },
+      aggregateRating: { ratingValue: "4.8", reviewCount: "120" },
+    })}</script>`,
+    article(""),
+  );
+  const xp = extractHtml(product, BASE);
+  const productOut = await extractor.extract({
+    url: BASE, html: product, structuredData: xp.structuredData, mode: "deterministic",
+    schema: { type: "object", properties: { name: { type: "string" }, price: { type: "number" } } },
+  });
+  check(name, "generic path still resolves product fields", productOut.data?.name === "Widget Pro" && productOut.data?.price === 49.99);
+
+  const { extractEntities } = await import("../packages/extractor/dist/index.js");
+  const entitiesOf = (html, kind) => {
+    const x = extractHtml(html, BASE);
+    return extractEntities({ html, structuredData: x.structuredData, metadata: x.metadata, title: x.title, cleanText: x.cleanText, canonicalUrl: x.canonicalUrl, baseUrl: BASE }, kind).entities;
+  };
+  const pEnt = entitiesOf(product, "product")[0];
+  check(name, "typed product fields", pEnt?.fields?.gtin === "4006381333931" && pEnt?.fields?.brand === "Acme" && pEnt?.provenance?.price === "json-ld", JSON.stringify(pEnt?.fields));
+
+  const job = page(
+    `<title>Engineer</title><script type="application/ld+json">${JSON.stringify({
+      "@type": "JobPosting", title: "Senior Engineer",
+      hiringOrganization: { name: "Acme Co" }, employmentType: "FULL_TIME",
+      jobLocationType: "TELECOMMUTE",
+      baseSalary: { currency: "EUR", value: { minValue: 60000, maxValue: 80000, unitText: "YEAR" } },
+    })}</script>`,
+    article(""),
+  );
+  const jEnt = entitiesOf(job, "jobPosting")[0];
+  check(name, "typed job fields incl. explicit remote", jEnt?.fields?.remote === true && jEnt?.fields?.salaryMin === 60000 && jEnt?.fields?.hiringOrganization === "Acme Co", JSON.stringify(jEnt?.fields));
+
+  const tableHtml = page(
+    `<title>Tables</title>`,
+    article(`<table><thead><tr><th colspan="2">Group</th><th rowspan="2">Solo</th></tr><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td></td><td rowspan="2">span</td></tr><tr><td>2</td><td>x</td></tr></tbody></table><pre><code class="language-python">def f( x ):\n    return  x</code></pre>`),
+  );
+  const xt = extractHtml(tableHtml, BASE);
+  check(name, "colspan/rowspan grid", xt.cleanMarkdown.includes("| Group | Group | Solo |") && xt.cleanMarkdown.includes("| 2 | x | span |"), xt.cleanMarkdown.slice(0, 400));
+  check(name, "code language fence preserved", xt.cleanMarkdown.includes("```python\ndef f( x ):"), xt.cleanMarkdown.slice(0, 400));
+}
+
 console.log(`\nchecks: ${passed} passed, ${failed} failed`);
 console.log(`missing fields: ${totals.missingFields.length ? totals.missingFields.join(", ") : "none"}`);
 console.log(`duplicate records: ${totals.duplicateRecords}, invalid URLs: ${totals.invalidUrls}`);
