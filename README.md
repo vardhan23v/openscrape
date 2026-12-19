@@ -45,6 +45,11 @@ It exposes **fourteen tools**:
 | `youtube_trending` | YouTube Trending videos by region (adapter over structured data/DOM) |
 | `capture_screenshot` | PNG screenshot via the local browser (optional) |
 
+Pluggable by design: built-in browser/search/extraction/storage/queue
+providers sit behind an explicit registry (deterministic selection,
+custom providers welcome), and every result can be normalized into a
+shared `Document` projection — see [docs/providers.md](docs/providers.md).
+
 One job, done well: fetch fresh web content on demand and return it —
 stateless and storage-free by design. Nothing is persisted: no database,
 no cache, no crawl history, no stored HTML or screenshots. HTTP-first
