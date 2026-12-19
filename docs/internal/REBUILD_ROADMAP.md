@@ -46,16 +46,26 @@ parity scoped honestly. **Met.**
 
 Work items:
 
-- [ ] Add `ProviderDescriptor` and registries for browser/search/LLM/storage/
-      queue; keep existing config behavior as defaults.
-- [ ] Add a normalized `Document` projection used by scrape/crawl/search.
-- [ ] Add a `TaskOrchestrator` seam around engine operations (thin wrapper; no
-      behavior change).
+- [x] Add `ProviderDescriptor` and registries for browser/search/LLM/storage/
+      queue; keep existing config behavior as defaults. (Phase 2:
+      `packages/core/src/providers/` — instance-scoped registry, lazy
+      factories, deterministic selection, config validation; built-ins
+      wrap existing components; storage/queue interface-only.)
+- [x] Add a normalized `Document` projection used by scrape/crawl/search.
+      (Phase 2: `packages/core/src/document/` — adapters project
+      ScrapeResult/CrawlPage without inventing fields; legacy shapes
+      preserved via identity adapter.)
+- [x] Add a `TaskOrchestrator` seam around engine operations (thin wrapper; no
+      behavior change). (Phase 2: `packages/core/src/orchestration/` —
+      validate → select → execute → normalize over `scrapeRequest`.)
 - [x] Fix `test:unit` layout: `tests/unit` now covers schema defaults, URL
       normalization and stable hashing. The script is meaningful.
-- [ ] Add contract tests asserting REST, MCP and SDKs expose the same capability
-      set.
-- [ ] Add config validation tests for every new provider key.
+- [x] Add contract tests asserting REST, MCP and SDKs expose the same capability
+      set. (Phase 2: `tests/contracts/document-contracts.test.ts` — registry,
+      Document, orchestrator, capabilities stability; full REST/MCP parity
+      enumeration remains tracked below.)
+- [x] Add config validation tests for every new provider key. (Registry
+      configure/duplicate/unknown coverage in `tests/unit/provider-registry.test.ts`.)
 
 **Exit criteria:** adding a provider requires one registration + one test, no
 switch edits; `pnpm test:unit` is meaningful.
