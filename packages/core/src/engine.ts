@@ -1155,15 +1155,20 @@ export class OpenScrapeEngine {
     // Registry-backed descriptors (Phase 2) — identical ids/fields to the
     // historical hand-built list. The legacy "llm" entry is appended below
     // to preserve the wire contract exactly.
-    const providers: ProviderCapability[] = [
-      ...this.providers.descriptors().map((d) => ({
+    // Wire contract (unchanged): storage, queue, browser, search×5, llm.
+    // The registry's internal "extraction" descriptor is not projected
+    // here — capabilities() consumers see the historical kind set.
+    const legacyKinds = new Set(["storage", "queue", "browser", "search"]);
+    const providers: ProviderCapability[] = this.providers
+      .descriptors()
+      .filter((d) => legacyKinds.has(d.kind))
+      .map((d) => ({
         id: d.id,
         kind: d.kind as ProviderCapability["kind"],
         available: d.available,
         ...(d.requires && d.requires.length > 0 ? { requires: d.requires } : {}),
         ...(d.detail ? { detail: d.detail } : {}),
-      })),
-    ] as ProviderCapability[];
+      })) as ProviderCapability[];
     providers.push({
       id: this.config.llm.provider === "none" ? "none" : this.config.llm.provider,
       kind: "llm",

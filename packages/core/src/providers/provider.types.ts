@@ -1,5 +1,5 @@
 import type { OpenScrapeConfig } from "@openscrape/config";
-import type { ScrapeRequest, ScrapeResult } from "@openscrape/shared";
+import type { ScrapeResult } from "@openscrape/shared";
 
 /**
  * Provider contracts (Phase 2).

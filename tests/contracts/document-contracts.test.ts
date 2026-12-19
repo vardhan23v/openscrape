@@ -179,8 +179,12 @@ describe("engine provider wiring (contract)", () => {
       const caps = await engine.capabilities();
       const searchIds = caps.providers.filter((p) => p.kind === "search").map((p) => p.id);
       expect(searchIds).toContain("duckduckgo");
-      expect(caps.providers.some((p) => p.id === "deterministic")).toBe(true);
+      // Historical wire kinds only — internal registry "extraction" is not projected.
+      expect(caps.providers.some((p) => p.id === "deterministic")).toBe(false);
       expect(caps.providers.some((p) => p.kind === "llm")).toBe(true);
+      expect(new Set(caps.providers.map((p) => p.kind))).toEqual(
+        new Set(["storage", "queue", "browser", "search", "llm"]),
+      );
     } finally {
       await engine.close();
     }
