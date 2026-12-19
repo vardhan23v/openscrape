@@ -54,6 +54,18 @@ const BOILERPLATE_SELECTOR = [
   "[aria-hidden=true]",
 ].join(",");
 
+function languageFromClassAttr(classAttr: string | null | undefined): string {
+  if (!classAttr) return "";
+  const match = classAttr.match(/(?:^|\s)(?:language|lang)-([A-Za-z0-9_+-]{1,30})(?:\s|$)/);
+  return match?.[1] ?? "";
+}
+
+function cleanLanguageToken(value: string | null | undefined): string {
+  if (!value) return "";
+  const token = value.trim();
+  return /^[A-Za-z0-9_+-]{1,30}$/.test(token) ? token : "";
+}
+
 function absoluteUrl(href: string | undefined, baseUrl: string): string | null {
   if (!href) return null;
   const trimmed = href.trim();
@@ -253,6 +265,13 @@ function makeAbsoluteAndSafe(
   baseUrl: string,
   includeImages: boolean,
 ): void {
+  // Preserve the syntax-highlighting language hint on <code>/<pre> so the
+  // Markdown converter can emit a language fence; Readability/sanitizers
+  // otherwise strip classes. Value is validated to a safe token shape.
+  $("code[class], pre[class]").each((_, element) => {
+    const language = languageFromClassAttr($(element).attr("class"));
+    if (language) $(element).attr("data-language", language);
+  });
   $("a[href]").each((_, element) => {
     const href = $(element).attr("href");
     const absolute = absoluteUrl(href, baseUrl);
@@ -329,6 +348,86 @@ function htmlToPlainText(html: string): string {
     .trim();
 }
 
+/**
+ * Span-aware GFM table handling. Turndown's stock table rule flattens
+ * colspan/rowspan (a rowspan cell vanishes from the following row and a
+ * colspan header loses its span), producing ragged, misleading Markdown.
+ * This rule rebuilds each table on a grid: colspan cells repeat their
+ * text across the spanned columns; rowspan cells repeat their text into
+ * the covered cells of following rows. Cell content goes through the
+ * normal inline rules first (links/code preserved), then pipes/newlines
+ * are escaped. Nested tables are flattened to their text (their inner
+ * rows never become top-level rows).
+ */
+function tableCellText(
+  turndown: TurndownService,
+  cellHtml: string,
+): string {
+  const nested = cellHtml.replace(/<table[\s\S]*?<\/table>/gi, (match) =>
+    match.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+  );
+  const rendered = turndown.turndown(`<span>${nested}</span>`).trim();
+  return rendered.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
+}
+
+function spanAwareTableRule(turndown: TurndownService): void {
+  turndown.addRule("gfm-table-span-aware", {
+    filter: ["table"],
+    replacement: (_content, node) => {
+      const element = node as unknown as {
+        querySelectorAll: (sel: string) => ArrayLike<unknown>;
+        textContent: string;
+      };
+      const rows: unknown[] = Array.from(element.querySelectorAll("tr"));
+      if (rows.length === 0) return "";
+      const grid: string[][] = [];
+      let hasHeaderRow = false;
+      rows.forEach((rowNode, rowIndex) => {
+        const row = rowNode as {
+          querySelectorAll: (sel: string) => ArrayLike<{ tagName: string; getAttribute: (n: string) => string | null; innerHTML: string }>;
+        };
+        const cells = Array.from(row.querySelectorAll("th,td"));
+        const outRow: string[] = grid[rowIndex] ?? [];
+        grid[rowIndex] = outRow;
+        let col = 0;
+        const ensure = (idx: number) => {
+          while (outRow.length <= idx) outRow.push("");
+        };
+        for (const cell of cells) {
+          while (outRow[col] !== undefined && outRow[col] !== "") col += 1;
+          const isHeader = cell.tagName.toLowerCase() === "th";
+          if (rowIndex === 0 && isHeader) hasHeaderRow = true;
+          const colspan = Math.max(1, Number.parseInt(cell.getAttribute("colspan") ?? "1", 10) || 1);
+          const rowspan = Math.max(1, Number.parseInt(cell.getAttribute("rowspan") ?? "1", 10) || 1);
+          const text = tableCellText(turndown, cell.innerHTML);
+          for (let r = 0; r < rowspan; r += 1) {
+            const target: string[] = grid[rowIndex + r] ?? (grid[rowIndex + r] = []);
+            for (let c = 0; c < colspan; c += 1) {
+              while (target.length <= col + c) target.push("");
+              if (target[col + c] === "") target[col + c] = text;
+            }
+          }
+          col += colspan;
+        }
+        ensure(outRow.length - 1);
+      });
+      const width = Math.max(...grid.map((r) => r.length), 1);
+      const lines: string[] = [];
+      grid.forEach((row, idx) => {
+        const cells = Array.from({ length: width }, (_, i) => row[i] ?? "");
+        lines.push(`| ${cells.join(" | ")} |`);
+        if (idx === 0 && hasHeaderRow) {
+          lines.push(`| ${Array.from({ length: width }, () => "---").join(" | ")} |`);
+        }
+      });
+      if (!hasHeaderRow) {
+        lines.splice(1, 0, `| ${Array.from({ length: width }, () => "---").join(" | ")} |`);
+      }
+      return `\n\n${lines.join("\n")}\n\n`;
+    },
+  });
+}
+
 function createTurndown(includeImages: boolean): TurndownService {
   const turndown = new TurndownService({
     headingStyle: "atx",
@@ -341,7 +440,30 @@ function createTurndown(includeImages: boolean): TurndownService {
     linkStyle: "inlined",
   });
   turndown.use(gfm);
+  // Override the stock GFM table rule with the span-aware grid builder
+  // (added last so it wins filter evaluation order for <table>).
+  spanAwareTableRule(turndown);
   turndown.remove(["script", "style", "noscript"]);
+  // Preserve syntax-highlighting language hints (language-* classes).
+  turndown.addRule("fenced-code-with-language", {
+    filter: (node) =>
+      node.nodeName === "PRE" &&
+      node.firstChild !== null &&
+      node.firstChild.nodeName === "CODE",
+    replacement: (_content, node) => {
+      const element = node as unknown as {
+        firstChild: { textContent: string; getAttribute: (n: string) => string | null };
+        getAttribute: (n: string) => string | null;
+      };
+      const code = element.firstChild;
+      const language =
+        cleanLanguageToken(element.getAttribute("data-language")) ||
+        cleanLanguageToken(code.getAttribute("data-language")) ||
+        languageFromClassAttr(code.getAttribute("class")) ||
+        languageFromClassAttr(element.getAttribute("class"));
+      return `\n\n\`\`\`${language}\n${code.textContent.replace(/\n$/, "")}\n\`\`\`\n\n`;
+    },
+  });
   turndown.addRule("image", {
     filter: "img",
     replacement: (_content, node) => {
@@ -445,7 +567,7 @@ export function extractHtml(
 
   // Full page: keep layout/navigation but strip active content.
   const bodyHtml = $("body").length > 0 ? $("body").html() ?? "" : html;
-  const fullHtml = sanitizeContentHtml(bodyHtml, baseUrl, {
+  let fullHtml = sanitizeContentHtml(bodyHtml, baseUrl, {
     includeImages,
     removeBoilerplate: false,
   });
@@ -498,6 +620,38 @@ export function extractHtml(
     });
     cleanText = htmlToPlainText(cleanHtml);
     warnings.push("Main-content heuristics used instead of Readability.");
+  }
+
+  // Readability strips class attributes, losing language-* hints.
+  // Re-attach hints from the source document (matched by code text) so
+  // language fences survive into Markdown.
+  {
+    const collectHints = (sourceHtml: string): Map<string, string> => {
+      const hints = new Map<string, string>();
+      const src$ = cheerio.load(sourceHtml, null, false);
+      src$("pre code, pre").each((_, el) => {
+        const language =
+          languageFromClassAttr(src$(el).attr("class")) ||
+          languageFromClassAttr(src$(el).find("code").first().attr("class"));
+        if (!language) return;
+        const text = src$(el).text().trim();
+        if (text) hints.set(text, language);
+      });
+      return hints;
+    };
+    const hints = collectHints(html);
+    if (hints.size > 0) {
+      const applyHints = (targetHtml: string): string => {
+        const $t = cheerio.load(targetHtml, null, false);
+        $t("pre").each((_, el) => {
+          const language = hints.get($t(el).text().trim());
+          if (language) $t(el).attr("data-language", language);
+        });
+        return $t.html();
+      };
+      cleanHtml = applyHints(cleanHtml);
+      if (computeFull) fullHtml = applyHints(fullHtml);
+    }
   }
 
   const fullText = computeFull ? htmlToPlainText(fullHtml) : "";
