@@ -72,6 +72,8 @@ export interface ScrapeRequest {
   locale?: string;
   viewport?: { width: number; height: number };
   changeTracking?: boolean | ChangeTrackingOptions;
+  /** PDF page selection ("1-3,5" or 1-based numbers); PDF targets only. */
+  pdfPages?: string | number[];
 }
 
 export interface ScrapeRequestInput {
@@ -102,6 +104,8 @@ export interface ScrapeRequestInput {
   locale?: string;
   viewport?: { width: number; height: number };
   changeTracking?: boolean | ChangeTrackingOptions;
+  /** PDF page selection ("1-3,5" or 1-based numbers); PDF targets only. */
+  pdfPages?: string | number[];
 }
 
 export interface LinkInfo {

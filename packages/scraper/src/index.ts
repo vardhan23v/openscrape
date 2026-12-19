@@ -190,6 +190,7 @@ export class ScraperService {
           maxPages: this.pdfMaxPages,
           maxChars: this.pdfMaxChars,
           maxParseMs: this.pdfTimeoutMs,
+          pageRanges: request.pdfPages,
         });
         warnings.push(...pdf.warnings);
         let markdown = pdf.text;
@@ -609,5 +610,5 @@ export type { HttpFetchOptions, HttpFetchResult } from "./http.js";
 export type { HtmlExtraction } from "./html.js";
 export { RobotsManager } from "./robots.js";
 export { extractHtml, needsBrowserRendering, compactMarkdown, ensureTitleInMarkdown } from "./html.js";
-export { extractPdfText } from "./pdf.js";
+export { extractPdfText, parsePdfPageSelection } from "./pdf.js";
 export type { PdfTextOptions, PdfTextResult } from "./pdf.js";
