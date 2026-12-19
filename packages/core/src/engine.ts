@@ -175,6 +175,11 @@ export class OpenScrapeEngine {
         descriptor: () => ({
           id,
           kind: "search",
+          ...(id === "duckduckgo"
+            ? { detail: "Keyless HTML search; best-effort and subject to provider rate limits." }
+            : id === "mock"
+              ? { detail: "Deterministic synthetic results for tests." }
+              : {}),
           available:
             id === "duckduckgo" || id === "mock"
               ? true
@@ -1147,63 +1152,25 @@ export class OpenScrapeEngine {
 
   async capabilities(): Promise<CapabilitiesResult> {
     const health = await this.health();
+    // Registry-backed descriptors (Phase 2) — identical ids/fields to the
+    // historical hand-built list. The legacy "llm" entry is appended below
+    // to preserve the wire contract exactly.
     const providers: ProviderCapability[] = [
-      {
-        id: this.storage.name,
-        kind: "storage",
-        available: true,
-        requires: this.storage.name === "postgres" ? ["OPENSCRAPE_DATABASE_URL"] : [],
-      },
-      {
-        id: this.jobRunner.name,
-        kind: "queue",
-        available: true,
-        requires: this.jobRunner.name === "redis" ? ["OPENSCRAPE_REDIS_URL"] : [],
-      },
-      {
-        id: "playwright",
-        kind: "browser",
-        available: Boolean(this.browser),
-        requires: ["OPENSCRAPE_BROWSER_ENABLED", "Playwright Chromium"],
-        ...(this.browser ? {} : { detail: "Browser rendering is disabled or unavailable." }),
-      },
-      {
-        id: "duckduckgo",
-        kind: "search",
-        available: true,
-        detail: "Keyless HTML search; best-effort and subject to provider rate limits.",
-      },
-      {
-        id: "searxng",
-        kind: "search",
-        available: Boolean(this.config.search.searxngUrl),
-        requires: ["OPENSCRAPE_SEARXNG_URL"],
-      },
-      {
-        id: "brave",
-        kind: "search",
-        available: Boolean(this.config.search.braveApiKey),
-        requires: ["BRAVE_SEARCH_API_KEY"],
-      },
-      {
-        id: "tavily",
-        kind: "search",
-        available: Boolean(this.config.search.tavilyApiKey),
-        requires: ["TAVILY_API_KEY"],
-      },
-      {
-        id: "mock",
-        kind: "search",
-        available: true,
-        detail: "Deterministic synthetic results for tests.",
-      },
-      {
-        id: this.config.llm.provider === "none" ? "none" : this.config.llm.provider,
-        kind: "llm",
-        available: this.extractor.llmConfigured,
-        requires: ["OPENSCRAPE_LLM_PROVIDER", "OPENSCRAPE_LLM_BASE_URL"],
-      },
-    ];
+      ...this.providers.descriptors().map((d) => ({
+        id: d.id,
+        kind: d.kind as ProviderCapability["kind"],
+        available: d.available,
+        ...(d.requires && d.requires.length > 0 ? { requires: d.requires } : {}),
+        ...(d.detail ? { detail: d.detail } : {}),
+      })),
+    ] as ProviderCapability[];
+    providers.push({
+      id: this.config.llm.provider === "none" ? "none" : this.config.llm.provider,
+      kind: "llm",
+      available: this.extractor.llmConfigured,
+      requires: ["OPENSCRAPE_LLM_PROVIDER", "OPENSCRAPE_LLM_BASE_URL"],
+    });
+
 
     return {
       name: "OpenScrape",
