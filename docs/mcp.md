@@ -38,7 +38,10 @@ directly and discarded after the response. No jobs are created.
 ### `extract_structured`
 
 Deterministic extraction (JSON-LD + page heuristics, **no LLM**):
-`url`, plus a JSON Schema (`schema`) and/or natural-language `prompt`.
+`url`, plus a JSON Schema (`schema`) and/or natural-language `prompt`,
+or `entity` (`product`/`article`/`job_posting`) for a typed entity
+result with per-field provenance — see [extraction.md](extraction.md#typed-entities-phase-1).
+`entity` is mutually exclusive with `schema`/`prompt`.
 Output is validated against the schema; missing required fields return
 an explicit `CONTENT_EXTRACTION_FAILED` error. Neither → `INVALID_SCHEMA`.
 

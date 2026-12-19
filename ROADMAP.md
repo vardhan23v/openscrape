@@ -7,7 +7,7 @@ This roadmap is directional, not a commitment. Priorities are informed by bug re
 - [x] Redis queue and PostgreSQL storage in CI (testcontainers or service containers).
 - [x] SQLite and in-memory storage covered by tests.
 - [ ] Browser isolation profile and per-host egress policy documentation.
-- [ ] Structured extraction: richer deterministic heuristics (product, article, job posting).
+- [x] Structured extraction: typed product/article/job-posting entities with provenance, span-aware tables, code language fences, PDF page selection (Phase 1 core intelligence, `feat/phase-1-core-intelligence`).
 - [ ] Search provider health checks and automatic fallback.
 - [ ] OpenAPI request/response examples generated from schemas.
 - [ ] Export crawl results as JSONL/CSV/Parquet.

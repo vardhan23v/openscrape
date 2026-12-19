@@ -33,7 +33,7 @@ It exposes **fourteen tools**:
 | `scrape_url` | Scrape one URL and return clean content |
 | `batch_scrape` | Scrape up to 10 URLs independently in one call |
 | `crawl_website` | Crawl a same-domain site in memory (bounded pages/depth) |
-| `extract_structured` | Extract JSON fields via a JSON Schema (deterministic, no LLM) |
+| `extract_structured` | Extract JSON fields via a JSON Schema, or typed product/article/job entities with provenance (deterministic, no LLM) |
 | `get_sitemap` | Discover and parse a site's sitemap(s) |
 | `extract_metadata` | Title, description, OG/Twitter tags, favicon, language |
 | `get_page_links` | List a page's normalized links (internal/external filter) |
