@@ -758,6 +758,17 @@ export interface BatchScrapeRequestInput extends Omit<ScrapeRequestInput, "url">
   concurrency?: number;
 }
 
+/** Typed deterministic entities (Phase 1) — shared contract types. */
+export type EntityKind = "product" | "article" | "jobPosting";
+export type FieldSource = "json-ld" | "microdata" | "heuristic";
+
+export interface ExtractedEntity {
+  kind: EntityKind;
+  sourceType: string;
+  fields: Record<string, unknown>;
+  provenance: Record<string, FieldSource>;
+}
+
 export interface BatchScrapeResult {
   success: boolean;
   total: number;
