@@ -451,7 +451,6 @@ export function extractEntities(
 
   const $ = cheerio.load(input.html ?? "");
   const entities: ExtractedEntity[] = [];
-  const seenKeys = new Set<string>();
 
   for (const record of records.slice(0, MAX_ENTRIES)) {
     const fields: Record<string, unknown> = {};
