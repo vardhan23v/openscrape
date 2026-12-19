@@ -1,4 +1,6 @@
 import { BrowserManager, createBrowserManager } from "@openscrape/browser";
+import { ProviderRegistry } from "./providers/provider.registry.js";
+import { TaskOrchestrator } from "./orchestration/task.orchestrator.js";
 import {
   createLogger,
   loadConfig,
@@ -83,6 +85,11 @@ export class OpenScrapeEngine {
   private readonly controllers = new Map<string, AbortController>();
   private closed = false;
 
+  /** Phase 2 provider registry (built-ins registered at creation). */
+  readonly providers!: ProviderRegistry;
+  /** Phase 2 orchestration seam over this engine's scrape execution. */
+  readonly orchestrator!: TaskOrchestrator;
+
   private constructor(
     readonly config: OpenScrapeConfig,
     readonly storage: StorageAdapter,
@@ -96,7 +103,124 @@ export class OpenScrapeEngine {
     private readonly ownsStorage: boolean,
     private readonly ownsBrowser: boolean,
     private readonly ownsScraper: boolean,
-  ) {}
+  ) {
+    this.providers = new ProviderRegistry();
+    this.registerBuiltinProviders();
+    this.orchestrator = new TaskOrchestrator({
+      registry: this.providers,
+      executeScrape: (request, signal) => this.scrapeRequest(request, signal),
+    });
+  }
+
+  /**
+   * Registers the built-in providers wrapping existing components.
+   * Exactly one default per kind; descriptors match what
+   * `capabilities()` has always reported (no output change).
+   */
+  private registerBuiltinProviders(): void {
+    const config = this.config;
+    this.providers.register(
+      {
+        id: "memory-or-sqlite-or-postgres",
+        kind: "storage",
+        name: this.storage.name,
+        descriptor: () => ({
+          id: this.storage.name,
+          kind: "storage",
+          available: true,
+          requires: this.storage.name === "postgres" ? ["OPENSCRAPE_DATABASE_URL"] : [],
+        }),
+      },
+      { default: true },
+    );
+    this.providers.register(
+      {
+        id: this.jobRunner.name,
+        kind: "queue",
+        name: this.jobRunner.name,
+        descriptor: () => ({
+          id: this.jobRunner.name,
+          kind: "queue",
+          available: true,
+          requires: this.jobRunner.name === "redis" ? ["OPENSCRAPE_REDIS_URL"] : [],
+        }),
+      },
+      { default: true },
+    );
+    this.providers.register(
+      {
+        id: "playwright",
+        kind: "browser",
+        render: (renderOptions) => {
+          if (!this.browser) throw new Error("Browser rendering is disabled");
+          return this.browser.render(renderOptions as never) as never;
+        },
+        descriptor: () => ({
+          id: "playwright",
+          kind: "browser",
+          available: Boolean(this.browser),
+          requires: ["OPENSCRAPE_BROWSER_ENABLED", "Playwright Chromium"],
+          ...(this.browser ? {} : { detail: "Browser rendering is disabled or unavailable." }),
+        }),
+      },
+      { default: true },
+    );
+    for (const id of ["duckduckgo", "searxng", "brave", "tavily", "mock"] as const) {
+      this.providers.register({
+        id,
+        kind: "search",
+        search: () => {
+          throw new Error(`Search provider "${id}" must be invoked via engine.search`);
+        },
+        descriptor: () => ({
+          id,
+          kind: "search",
+          available:
+            id === "duckduckgo" || id === "mock"
+              ? true
+              : id === "searxng"
+                ? Boolean(config.search.searxngUrl)
+                : id === "brave"
+                  ? Boolean(config.search.braveApiKey)
+                  : Boolean(config.search.tavilyApiKey),
+          requires:
+            id === "searxng"
+              ? ["OPENSCRAPE_SEARXNG_URL"]
+              : id === "brave"
+                ? ["BRAVE_SEARCH_API_KEY"]
+                : id === "tavily"
+                  ? ["TAVILY_API_KEY"]
+                  : [],
+        }),
+      });
+    }
+    this.providers.setDefault("search", config.search.provider);
+    this.providers.register(
+      {
+        id: "deterministic",
+        kind: "extraction",
+        extract: (input) =>
+          this.extractor.extract({
+            url: input.url,
+            html: input.html,
+            structuredData: input.structuredData,
+            metadata: input.metadata,
+            title: input.title,
+            text: input.cleanText,
+            prompt: input.prompt,
+            schema: input.schema as never,
+            mode: "deterministic",
+          }) as never,
+        descriptor: () => ({
+          id: "deterministic",
+          kind: "extraction",
+          available: true,
+          requires: [],
+        }),
+      },
+      { default: true },
+    );
+  }
 
   static async create(options: OpenScrapeEngineOptions = {}): Promise<OpenScrapeEngine> {
     const config = options.config ?? loadConfig();

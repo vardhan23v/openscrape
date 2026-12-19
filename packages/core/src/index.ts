@@ -3,3 +3,8 @@ export * from "./search.js";
 export * from "./queue.js";
 export * from "./webhooks.js";
 export * from "./change.js";
+export * from "./document/document.types.js";
+export * from "./document/document.normalizer.js";
+export * from "./providers/provider.types.js";
+export * from "./providers/provider.registry.js";
+export * from "./orchestration/task.orchestrator.js";

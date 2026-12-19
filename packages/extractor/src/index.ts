@@ -760,9 +760,5 @@ export function createExtractorService(options: ExtractorServiceOptions = {}): E
 
 export { sanitizeText };
 export { extractEntities } from "./entities.js";
-export type {
-  EntityKind,
-  ExtractedEntity,
-  EntityExtractionInput,
-  FieldSource,
-} from "./entities.js";
+export type { EntityExtractionInput } from "./entities.js";
+export type { EntityKind, ExtractedEntity, FieldSource } from "@openscrape/shared";
