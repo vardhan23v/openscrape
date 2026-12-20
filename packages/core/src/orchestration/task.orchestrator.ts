@@ -1,4 +1,4 @@
-import { createLimiter, toOpenScrapeError, type ScrapeRequest, type ScrapeResult } from "@openscrape/shared";
+import { createLimiter, OpenScrapeError, type ScrapeRequest, type ScrapeResult } from "@openscrape/shared";
 import { normalizeScrapeResult, type NormalizeOptions } from "../document/document.normalizer.js";
 import type { Document } from "../document/document.types.js";
 import { ProviderRegistry } from "../providers/provider.registry.js";
@@ -48,7 +48,7 @@ export class TaskOrchestrator {
 
   async runScrape(input: OrchestratedScrapeInput): Promise<OrchestratedScrapeOutput> {
     if (input.signal?.aborted) {
-      throw toOpenScrapeError(new Error("Operation cancelled before start"));
+      throw new OpenScrapeError("CANCELLED", "Operation cancelled before start");
     }
     // Selection is validated up-front so misconfiguration fails before
     // any fetch: an explicitly requested extraction provider must exist

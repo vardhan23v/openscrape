@@ -59,7 +59,7 @@ describe("Document normalization", () => {
 
   it("derives tables and code blocks from HTML", () => {
     const html = `<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table><pre><code class="language-ts">const x = 1;</code></pre>`;
-    const doc = normalizeScrapeResult(fakeResult(), { sourceHtml: html });
+    const doc = normalizeScrapeResult(fakeResult(), { sourceHtml: html, deriveTables: true });
     expect(doc.tables?.[0]).toEqual({ headers: ["A", "B"], rows: [["1", "2"]] });
     expect(doc.codeBlocks?.[0]?.code).toContain("const x = 1;");
   });
@@ -84,6 +84,23 @@ describe("Document normalization", () => {
     expect(roundTripped).toEqual(doc);
     expect(() => deserializeDocument("{}")).toThrow(/missing url/);
     expect(() => deserializeDocument("not json")).toThrow();
+    // Audit H3: untrusted flag and required fields are enforced.
+    expect(() => deserializeDocument('{"url":"x","untrusted":false}')).toThrow(/untrusted/);
+    expect(() => deserializeDocument('{"url":"x","untrusted":true}')).toThrow(/must be an array|missing/);
+    const polluted = deserializeDocument(
+      JSON.stringify({ ...doc, __proto__: { pollutedAudit: true } }),
+    );
+    expect(({} as Record<string, unknown>).pollutedAudit).toBeUndefined();
+    expect(Object.prototype.hasOwnProperty.call(polluted, "__proto__")).toBe(false);
+  });
+
+  it("does not derive tables/code without an entities opt-in (audit H4)", () => {
+    const html = "<table><tr><td>1</td></tr></table>";
+    const plain = normalizeScrapeResult(fakeResult(), { sourceHtml: html });
+    expect(plain.tables).toBeUndefined();
+    expect(plain.codeBlocks).toBeUndefined();
+    const opted = normalizeScrapeResult(fakeResult(), { sourceHtml: html, entities: [] });
+    expect(opted.tables?.[0]).toEqual({ headers: [], rows: [["1"]] });
   });
 
   it("normalizes crawl pages with error propagation preserved", () => {

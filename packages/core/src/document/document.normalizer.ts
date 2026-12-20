@@ -19,6 +19,8 @@ export interface NormalizeOptions {
   entities?: Array<"product" | "article" | "jobPosting">;
   /** html source for entity/table/code extraction when the result has no html field. */
   sourceHtml?: string;
+  /** Explicitly derive tables/codeBlocks from sourceHtml (opt-in, audit H4). */
+  deriveTables?: boolean;
   providerId?: string;
   providerKind?: string;
 }
@@ -97,7 +99,9 @@ export function normalizeScrapeResult(result: ScrapeResult, options: NormalizeOp
   const sourceHtml = options.sourceHtml ?? result.html;
   let derived: { tables?: Document["tables"]; codeBlocks?: Document["codeBlocks"] } = {};
   let entities: ExtractedEntity[] | undefined;
-  const wantsDerived = options.entities !== undefined || sourceHtml !== undefined;
+  // Derivation is opt-in: entities requested, or deriveTables explicitly
+  // set. Plain normalization (the orchestrator default) stays cheap.
+  const wantsDerived = options.entities !== undefined || options.deriveTables === true;
   if (wantsDerived && sourceHtml) {
     try {
       const { tables, codeBlocks } = extractTablesAndCode(sourceHtml);
@@ -210,8 +214,34 @@ export function serializeDocument(doc: Document): string {
 
 export function deserializeDocument(json: string): Document {
   const parsed = JSON.parse(json) as Document;
-  if (!parsed || typeof parsed !== "object" || typeof parsed.url !== "string") {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Invalid serialized Document: expected an object");
+  }
+  if (typeof parsed.url !== "string" || parsed.url === "") {
     throw new Error("Invalid serialized Document: missing url");
+  }
+  if (parsed.untrusted !== true) {
+    throw new Error("Invalid serialized Document: untrusted must be true");
+  }
+  for (const key of ["metadata", "links", "images", "headings", "structuredData", "warnings"] as const) {
+    if (!Array.isArray(parsed[key]) && key !== "metadata") {
+      throw new Error(`Invalid serialized Document: ${key} must be an array`);
+    }
+  }
+  if (!parsed.metadata || typeof parsed.metadata !== "object" || Array.isArray(parsed.metadata)) {
+    throw new Error("Invalid serialized Document: metadata must be an object");
+  }
+  if (typeof parsed.fetchedAt !== "string" || typeof parsed.truncated !== "boolean") {
+    throw new Error("Invalid serialized Document: missing fetchedAt/truncated");
+  }
+  if (!parsed.source || typeof parsed.source !== "object" || typeof parsed.source.retrievedAt !== "string") {
+    throw new Error("Invalid serialized Document: missing source.retrievedAt");
+  }
+  // Strip prototype-polluting keys from untrusted JSON before use.
+  for (const key of Object.keys(parsed)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+      delete (parsed as unknown as Record<string, unknown>)[key];
+    }
   }
   return parsed;
 }
