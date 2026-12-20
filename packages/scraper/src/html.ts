@@ -19,6 +19,9 @@ const MAX_LINKS = 5000;
 const MAX_IMAGES = 1000;
 const MAX_HEADINGS = 1000;
 const MAX_STRUCTURED_ENTRIES = 50;
+// @graph wrappers nest a level or two on real pages; anything far deeper is
+// adversarial and must not recurse unboundedly.
+const MAX_STRUCTURED_DEPTH = 10;
 
 const REMOVE_SELECTOR =
   "script,style,noscript,template,iframe,object,embed,form,button,input,select,textarea,svg,canvas,link,meta,base";
@@ -133,11 +136,18 @@ function parseJsonLd($: cheerio.CheerioAPI): StructuredDataEntry[] {
     if (!raw) return;
     try {
       const parsed: unknown = JSON.parse(raw);
-      const push = (item: unknown) => {
+      const push = (item: unknown, depth = 0) => {
+        // Enforce the cap inside @graph/array expansion too, not just
+        // between script blocks: one block must not expand past it.
+        if (entries.length >= MAX_STRUCTURED_ENTRIES) return;
+        if (depth > MAX_STRUCTURED_DEPTH) return;
         if (!item || typeof item !== "object" || Array.isArray(item)) return;
         const record = item as Record<string, unknown>;
         if (Array.isArray(record["@graph"])) {
-          for (const graphItem of record["@graph"]) push(graphItem);
+          for (const graphItem of record["@graph"]) {
+            if (entries.length >= MAX_STRUCTURED_ENTRIES) break;
+            push(graphItem, depth + 1);
+          }
           return;
         }
         const rawType = record["@type"];
@@ -154,7 +164,10 @@ function parseJsonLd($: cheerio.CheerioAPI): StructuredDataEntry[] {
         entries.push({ type, data: record });
       };
       if (Array.isArray(parsed)) {
-        for (const item of parsed) push(item);
+        for (const item of parsed) {
+          if (entries.length >= MAX_STRUCTURED_ENTRIES) break;
+          push(item);
+        }
       } else {
         push(parsed);
       }
