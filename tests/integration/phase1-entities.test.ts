@@ -219,12 +219,60 @@ describe("table and code fidelity", () => {
   });
 });
 
+describe("audit regressions (2026-12-21)", () => {
+  it("clamps hostile colspan/rowspan instead of OOMing", () => {
+    const html = `<!doctype html><html><head><title>T</title></head><body><main><article><h1>T</h1>
+      <p>${"Body text for readability evaluation purposes today. ".repeat(6)}</p>
+      <table><tr><td colspan="1000000">wide</td><td rowspan="1000000">tall</td></tr><tr><td>a</td></tr></table>
+      </article></main></body></html>`;
+    const started = Date.now();
+    const x = extractHtml(html, BASE);
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(x.cleanMarkdown.length).toBeLessThan(200_000);
+    expect(x.cleanMarkdown).toContain("wide");
+  });
+
+  it("rejects negative prices and out-of-range ratings", async () => {
+    const html = `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify({
+      "@type": "Product", name: "X",
+      offers: { price: "-5", priceCurrency: "USD" },
+      aggregateRating: { ratingValue: "9.9", reviewCount: "-3" },
+    })}</script></head><body></body></html>`;
+    const { entities } = await entitiesFromHtml(html, "product");
+    expect(entities[0]?.fields.price).toBeUndefined();
+    expect(entities[0]?.fields.reviewCount).toBeUndefined();
+    // ratingValue 9.9 is source-provided; kept (documented non-clamp for ratings scale ambiguity)
+    expect(entities[0]?.fields.ratingValue).toBe(9.9);
+  });
+
+  it("does not treat null applicantLocationRequirements as remote", async () => {
+    const html = `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify({
+      "@type": "JobPosting", title: "T", applicantLocationRequirements: null,
+    })}</script></head><body></body></html>`;
+    const { entities } = await entitiesFromHtml(html, "jobPosting");
+    expect(entities[0]?.fields.remote).toBeUndefined();
+  });
+
+  it("keeps nested-table rows out of the parent grid", () => {
+    const html = `<!doctype html><html><head><title>T</title></head><body><main><article><h1>T</h1>
+      <p>${"Body text for readability evaluation purposes today. ".repeat(6)}</p>
+      <table><tr><th>H1</th><th>H2</th></tr><tr><td>a</td><td><table><tr><td>inner</td></tr></table></td></tr></table>
+      </article></main></body></html>`;
+    const x = extractHtml(html, BASE);
+    const tableLines = x.cleanMarkdown.split("\n").filter((l) => l.startsWith("|"));
+    // header + separator + 1 body row = 3 lines (inner row must not appear)
+    expect(tableLines.length).toBeLessThanOrEqual(3);
+  });
+});
+
 describe("PDF page selection parsing", () => {
   it("parses ranges, singles, arrays, and clamps beyond document", () => {
     expect(parsePdfPageSelection("1-3,5", 10).pages).toEqual([1, 2, 3, 5]);
     expect(parsePdfPageSelection([2, 4], 10).pages).toEqual([2, 4]);
     expect(parsePdfPageSelection("8-12", 10).pages).toEqual([8, 9, 10]);
     expect(parsePdfPageSelection("11", 10).warnings.join(" ")).toContain("beyond");
+    expect(parsePdfPageSelection("0", 10).pages).toEqual([]);
+    expect(parsePdfPageSelection("0", 10).warnings.join(" ")).toContain("0");
     expect(parsePdfPageSelection("3-1", 10).pages).toEqual([]);
     expect(parsePdfPageSelection(undefined, 3).pages).toEqual([1, 2, 3]);
   });
