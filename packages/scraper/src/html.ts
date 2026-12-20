@@ -378,7 +378,23 @@ function spanAwareTableRule(turndown: TurndownService): void {
         querySelectorAll: (sel: string) => ArrayLike<unknown>;
         textContent: string;
       };
-      const rows: unknown[] = Array.from(element.querySelectorAll("tr"));
+      // Direct rows only: querySelectorAll("tr") would also match rows of
+      // tables nested inside cells, leaking phantom rows into this grid.
+      // (Manual traversal: JSDOM's selector engine lacks :scope support.)
+      const ownRows = (table: { children: ArrayLike<{ tagName: string; children: ArrayLike<unknown> }> }) => {
+        const out: unknown[] = [];
+        for (const section of Array.from(table.children)) {
+          const tag = section.tagName.toLowerCase();
+          if (tag === "tr") out.push(section);
+          else if (["thead", "tbody", "tfoot"].includes(tag)) {
+            for (const row of Array.from(section.children)) {
+              if ((row as { tagName: string }).tagName.toLowerCase() === "tr") out.push(row);
+            }
+          }
+        }
+        return out;
+      };
+      const rows: unknown[] = ownRows(element as never);
       if (rows.length === 0) return "";
       const grid: string[][] = [];
       let hasHeaderRow = false;
@@ -386,7 +402,12 @@ function spanAwareTableRule(turndown: TurndownService): void {
         const row = rowNode as {
           querySelectorAll: (sel: string) => ArrayLike<{ tagName: string; getAttribute: (n: string) => string | null; innerHTML: string }>;
         };
-        const cells = Array.from(row.querySelectorAll("th,td"));
+        const cells = Array.from(
+          (row as unknown as { children: ArrayLike<unknown> }).children,
+        ).filter((c) => {
+          const tag = (c as { tagName: string }).tagName.toLowerCase();
+          return tag === "th" || tag === "td";
+        }) as Array<{ tagName: string; getAttribute: (n: string) => string | null; innerHTML: string }>;
         const outRow: string[] = grid[rowIndex] ?? [];
         grid[rowIndex] = outRow;
         let col = 0;
@@ -397,8 +418,12 @@ function spanAwareTableRule(turndown: TurndownService): void {
           while (outRow[col] !== undefined && outRow[col] !== "") col += 1;
           const isHeader = cell.tagName.toLowerCase() === "th";
           if (rowIndex === 0 && isHeader) hasHeaderRow = true;
-          const colspan = Math.max(1, Number.parseInt(cell.getAttribute("colspan") ?? "1", 10) || 1);
-          const rowspan = Math.max(1, Number.parseInt(cell.getAttribute("rowspan") ?? "1", 10) || 1);
+          // Span attributes are attacker-controlled: clamp hard or a
+          // colspan=1000000 page OOMs the process building the grid.
+          const clampSpan = (raw: string | null) =>
+            Math.min(100, Math.max(1, Number.parseInt(raw ?? "1", 10) || 1));
+          const colspan = clampSpan(cell.getAttribute("colspan"));
+          const rowspan = clampSpan(cell.getAttribute("rowspan"));
           const text = tableCellText(turndown, cell.innerHTML);
           for (let r = 0; r < rowspan; r += 1) {
             const target: string[] = grid[rowIndex + r] ?? (grid[rowIndex + r] = []);

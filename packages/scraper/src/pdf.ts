@@ -64,7 +64,9 @@ export function parsePdfPageSelection(
       continue;
     }
     if (/^\d+$/.test(part)) {
-      wanted.add(Number(part));
+      const page = Number(part);
+      if (page >= 1) wanted.add(page);
+      else warnings.push(`Ignored invalid PDF page "0".`);
       continue;
     }
     warnings.push(`Ignored invalid PDF page selector "${part}".`);

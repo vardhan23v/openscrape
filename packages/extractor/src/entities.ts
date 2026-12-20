@@ -102,11 +102,12 @@ function imageUrls(value: unknown, base: string): string[] {
 }
 
 function numberOf(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
+  // Negative numbers are never valid for prices/counts/ratings here.
+  if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : undefined;
   if (typeof value === "string") {
     const cleaned = value.replace(/[^0-9.,-]/g, "").replace(/,/g, "");
     const parsed = Number(cleaned);
-    return Number.isFinite(parsed) && cleaned !== "" ? parsed : undefined;
+    return Number.isFinite(parsed) && cleaned !== "" && parsed >= 0 ? parsed : undefined;
   }
   return undefined;
 }
@@ -371,7 +372,8 @@ function jobFields(
   const locationType = cleanText(record["jobLocationType"]);
   const isRemote =
     record["isRemote"] === true ||
-    record["applicantLocationRequirements"] !== undefined ||
+    (record["applicantLocationRequirements"] !== undefined &&
+      record["applicantLocationRequirements"] !== null) ||
     /telecommute|remote/i.test(locationType ?? "");
   if (isRemote) set("remote", true, "json-ld");
 
