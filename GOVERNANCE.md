@@ -9,8 +9,7 @@ are made today; it will evolve if a maintainer team forms.
 - **Maintainer** (`vardhan23v`): final say on roadmap, releases,
   security advisories, and merges to `main`.
 - **Contributors**: anyone with a merged PR or substantive issue
-  triage. Recognition is recorded in release notes and
-  `CONTRIBUTORS` acknowledgements when merged.
+  triage. Recognition is recorded in release notes when merged.
 
 ## Decision-making
 

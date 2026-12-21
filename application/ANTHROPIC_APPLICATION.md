@@ -9,7 +9,7 @@ strong foundations to independently verifiable adoption.
 ## Why this project, why now
 
 OpenScrape is 18 days old with production-grade hygiene unusual for
-its age: 261 passing tests, SSRF/security harnesses, reproducible
+its age: 266 local passing tests on the Phase 2 stack before review fixes, SSRF/security harnesses, reproducible
 benchmarks, an honest parity matrix against Firecrawl, and a
 pre-merge audit culture that caught (and fixed) a remote
 denial-of-service before merge. What it lacks is not quality — it is
@@ -41,6 +41,6 @@ work, documentation — directly dogfoods and improves that surface.
 Per `../ANTHROPIC_ELIGIBILITY_REPORT.md` (2026-12-20): dependent
 repos 0/500, dependent packages 0/100, monthly downloads 0/200k,
 external merged PRs 0/100, external contributors 0/20 new, OpenSSF
-criticality <0.1/0.4. **We do not claim eligibility today.** We claim
+criticality unmeasured (inputs absent). **We do not claim eligibility today.** We claim
 a credible, measurable path and invite re-assessment as the tracker
 (`../ANTHROPIC_READINESS_TRACKER.md`) updates with verified numbers.

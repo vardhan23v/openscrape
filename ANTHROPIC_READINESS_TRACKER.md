@@ -8,9 +8,9 @@ queries, dated). Baseline measured 2026-12-20.
 | Dependent repositories | 0 | 500 | 0 | GitHub dependents graph — empty until packages publish |
 | Dependent packages | 0 | 100 | 0 | npm/PyPI reverse-deps — unpublished |
 | Monthly downloads | 0 | 200,000 | 0 | npm registry: `@openscrape/*` 404 |
-| External merged PRs (12 mo) | 0 | 100 | 0 | `gh pr list` author filter (maintainer+Dependabot excluded) |
-| External contributors (12 mo) | 0 new | 20 | 0 new (1 total) | contributors API |
-| OpenSSF criticality | <0.1 (inputs absent) | 0.4 | <0.1 | ossf/criticality_score inputs |
+| External merged PRs (12 mo) | 0 | 100 | 1 | `gh pr list` author filter (maintainer+Dependabot excluded) |
+| External contributors (12 mo) | 0 new | 20 | 1 new (`sapeya-dev`, via merged PR #58); commits-contributor API still lists maintainer only | contributors API |
+| OpenSSF criticality | unmeasured — inputs absent | 0.4 | unmeasured | ossf/criticality_score inputs (not queried) |
 
 ## Completed improvements
 
@@ -31,7 +31,9 @@ queries, dated). Baseline measured 2026-12-20.
 - #38 `feat/phase-1-core-intelligence` → main (Phase 1 + audit fixes)
 - #39 `feat/phase-2-provider-document-architecture` → #38 (Phase 2 + audit fixes)
 - `feat/anthropic-readiness` → #39 (this mission branch; retarget to main after #38/#39)
+- `docs/release-readiness` → #56 (release-readiness docs; retarget after #56)
 - openai/plugins#485 (plugin submission, maintainer review pending)
+- #58 merged 2026-12-21 (`sapeya-dev` external contributor)
 
 ## Security findings
 
@@ -50,8 +52,7 @@ queries, dated). Baseline measured 2026-12-20.
 ## Outstanding blockers
 
 1. **Distribution**: npm publish requires maintainer npm account/token
-   (scoped `@openscrape` org); PyPI name `openscrape` is taken by an
-   unrelated project — needs a naming decision.
+   (scoped `@openscrape` org); PyPI `openscrape` returned 404 on 2026-12-21 — re-verify availability at registration.
 2. **Domain registration**: `openscrape.dev` is unregistered at the
    registry (RDAP "not found") — hosted MCP endpoint activates after
    registration + Cloudflare delegation (tunnel/origin ready).

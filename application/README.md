@@ -28,7 +28,7 @@ OpenScrape is a free, local-first, stateless MCP-native web scraping
 engine (HTTP-first with Playwright fallback) exposing 14 deterministic
 tools to AI agents and developers across MCP, REST, CLI, TypeScript and
 Python. It is 18 days old, single-maintainer, pre-distribution — with
-unusually strong engineering hygiene for its age (261-test suite,
+unusually strong engineering hygiene for its age (266-test local suite on the Phase 2 stack pre-review-fixes,
 SSRF/security harnesses, reproducible benchmarks, pre-merge audit
 process) and a concrete, legitimate path to ecosystem adoption.
 

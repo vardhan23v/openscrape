@@ -15,7 +15,7 @@
 - **Secrets**: never logged by design (structured logs exclude
   bodies/headers/keys); git history scanned during audits.
 - **Dependencies**: Dependabot grouped weekly + monthly actions;
-  `pnpm audit` clean at last CI; no dependency added in Phases 1–2.
+  `pnpm audit` was not run as a CI gate (no audit step in CI); no dependency added in Phases 1–2.
 
 ## Process maturity
 
@@ -29,8 +29,7 @@
 
 ## Gaps (roadmap, not hidden)
 
-- CodeQL + secret scanning not yet enabled in repo settings
-  (maintainer settings visit; listed in blockers).
+- CodeQL workflow not yet merged/enabled; secret scanning + push protection are enabled, generic/validity checks remain off (maintainer settings visit; listed in blockers).
 - No SBOM/provenance attestations yet — planned with first release.
 - OpenSSF Scorecard not yet run publicly; factors (branch protection,
   code review by others) improve with external contributors.

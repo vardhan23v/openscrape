@@ -11,8 +11,8 @@ queried 2026-12-20. Re-run to re-verify.
 | Commits on main lineage (93) | `git log origin/main --oneline \| wc -l` |
 | npm `@openscrape/mcp-server` unpublished | `npm view @openscrape/mcp-server version` → 404 |
 | npm `openscrape` (unrelated package) | `npm search openscrape` |
-| PyPI `openscrape` not found / name taken | `curl https://pypi.org/pypi/openscrape/json` |
-| Test suite (261 passing) | `pnpm test` (output summarized in PR #39) |
+| PyPI `openscrape` availability | `curl https://pypi.org/pypi/openscrape/json` and `/simple/openscrape/` → 404 (2026-12-21) |
+| Test suite (266 local on Phase 2 stack pre-review-fixes) | `pnpm test` (output summarized in PR #39; re-run after integration fixes) |
 | Extraction eval (34/34) | `pnpm eval:extraction` |
 | Benchmarks (fixture-local) | `pnpm benchmark` + `docs/performance.md` |
 | CI green on main / #38 | GitHub Actions runs linked from PRs #38/#39 |

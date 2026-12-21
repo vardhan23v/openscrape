@@ -26,7 +26,7 @@ apps/{api, mcp-server, cli, web}
 ## Quality gates (measured 2026-12-20)
 
 - `pnpm typecheck` clean; `pnpm lint` clean (2 pre-existing warnings);
-  **261 tests passing** (unit/integration/security/contract), fixture
+  **266 local tests passing** on the Phase 2 stack before review fixes (unit/integration/security/contract), fixture
   local (no network dependence); smoke 9/9; extraction eval 34/34;
   Python SDK tests 9/9.
 - Benchmarks are fixture-local and published with methodology

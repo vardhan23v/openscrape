@@ -17,8 +17,7 @@ criteria as given in the mission brief.
   (`/network/dependents`), which counts repos whose manifests resolve
   OpenScrape packages.
 - **Current:** **0** (nothing is published to npm/PyPI, so nothing can
-  depend on it; GitHub search for `openscrape` returns 43 hits, all
-  unrelated projects — verified by name).
+  depend on it; GitHub search for `openscrape` returns 43 hits (42 unrelated + this repo — verified by name).
 - **Gap:** 500. **Blocker: distribution** (Phase 3 of the mission).
 - **Legitimate path:** publish `@openscrape/mcp-server` + SDKs →
   integrations land in other repos' manifests → dependents accrue.
@@ -71,7 +70,7 @@ criteria as given in the mission brief.
 | Monthly downloads | 200,000 | 0 | 0% | npm registry (404 — unpublished) |
 | External merged PRs / 12 mo | 100 | 0 | 0% | `gh pr list` author filter |
 | External contributors / 12 mo | 20 | 0 new (1 total incl. maintainer) | 0% | contributors API |
-| OpenSSF criticality | 0.4 | <0.1 (inputs absent) | <25% | ossf/criticality_score inputs |
+| OpenSSF criticality | 0.4 | unmeasured — inputs absent | — | ossf/criticality_score inputs (not queried) |
 
 ## Honest timeline assessment
 

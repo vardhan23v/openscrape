@@ -6,11 +6,11 @@ Measured 2026-12-20 via `gh pr list --state all` and the contributors API.
 
 | Metric | Count |
 | --- | ---: |
-| Merged PRs (all time) | 29 |
-| — by maintainer (`vardhan23v`) | all feature PRs |
-| — by Dependabot (`dependabot[bot]`) | dependency bumps (#34, #35, …) |
-| — by external humans | **0** |
-| Human contributors (all time) | **1** (the maintainer) |
+| Merged PRs (all time) | 31 at 2026-12-21 refresh |
+| — by maintainer (`vardhan23v`) | 27 |
+| — by Dependabot (`dependabot[bot]`) | 3 (#11/#34/#35) |
+| — by external humans | **1** (`sapeya-dev`, #58, merged 2026-12-21) |
+| Human contributors (commits API) | **1** (the maintainer); `sapeya-dev` is a merged external PR contributor |
 | Commits on `main` lineage | 93 (`git log origin/main --oneline \| wc -l`) |
 
 ## What the 29 PRs were
