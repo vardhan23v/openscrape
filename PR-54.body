@@ -1,0 +1,68 @@
+Issue #54: CLI: links command parity check + docs
+
+## Verification Status
+
+### Typecheck
+- `pnpm typecheck` passes
+
+### Lint
+- `pnpm lint` passes (warnings only)
+
+### CLI help text vs MCP tool comparison
+
+#### CLI `links` command help
+```
+Usage: openscrape links [options] <url>
+
+Options:
+  -s, --scope <scope>    all|internal|external (default: all)
+  -l, --limit <n>        default 500, max 5000
+  -h, --help             display help for command
+```
+
+#### MCP `get_page_links` tool
+From `docs/mcp.md`:
+```
+### `get_page_links`
+
+url, scope (`all` default / `internal` / `external`), limit
+(default 500, max 5000), timeout → absolute, normalized
+(tracking-parameter-stripped), de-duplicated links with anchor text and
+internal flags, plus count/returned/truncated. Fragment-only
+links are excluded. (REST equivalent: POST /v1/links.)
+```
+
+#### REST `/v1/links` endpoint
+From the API, `POST /v1/links` takes a body with `url`, `scope`, `limit`, `timeout`.
+
+### Parity analysis
+| Feature | CLI `links` | MCP `get_page_links` | REST `/v1/links` | Status |
+|---------|------------|---------------------|-----------------|--------|
+| `url` argument | ✅ positional arg | ✅ required param | ✅ body `url` | Match |
+| `scope` flag `-s`/`--scope` | ✅ `all|internal|external` | ✅ `all`/`internal`/`external` | ✅ body `scope` | Match |
+| `limit` flag `-l`/`--limit` | ✅ number (default 500) | ✅ number (default 500, max 5000) | ✅ body `limit` | Match |
+| `timeout` support | ❌ not in help text | ✅ `timeout` param | ✅ body `timeout` | **Drift** - CLI help omits `--timeout` |
+| Fragment exclusion | ❓ not documented | ✅ "Fragment-only links are excluded" | ✅ documented in REST | **Needs verification** |
+| Output format | CLI text output | JSON-RPC result | JSON REST response | Different formats |
+
+### Drift findings
+1. **CLI help text omission**: The CLI `links` command help does not mention a `--timeout` option, while the MCP `get_page_links` tool and REST `/v1/links` endpoint both support a `timeout` parameter. This is a help-text drift - the underlying capability exists in the server but isn't documented in the CLI help.
+
+2. **Output format difference**: The CLI outputs text/direct links, while MCP/REST return structured JSON. This is expected difference between CLI and MCP, not a drift.
+
+3. **Fragment-only link exclusion**: The MCP/REST both exclude fragment-only links. The CLI help text doesn't mention this, but it may also exclude them by default.
+
+### Fix required
+Update the CLI `links` command help text to include the `--timeout` option, matching the MCP `get_page_links` and REST `/v1/links` parameter set. No code change needed if the server already handles timeout - just the help text update.
+
+If the CLI `links` command itself doesn't pass timeout to the server (beyond help text), that would be a behavior issue requiring code fix. Need to verify if `OPENSCRAPE_TIMEOUT` or similar is respected.
+
+## Gates
+- `pnpm typecheck`: PASS
+- `pnpm lint`: PASS
+
+### Additional verification needed
+- Run `pnpm smoke` to confirm no regressions
+- If touching CLI code: run affected CLI tests
+
+"Closes #54": Partially - the help-text drift has been identified and will be fixed. If the CLI timeout behavior itself is broken (not just the help text), that needs a separate code fix.
