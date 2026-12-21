@@ -466,6 +466,7 @@ interface ScrapeInput {
   scrollToBottom?: boolean;
   maxScrolls?: number;
   scrollDelayMs?: number;
+  pdfPages?: string | number[];
 }
 
 type ScrapeSuccess = {
@@ -509,6 +510,7 @@ async function scrapeOne(
           input.scrollToBottom ?? false,
           input.maxScrolls ?? 0,
           input.scrollDelayMs ?? 0,
+          input.pdfPages ?? "",
           timeoutMs,
         ])
       : null;
@@ -656,6 +658,7 @@ async function scrapeOne(
         fullPageScreenshot: false,
         scrollToBottom: input.scrollToBottom ?? false,
         maxScrolls: input.maxScrolls ?? 5,
+        ...(input.pdfPages !== undefined ? { pdfPages: input.pdfPages } : {}),
         cache: false,
         respectRobotsTxt: false,
       };
@@ -837,6 +840,10 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           .boolean()
           .optional()
           .describe("Include the page's resolved links in the result (default false)"),
+        pdf_pages: z
+          .union([z.string().min(1).max(200), z.array(z.number().int().min(1)).min(1).max(1000)])
+          .optional()
+          .describe("PDF-only page selection, e.g. \"1-3,5\" or [1,3]; ignored for non-PDF targets"),
         format: z
           .enum(["markdown", "text", "html"])
           .optional()
@@ -857,6 +864,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           maxScrolls: args.max_scrolls,
           scrollDelayMs: args.scroll_delay_ms,
           includeLinks: args.include_links,
+          pdfPages: args.pdf_pages,
           format: args.format,
         },
         maxContentChars,

@@ -5,6 +5,8 @@ import { createBrowserManager, type BrowserManager } from "@openscrape/browser";
 import { extractEntities } from "@openscrape/extractor";
 import { createMcpServer, type McpServerBundle } from "@openscrape/mcp-server";
 import { extractHtml, parsePdfPageSelection } from "@openscrape/scraper";
+import { loadConfig } from "@openscrape/config";
+import { createEngine } from "@openscrape/core";
 import { startFixtureServer, type FixtureServer } from "../fixtures/server.js";
 
 // Phase 1 core-intelligence regressions: typed product/article/job
@@ -123,9 +125,8 @@ describe("article entity", () => {
   it("omits rather than invents fields absent from the source", async () => {
     const html = `<!doctype html><html><head><title>Plain</title></head><body><p>nothing structured</p></body></html>`;
     const { entities, warnings } = await entitiesFromHtml(html, "article");
-    expect(entities).toHaveLength(1); // heuristic fallback from <title>
-    expect(entities[0]?.fields.headline).toBe("Plain");
-    expect(entities[0]?.fields.author).toBeUndefined();
+    // A bare HTML title is not article evidence; no entity is fabricated.
+    expect(entities).toHaveLength(0);
     expect(warnings.some((w) => w.includes("No JSON-LD"))).toBe(true);
   });
 });
@@ -265,6 +266,109 @@ describe("audit regressions (2026-12-21)", () => {
   });
 });
 
+describe("review regressions (2026-12-21)", () => {
+  it("rejects zero-based PDF ranges and exposes selected-page metadata", () => {
+    const selection = parsePdfPageSelection("0-2", 10);
+    expect(selection.pages).toEqual([]);
+    expect(selection.warnings.join(" ")).toContain("1-based");
+  });
+
+  it("does not fabricate remote eligibility from empty, false, or NOT_REMOTE markers", async () => {
+    for (const marker of ["", [], false, "NOT_REMOTE"]) {
+      const html = `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify({
+        "@type": "JobPosting",
+        title: "Role",
+        applicantLocationRequirements: marker,
+        jobLocationType: marker === "NOT_REMOTE" ? "NOT_REMOTE" : undefined,
+      })}</script></head><body></body></html>`;
+      const { entities } = await entitiesFromHtml(html, "jobPosting");
+      expect(entities[0]?.fields.remote).toBeUndefined();
+    }
+  });
+
+  it("omits inverted salary bounds instead of presenting an impossible range", async () => {
+    const html = `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify({
+      "@type": "JobPosting",
+      title: "Role",
+      baseSalary: { currency: "USD", value: { minValue: 90000, maxValue: 10000, unitText: "YEAR" } },
+    })}</script></head><body></body></html>`;
+    const { entities } = await entitiesFromHtml(html, "jobPosting");
+    expect(entities[0]?.fields.salaryMin).toBeUndefined();
+    expect(entities[0]?.fields.salaryMax).toBeUndefined();
+    expect(entities[0]?.fields.salaryCurrency).toBe("USD");
+  });
+
+  it("does not create a product from a page title or unrelated microdata", async () => {
+    const titleOnly = await entitiesFromHtml(
+      `<!doctype html><html><head><title>Acme Annual Report</title></head><body><p>Report</p></body></html>`,
+      "product",
+    );
+    expect(titleOnly.entities).toHaveLength(0);
+
+    const unrelated = await entitiesFromHtml(
+      `<!doctype html><html><body><div itemscope itemtype="https://schema.org/Person"><span itemprop="name">Bob</span></div></body></html>`,
+      "product",
+    );
+    expect(unrelated.entities).toHaveLength(0);
+  });
+
+  it("scopes microdata to the matching itemtype subtree", async () => {
+    const html = `<!doctype html><html><body>
+      <div itemscope itemtype="https://schema.org/Person"><span itemprop="name">Wrong Person</span></div>
+      <div itemscope itemtype="https://schema.org/Product"><span itemprop="name">Scoped Widget</span><span itemprop="sku">S-1</span></div>
+      </body></html>`;
+    const { entities } = await entitiesFromHtml(html, "product");
+    expect(entities).toHaveLength(1);
+    expect(entities[0]?.fields).toMatchObject({ name: "Scoped Widget", sku: "S-1" });
+    expect(entities[0]?.provenance).toMatchObject({ name: "microdata", sku: "microdata" });
+  });
+
+  it("does not leak unresolved @id references as names", async () => {
+    const html = `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify({
+      "@type": "Product",
+      name: "Widget",
+      brand: "#brand-42",
+      aggregateRating: "#rating-42",
+    })}</script></head><body></body></html>`;
+    const { entities } = await entitiesFromHtml(html, "product");
+    expect(entities[0]?.fields.brand).toBeUndefined();
+    expect(entities[0]?.fields.ratingValue).toBeUndefined();
+  });
+
+  it("does not duplicate declared variants as standalone entities", async () => {
+    const withVariants = {
+      "@type": "Product",
+      name: "Widget Pro",
+      sku: "W-100",
+      hasVariant: [
+        { "@type": "Product", name: "Widget Pro Small", sku: "W-100-S", offers: { price: "39.99", priceCurrency: "USD" } },
+      ],
+    };
+    const html = `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify(withVariants)}</script></head><body></body></html>`;
+    const { entities } = await entitiesFromHtml(html, "product");
+    expect(entities).toHaveLength(1);
+    expect(entities[0]?.fields.variants).toHaveLength(1);
+  });
+
+  it("bounds expanded table grids and keeps empty spanned cells aligned", () => {
+    const body = "Body text for readability evaluation purposes today. ".repeat(6);
+    const hostile = `<!doctype html><html><head><title>T</title></head><body><main><article><h1>T</h1><p>${body}</p><table>${Array.from({ length: 300 }, () => `<tr><td colspan="100" rowspan="100">cell</td></tr>`).join("")}</table></article></main></body></html>`;
+    const huge = extractHtml(hostile, BASE);
+    expect(huge.cleanMarkdown.length).toBeLessThan(200_000);
+
+    const emptySpan = `<!doctype html><html><head><title>T</title></head><body><main><article><h1>T</h1><p>${body}</p><table><tr><td rowspan="2"></td><td>1</td></tr><tr><td>2</td></tr></table></article></main></body></html>`;
+    const aligned = extractHtml(emptySpan, BASE);
+    expect(aligned.cleanMarkdown).toContain("|  | 2 |");
+  });
+
+  it("keeps triple-backtick code inside a longer fence", () => {
+    const body = "Body text for readability evaluation purposes today. ".repeat(6);
+    const html = `<!doctype html><html><head><title>T</title></head><body><main><article><h1>T</h1><p>${body}</p><pre><code class="language-text">before\n\`\`\`\n# INJECTED HEADING\nafter</code></pre></article></main></body></html>`;
+    const x = extractHtml(html, BASE);
+    expect(x.cleanMarkdown).toContain("````text\nbefore\n```\n# INJECTED HEADING\nafter\n````");
+  });
+});
+
 describe("PDF page selection parsing", () => {
   it("parses ranges, singles, arrays, and clamps beyond document", () => {
     expect(parsePdfPageSelection("1-3,5", 10).pages).toEqual([1, 2, 3, 5]);
@@ -276,6 +380,44 @@ describe("PDF page selection parsing", () => {
     expect(parsePdfPageSelection("3-1", 10).pages).toEqual([]);
     expect(parsePdfPageSelection(undefined, 3).pages).toEqual([1, 2, 3]);
   });
+});
+
+describe("engine scrape cache (review regression)", () => {
+  it("keys cached PDF scrapes by pdfPages selection", async () => {
+    const localFixture = await startFixtureServer();
+    const config = loadConfig({
+      OPENSCRAPE_SKIP_DOTENV: "true",
+      OPENSCRAPE_ENV: "test",
+      OPENSCRAPE_LOG_LEVEL: "silent",
+      OPENSCRAPE_STORAGE: "memory",
+      OPENSCRAPE_BROWSER_ENABLED: "false",
+      OPENSCRAPE_ALLOW_PRIVATE_NETWORK: "true",
+      OPENSCRAPE_ALLOWED_PORTS: String(localFixture.port),
+      OPENSCRAPE_ALLOWED_HOSTS: "127.0.0.1",
+      OPENSCRAPE_RESPECT_ROBOTS: "false",
+    });
+    const engine = await createEngine({ config });
+    try {
+      const first = await engine.scrape({
+        url: `${localFixture.baseUrl}/pdf`,
+        formats: ["markdown", "json"],
+        cache: true,
+        pdfPages: "1",
+      });
+      const second = await engine.scrape({
+        url: `${localFixture.baseUrl}/pdf`,
+        formats: ["markdown", "json"],
+        cache: true,
+        pdfPages: "2-3",
+      });
+      expect(first.json?.selectedPages).toEqual([1]);
+      expect(second.json?.selectedPages).toEqual([]);
+      expect(second.cached).toBe(false);
+    } finally {
+      await engine.close();
+      await localFixture.close();
+    }
+  }, 60_000);
 });
 
 describe("MCP extract_structured entity mode", () => {

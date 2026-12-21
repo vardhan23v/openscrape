@@ -196,7 +196,7 @@ export class ScraperService {
         let markdown = pdf.text;
         let text = pdf.text;
         const originalContentLength = markdown.length;
-        let truncated = false;
+        let truncated = pdf.truncated;
         let truncatedAt: number | undefined;
         if (request.maxChars) {
           const truncatedMarkdown = truncateContent(markdown, request.maxChars);
@@ -233,6 +233,8 @@ export class ScraperService {
           description,
           pages: pdf.pages,
           extractedPages: pdf.extractedPages,
+          selectedPages: pdf.selectedPages,
+          scannedLikely: pdf.scannedLikely,
           metadata: pdf.metadata,
           content: markdown,
           text,

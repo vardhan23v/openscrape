@@ -409,7 +409,10 @@ function spanAwareTableRule(turndown: TurndownService): void {
       };
       const rows: unknown[] = ownRows(element as never);
       if (rows.length === 0) return "";
-      const grid: string[][] = [];
+      const MAX_EXPANDED_CELLS = 10_000;
+      let expandedCells = 0;
+      const cellBudgetExceeded = () => expandedCells > MAX_EXPANDED_CELLS;
+      const grid: Array<Array<string | null>> = [];
       let hasHeaderRow = false;
       rows.forEach((rowNode, rowIndex) => {
         const row = rowNode as {
@@ -421,14 +424,14 @@ function spanAwareTableRule(turndown: TurndownService): void {
           const tag = (c as { tagName: string }).tagName.toLowerCase();
           return tag === "th" || tag === "td";
         }) as Array<{ tagName: string; getAttribute: (n: string) => string | null; innerHTML: string }>;
-        const outRow: string[] = grid[rowIndex] ?? [];
+        const outRow: Array<string | null> = grid[rowIndex] ?? [];
         grid[rowIndex] = outRow;
         let col = 0;
         const ensure = (idx: number) => {
-          while (outRow.length <= idx) outRow.push("");
+          while (outRow.length <= idx) outRow.push(null);
         };
         for (const cell of cells) {
-          while (outRow[col] !== undefined && outRow[col] !== "") col += 1;
+          while (outRow[col] !== undefined && outRow[col] !== null) col += 1;
           const isHeader = cell.tagName.toLowerCase() === "th";
           if (rowIndex === 0 && isHeader) hasHeaderRow = true;
           // Span attributes are attacker-controlled: clamp hard or a
@@ -436,19 +439,30 @@ function spanAwareTableRule(turndown: TurndownService): void {
           const clampSpan = (raw: string | null) =>
             Math.min(100, Math.max(1, Number.parseInt(raw ?? "1", 10) || 1));
           const colspan = clampSpan(cell.getAttribute("colspan"));
-          const rowspan = clampSpan(cell.getAttribute("rowspan"));
+          const rowspan = Math.min(
+            clampSpan(cell.getAttribute("rowspan")),
+            Math.max(1, rows.length - rowIndex),
+          );
           const text = tableCellText(turndown, cell.innerHTML);
           for (let r = 0; r < rowspan; r += 1) {
-            const target: string[] = grid[rowIndex + r] ?? (grid[rowIndex + r] = []);
+            const target: Array<string | null> = grid[rowIndex + r] ?? (grid[rowIndex + r] = []);
             for (let c = 0; c < colspan; c += 1) {
-              while (target.length <= col + c) target.push("");
-              if (target[col + c] === "") target[col + c] = text;
+              if (cellBudgetExceeded()) break;
+              while (target.length <= col + c) {
+                target.push(null);
+                expandedCells += 1;
+              }
+              if (target[col + c] === null) target[col + c] = text;
             }
+            if (cellBudgetExceeded()) break;
           }
           col += colspan;
         }
         ensure(outRow.length - 1);
       });
+      if (cellBudgetExceeded()) {
+        return `\n\n${(element as { textContent: string }).textContent.replace(/\s+/g, " ").trim()}\n\n`;
+      }
       const width = Math.max(...grid.map((r) => r.length), 1);
       const lines: string[] = [];
       grid.forEach((row, idx) => {
@@ -499,7 +513,10 @@ function createTurndown(includeImages: boolean): TurndownService {
         cleanLanguageToken(code.getAttribute("data-language")) ||
         languageFromClassAttr(code.getAttribute("class")) ||
         languageFromClassAttr(element.getAttribute("class"));
-      return `\n\n\`\`\`${language}\n${code.textContent.replace(/\n$/, "")}\n\`\`\`\n\n`;
+      const codeText = code.textContent.replace(/\n$/, "");
+      const fenceLength = Math.max(3, ...[...codeText.matchAll(/`+/g)].map((m) => m[0].length + 1), 3);
+      const fence = "`".repeat(fenceLength);
+      return `\n\n${fence}${language}\n${codeText}\n${fence}\n\n`;
     },
   });
   turndown.addRule("image", {

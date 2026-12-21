@@ -52,6 +52,10 @@ export function parsePdfPageSelection(
     if (range) {
       const start = Number(range[1]);
       const end = Number(range[2]);
+      if (start < 1) {
+        warnings.push(`Ignored invalid PDF page range "${part}": pages are 1-based.`);
+        continue;
+      }
       if (start > end) {
         warnings.push(`Ignored reversed PDF page range "${part}".`);
         continue;
@@ -72,7 +76,7 @@ export function parsePdfPageSelection(
     warnings.push(`Ignored invalid PDF page selector "${part}".`);
   }
   const sorted = [...wanted].sort((a, b) => a - b);
-  const inRange = sorted.filter((page) => page <= totalPages);
+  const inRange = sorted.filter((page) => page >= 1 && page <= totalPages);
   const dropped = sorted.filter((page) => page > totalPages);
   if (dropped.length > 0) {
     warnings.push(
@@ -165,7 +169,7 @@ export async function extractPdfText(
     }
 
     const scannedLikely =
-      selectedPages.length >= 2 && pagesWithText < Math.ceil(selectedPages.length / 2);
+      selectedPages.length >= 1 && pagesWithText < Math.ceil(selectedPages.length / 2);
     if (scannedLikely) {
       warnings.push(
         "Most selected pages contained little or no extractable text — this PDF is likely scanned images. No OCR is performed.",
