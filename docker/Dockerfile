@@ -2,7 +2,7 @@
 
 # Playwright's base image already contains Chromium and its system libraries,
 # which keeps the runtime image reproducible.
-FROM mcr.microsoft.com/playwright:v1.66.0-noble AS build
+FROM mcr.microsoft.com/playwright:v1.66.1-noble AS build
 
 USER root
 
@@ -25,7 +25,7 @@ COPY scripts ./scripts
 RUN pnpm install --frozen-lockfile
 RUN pnpm build
 
-FROM mcr.microsoft.com/playwright:v1.66.0-noble AS runtime
+FROM mcr.microsoft.com/playwright:v1.66.1-noble AS runtime
 
 USER root
 
