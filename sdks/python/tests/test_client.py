@@ -79,6 +79,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("content-length", "0"))
         body = json.loads(self.rfile.read(length) or b"{}")
+        self.__class__.last_body = body
         if self.path == "/v1/scrape":
             if body.get("url") == "http://blocked":
                 self._send(
@@ -101,6 +102,44 @@ class Handler(BaseHTTPRequestHandler):
                         "success": True,
                         "url": body.get("url"),
                         "markdown": "# Hello",
+                        "untrusted": True,
+                    },
+                },
+            )
+            return
+        if self.path == "/v1/extract":
+            entities = (
+                [
+                    {
+                        "kind": "product",
+                        "sourceType": "Product",
+                        "fields": {"name": "Widget Pro"},
+                        "provenance": {"name": "json-ld"},
+                    }
+                ]
+                if body.get("entity")
+                else []
+            )
+            self._send(
+                200,
+                {
+                    "success": True,
+                    "data": {
+                        "success": True,
+                        "entity": body.get("entity"),
+                        "results": [
+                            {
+                                "url": body.get("url"),
+                                "success": True,
+                                "data": entities,
+                                "method": "json-ld",
+                                "warnings": [],
+                            }
+                        ],
+                        "method": "json-ld",
+                        "llmUsed": False,
+                        "tookMs": 1,
+                        "warnings": [],
                         "untrusted": True,
                     },
                 },
@@ -205,6 +244,18 @@ class ClientTests(unittest.TestCase):
         page = self.client.scrape("https://example.com", formats=["markdown"])
         self.assertEqual(page["markdown"], "# Hello")
         self.assertTrue(page["untrusted"])
+
+    def test_scrape_pdf_pages_forwarded(self):
+        self.client.scrape("https://example.com/doc.pdf", pdfPages="1-3")
+        self.assertEqual(Handler.last_body.get("pdfPages"), "1-3")
+
+    def test_extract_entity_forwarded_and_parsed(self):
+        result = self.client.extract("https://example.com/product", entity="product")
+        self.assertEqual(Handler.last_body.get("entity"), "product")
+        self.assertEqual(result["entity"], "product")
+        entities = result["results"][0]["data"]
+        self.assertEqual(entities[0]["fields"]["name"], "Widget Pro")
+        self.assertEqual(entities[0]["provenance"]["name"], "json-ld")
 
     def test_error_mapping(self):
         with self.assertRaises(OpenScrapeError) as context:
