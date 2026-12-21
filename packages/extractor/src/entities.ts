@@ -1,5 +1,12 @@
 import * as cheerio from "cheerio";
-import type { StructuredDataEntry } from "@openscrape/shared";
+import type {
+  EntityKind,
+  ExtractedEntity,
+  FieldSource,
+  StructuredDataEntry,
+} from "@openscrape/shared";
+
+export type { EntityKind, ExtractedEntity, FieldSource } from "@openscrape/shared";
 
 /**
  * Deterministic typed-entity extraction (Phase 1 core intelligence).
@@ -12,17 +19,6 @@ import type { StructuredDataEntry } from "@openscrape/shared";
  * pure (no fetching) so MCP, REST and SDK consumers share one behavior.
  */
 
-export type EntityKind = "product" | "article" | "jobPosting";
-export type FieldSource = "json-ld" | "microdata" | "heuristic";
-
-export interface ExtractedEntity {
-  kind: EntityKind;
-  /** e.g. "Product", "NewsArticle", "JobPosting" — as declared in the source. */
-  sourceType: string;
-  fields: Record<string, unknown>;
-  /** entity field -> where the value came from. */
-  provenance: Record<string, FieldSource>;
-}
 
 export interface EntityExtractionInput {
   html: string;

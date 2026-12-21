@@ -233,9 +233,11 @@ source of truth for API, MCP, CLI and SDKs.
 | `HealthResult` | Honest capability snapshot |
 | `ApiSuccess<T>` / `ApiErrorBody` | Transport envelopes |
 
-**Target addition:** a `Document` type that is the common projection of scrape
-results, crawl pages, search results and extraction inputs. It enables a
-compact `/v2` adapter and stable SDK models without touching transport code.
+**Phase 2 addition (implemented):** `Document` in
+`packages/core/src/document/` is the common projection of scrape results
+and crawl pages (adapters only — legacy shapes preserved). See
+`docs/providers.md` for the provider registry, Document schema, and the
+`TaskOrchestrator` seam.
 
 ---
 

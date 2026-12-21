@@ -273,6 +273,13 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
     },
   };
 
+  if (
+    !["duckduckgo", "searxng", "tavily", "brave", "mock"].includes(config.search.provider)
+  ) {
+    throw new Error(
+      `OPENSCRAPE_SEARCH_PROVIDER must be one of duckduckgo, searxng, tavily, brave, mock (got "${config.search.provider}")`,
+    );
+  }
   if (config.auth.required && config.auth.apiKeys.length === 0) {
     throw new Error(
       "OPENSCRAPE_REQUIRE_AUTH=true requires at least one OPENSCRAPE_API_KEYS value",

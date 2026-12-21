@@ -8,6 +8,7 @@ This roadmap is directional, not a commitment. Priorities are informed by bug re
 - [x] SQLite and in-memory storage covered by tests.
 - [ ] Browser isolation profile and per-host egress policy documentation.
 - [x] Structured extraction: typed product/article/job-posting entities with provenance, span-aware tables, code language fences, PDF page selection (Phase 1 core intelligence, `feat/phase-1-core-intelligence`).
+- [x] Provider registry + normalized Document projection + task orchestration seam (Phase 2, `feat/phase-2-provider-document-architecture`); see docs/providers.md.
 - [ ] Search provider health checks and automatic fallback.
 - [ ] OpenAPI request/response examples generated from schemas.
 - [ ] Export crawl results as JSONL/CSV/Parquet.

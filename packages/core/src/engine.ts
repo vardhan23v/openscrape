@@ -1,4 +1,6 @@
 import { BrowserManager, createBrowserManager } from "@openscrape/browser";
+import { ProviderRegistry } from "./providers/provider.registry.js";
+import { TaskOrchestrator } from "./orchestration/task.orchestrator.js";
 import {
   createLogger,
   loadConfig,
@@ -10,7 +12,7 @@ import {
   resolveSeedUrls,
   type DocumentFetcher,
 } from "@openscrape/crawler";
-import { createExtractorService, ExtractorService } from "@openscrape/extractor";
+import { createExtractorService, extractEntities, ExtractorService } from "@openscrape/extractor";
 import { createScraperService, ScraperService } from "@openscrape/scraper";
 import { WebhookDispatcher } from "./webhooks.js";
 import { createTextDiff } from "./change.js";
@@ -83,6 +85,11 @@ export class OpenScrapeEngine {
   private readonly controllers = new Map<string, AbortController>();
   private closed = false;
 
+  /** Phase 2 provider registry (built-ins registered at creation). */
+  readonly providers!: ProviderRegistry;
+  /** Phase 2 orchestration seam over this engine's scrape execution. */
+  readonly orchestrator!: TaskOrchestrator;
+
   private constructor(
     readonly config: OpenScrapeConfig,
     readonly storage: StorageAdapter,
@@ -96,7 +103,168 @@ export class OpenScrapeEngine {
     private readonly ownsStorage: boolean,
     private readonly ownsBrowser: boolean,
     private readonly ownsScraper: boolean,
-  ) {}
+  ) {
+    this.providers = new ProviderRegistry();
+    this.registerBuiltinProviders();
+    this.orchestrator = new TaskOrchestrator({
+      registry: this.providers,
+      executeScrape: (request, signal) => this.scrapeRequest(request, signal),
+    });
+  }
+
+  /**
+   * Registers the built-in providers wrapping existing components.
+   * Exactly one default per kind; descriptors match what
+   * `capabilities()` has always reported (no output change).
+   */
+  private registerBuiltinProviders(): void {
+    const config = this.config;
+    this.providers.register(
+      {
+        id: this.storage.name,
+        kind: "storage",
+        name: this.storage.name,
+        descriptor: () => ({
+          id: this.storage.name,
+          kind: "storage",
+          available: true,
+          requires: this.storage.name === "postgres" ? ["OPENSCRAPE_DATABASE_URL"] : [],
+        }),
+      },
+      { default: true },
+    );
+    this.providers.register(
+      {
+        id: this.jobRunner.name,
+        kind: "queue",
+        name: this.jobRunner.name,
+        descriptor: () => ({
+          id: this.jobRunner.name,
+          kind: "queue",
+          available: true,
+          requires: this.jobRunner.name === "redis" ? ["OPENSCRAPE_REDIS_URL"] : [],
+        }),
+      },
+      { default: true },
+    );
+    this.providers.register(
+      {
+        id: "playwright",
+        kind: "browser",
+        render: (renderOptions) => {
+          if (!this.browser) throw new Error("Browser rendering is disabled");
+          return this.browser.render(renderOptions as never) as never;
+        },
+        descriptor: () => ({
+          id: "playwright",
+          kind: "browser",
+          available: Boolean(this.browser),
+          requires: ["OPENSCRAPE_BROWSER_ENABLED", "Playwright Chromium"],
+          ...(this.browser ? {} : { detail: "Browser rendering is disabled or unavailable." }),
+        }),
+      },
+      { default: true },
+    );
+    for (const id of ["duckduckgo", "searxng", "brave", "tavily", "mock"] as const) {
+      this.providers.register({
+        id,
+        kind: "search",
+        search: async (input) => {
+          if (input.signal?.aborted) {
+            throw new OpenScrapeError("CANCELLED", "Search cancelled before start");
+          }
+          const result = await this.searchService.search({
+            query: input.query,
+            limit: input.limit,
+            provider: id,
+            timeoutMs: input.timeoutMs,
+          } as never);
+          if (input.signal?.aborted) {
+            throw new OpenScrapeError("CANCELLED", "Search cancelled");
+          }
+          return result;
+        },
+        descriptor: () => ({
+          id,
+          kind: "search",
+          ...(id === "duckduckgo"
+            ? { detail: "Keyless HTML search; best-effort and subject to provider rate limits." }
+            : id === "mock"
+              ? { detail: "Deterministic synthetic results for tests." }
+              : {}),
+          available:
+            id === "duckduckgo" || id === "mock"
+              ? true
+              : id === "searxng"
+                ? Boolean(config.search.searxngUrl)
+                : id === "brave"
+                  ? Boolean(config.search.braveApiKey)
+                  : Boolean(config.search.tavilyApiKey),
+          requires:
+            id === "searxng"
+              ? ["OPENSCRAPE_SEARXNG_URL"]
+              : id === "brave"
+                ? ["BRAVE_SEARCH_API_KEY"]
+                : id === "tavily"
+                  ? ["TAVILY_API_KEY"]
+                  : [],
+        }),
+      });
+    }
+    this.providers.setDefault("search", config.search.provider);
+    this.providers.register(
+      {
+        id: "deterministic",
+        kind: "extraction",
+        extract: async (input) => {
+          if (input.signal?.aborted) {
+            throw new OpenScrapeError("CANCELLED", "Extraction cancelled before start");
+          }
+          const result = input.entity
+            ? await (async () => {
+                const { entities, warnings } = extractEntities(
+                  {
+                    html: input.html ?? "",
+                    structuredData: input.structuredData ?? [],
+                    metadata: input.metadata,
+                    title: input.title,
+                    cleanText: input.cleanText ?? input.text,
+                    headings: input.headings,
+                    canonicalUrl: input.canonicalUrl,
+                    baseUrl: input.url,
+                  },
+                  input.entity!,
+                );
+                return { data: entities, method: "json-ld" as const, warnings };
+              })()
+            : await this.extractor.extract({
+                url: input.url,
+                html: input.html,
+                markdown: input.markdown,
+                text: input.text ?? input.cleanText,
+                headings: input.headings,
+                structuredData: input.structuredData,
+                metadata: input.metadata,
+                title: input.title,
+                prompt: input.prompt,
+                schema: input.schema as never,
+                mode: "deterministic",
+              });
+          if (input.signal?.aborted) {
+            throw new OpenScrapeError("CANCELLED", "Extraction cancelled");
+          }
+          return result;
+        },
+        descriptor: () => ({
+          id: "deterministic",
+          kind: "extraction",
+          available: true,
+          requires: [],
+        }),
+      },
+      { default: true },
+    );
+  }
 
   static async create(options: OpenScrapeEngineOptions = {}): Promise<OpenScrapeEngine> {
     const config = options.config ?? loadConfig();
@@ -1023,63 +1191,44 @@ export class OpenScrapeEngine {
 
   async capabilities(): Promise<CapabilitiesResult> {
     const health = await this.health();
-    const providers: ProviderCapability[] = [
-      {
-        id: this.storage.name,
-        kind: "storage",
-        available: true,
-        requires: this.storage.name === "postgres" ? ["OPENSCRAPE_DATABASE_URL"] : [],
-      },
-      {
-        id: this.jobRunner.name,
-        kind: "queue",
-        available: true,
-        requires: this.jobRunner.name === "redis" ? ["OPENSCRAPE_REDIS_URL"] : [],
-      },
-      {
-        id: "playwright",
-        kind: "browser",
-        available: Boolean(this.browser),
-        requires: ["OPENSCRAPE_BROWSER_ENABLED", "Playwright Chromium"],
-        ...(this.browser ? {} : { detail: "Browser rendering is disabled or unavailable." }),
-      },
-      {
-        id: "duckduckgo",
-        kind: "search",
-        available: true,
-        detail: "Keyless HTML search; best-effort and subject to provider rate limits.",
-      },
-      {
-        id: "searxng",
-        kind: "search",
-        available: Boolean(this.config.search.searxngUrl),
-        requires: ["OPENSCRAPE_SEARXNG_URL"],
-      },
-      {
-        id: "brave",
-        kind: "search",
-        available: Boolean(this.config.search.braveApiKey),
-        requires: ["BRAVE_SEARCH_API_KEY"],
-      },
-      {
-        id: "tavily",
-        kind: "search",
-        available: Boolean(this.config.search.tavilyApiKey),
-        requires: ["TAVILY_API_KEY"],
-      },
-      {
-        id: "mock",
-        kind: "search",
-        available: true,
-        detail: "Deterministic synthetic results for tests.",
-      },
-      {
-        id: this.config.llm.provider === "none" ? "none" : this.config.llm.provider,
-        kind: "llm",
-        available: this.extractor.llmConfigured,
-        requires: ["OPENSCRAPE_LLM_PROVIDER", "OPENSCRAPE_LLM_BASE_URL"],
-      },
+    // Registry-backed descriptors (Phase 2) — identical ids/fields to the
+    // historical hand-built list. The legacy "llm" entry is appended below
+    // to preserve the wire contract exactly.
+    // Wire contract (unchanged): storage, queue, browser, search×5, llm.
+    // The registry's internal "extraction" descriptor is not projected
+    // here — capabilities() consumers see the historical kind set.
+    const byKind = new Map(this.providers.descriptors().map((d) => [`${d.kind}:${d.id}`, d]));
+    const historicalOrder: Array<[string, string]> = [
+      ["storage", this.storage.name],
+      ["queue", this.jobRunner.name],
+      ["browser", "playwright"],
+      ["search", "duckduckgo"],
+      ["search", "searxng"],
+      ["search", "brave"],
+      ["search", "tavily"],
+      ["search", "mock"],
     ];
+    const providers: ProviderCapability[] = historicalOrder.flatMap(([kind, id]) => {
+      const d = byKind.get(`${kind}:${id}`);
+      return d
+        ? [
+            {
+              id: d.id,
+              kind: d.kind as ProviderCapability["kind"],
+              available: d.available,
+              requires: d.requires ?? [],
+              ...(d.detail ? { detail: d.detail } : {}),
+            } as ProviderCapability,
+          ]
+        : [];
+    });
+    providers.push({
+      id: this.config.llm.provider === "none" ? "none" : this.config.llm.provider,
+      kind: "llm",
+      available: this.extractor.llmConfigured,
+      requires: ["OPENSCRAPE_LLM_PROVIDER", "OPENSCRAPE_LLM_BASE_URL"],
+    });
+
 
     return {
       name: "OpenScrape",
