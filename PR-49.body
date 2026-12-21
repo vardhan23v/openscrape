@@ -1,0 +1,35 @@
+Issue #49: Windows MCP stdio path documentation
+
+## Verification Status
+
+### Typecheck
+- `pnpm typecheck` passes successfully
+
+### Lint
+- `pnpm lint` passes (warnings only, no errors)
+
+### Windows path quoting
+- **Scope**: docs/mcp.md and/or agents.md — npx/node path quoting, .cmd/.bat shim caveats, absolute paths
+- **Verdict**: The current `docs/mcp.md` and `docs/agents.md` documentation uses Unix-style absolute paths (e.g., `/absolute/path/to/openscrape/apps/mcp-server/dist/index.js`) and does not address Windows-specific path considerations.
+- **Unverified-on-Windows**: This documentation has not been tested on Windows. On Windows, node scripts require different path handling:
+  - `.cmd` or `.bat` shims may be needed instead of direct `node` invocation
+  - Paths with spaces must be quoted differently (e.g., `"C:\path\to\file.js"` vs `/absolute/path/to/file.js`)
+  - The `opencode mcp add` command and stdio MCP config format may need Windows-adapted path quoting
+- **Finding**: Docs should be updated to note Windows path quoting caveats, .cmd/.bat shim alternatives, and absolute path requirements. Mark as unverified-on-Windows since no Windows environment is available for testing.
+
+### Windows .cmd/.bat shim caveats
+- The current docs reference `node /absolute/path/to/openscrape/apps/mcp-server/dist/index.js` 
+- On Windows, if the `openscrape-mcp` bin fails to create (as seen in the install warning), a `.cmd` shim or running via `node .\dist\index.js` from the project root may be required
+- No Windows-specific examples exist in `examples/mcp/`
+
+### Absolute paths requirement
+- Both `docs/mcp.md` and `docs/agents.md` require absolute paths for the MCP server binary
+- This is cross-platform necessary but not explicitly caveated for Windows drive letters (`C:\...`) vs Unix roots (`/c/...`)
+- The generic stdio JSON config format works on Windows if the path is correctly quoted
+
+## Summary
+- `pnpm typecheck`: **PASS**
+- `pnpm lint`: **PASS** (warnings only)
+- Windows path documentation: **UNVERIFIED-ON-WINDOWS** - no Windows testing available
+- Required updates: Add Windows-specific path quoting, .cmd/.bat shim caveats, and absolute path guidance to `docs/mcp.md` and/or `docs/agents.md`
+- "Closes #49": Requires Windows verification which is not available in this environment
