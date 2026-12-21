@@ -1,6 +1,6 @@
 # Community Roadmap — adoption plan (no fabricated metrics)
 
-Baseline 2026-12-20: 9 stars, 0 forks, 1 contributor, 0 dependents,
+Baseline 2026-12-20: 9 stars, 1 fork (sapeya-dev), 1 contributor, 0 dependents,
 0 downloads (unpublished). Everything below is a *plan with measurable
 milestones*, not results. Update
 [`ANTHROPIC_READINESS_TRACKER.md`](ANTHROPIC_READINESS_TRACKER.md) only

@@ -42,9 +42,9 @@ don't edit those five files on `main` between merges.
 ## Regressions / risks identified
 
 1. **No CI on #39/#56 until retargeted.** Their green status is
-   inherited (code-identical stack tested at the #38 level + local
-   266-test run). After retargeting, full CI must pass before merge —
-   this is step 4 of the checklist below, not optional.
+   inherited is **false**: #39 adds +1296/−87 of new code whose only
+   live check so far is Vercel. Treat #39/#56/#57 as CI-untested until
+   retargeted; full CI must pass before each merge (steps 5/8/10).
 2. **#39 moves entity types** (`packages/extractor/src/entities.ts`
    → `packages/shared/src/types.ts` with re-exports). Verified
    typecheck-clean locally; importers (`apps/mcp-server`, core
@@ -73,16 +73,19 @@ without re-running CI.
    `document.normalizer.ts` deserialize validation).
 6. **Merge #39 → main**; verify `main` CI green.
 7. **Retarget #56**: `gh pr edit 56 --base main`. No overlaps expected.
-8. Wait for #56 CI (docs-only; Vercel + test jobs). Review spot-check.
+8. Wait for #56 CI (full `ci.yml` matrix once retargeted to `main`). Review spot-check.
 9. **Merge #56 → main**; verify `main` CI green.
-10. **Cleanup**: delete merged head branches
+10. **Retarget #57** (`docs/release-readiness`): `gh pr edit 57 --base main`.
+    Wait for the full CI matrix (not just Vercel), review spot-check, then
+    **merge #57 → main**; verify `main` CI green.
+11. **Cleanup**: delete merged head branches
     (`feat/phase-1-core-intelligence`,
     `feat/phase-2-provider-document-architecture`,
     `feat/anthropic-readiness`, plus local `docs/release-readiness`
     once its PR merges), `git fetch --prune`.
-11. Update `ANTHROPIC_READINESS_TRACKER.md` on `main` (PRs merged,
+12. Update `ANTHROPIC_READINESS_TRACKER.md` on `main` (PRs merged,
     dates) — one small follow-up commit.
-12. Only then: tag `v0.1.0` and follow `PACKAGE_PUBLISHING_CHECKLIST.md`
+13. Only then: tag `v0.1.0` and follow `PACKAGE_PUBLISHING_CHECKLIST.md`
     (separate approval; nothing publishes from this checklist alone).
 
 **Do not** merge #39 or #56 directly into their stack bases and then

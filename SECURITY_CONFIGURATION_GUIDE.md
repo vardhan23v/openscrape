@@ -51,11 +51,13 @@ separate and already working).
 
 1. Settings → **Code security** → Dependabot → enable
    **Dependabot security updates** (auto-PRs for vulnerable deps).
-2. Also enable **Dependabot alerts** under the same section
-   (usually on by default when security updates are on).
+2. Also enable **Dependabot alerts** under the same section —
+   live state 2026-12-21: alerts are **also disabled** (alerts API
+   403 / vulnerability-alerts 404), so enable alerts first, then
+   security updates.
 3. Skim `.github/dependabot.yml`: versions config is good (weekly npm
-   grouped, major-version guard, monthly actions/docker). Consider
-   adding `package-ecosystem: github-actions` already present ✓.
+   grouped, major-version guard, monthly actions/docker — the
+   github-actions ecosystem is already present).
 
 Verify: `dependabot_security_updates.status == "enabled"`.
 
@@ -88,20 +90,22 @@ Settings → **Branches** → Add classic branch protection rule
 
 - Branch name pattern: `main`
 - ✅ Require a pull request before merging
-- ✅ Require approvals: **1** (self-approval is not possible for the
-  sole maintainer on own PRs — if GitHub blocks self-merge, the
-  pragmatic setting for a solo repo is: require PR + status checks,
-  approvals = 0/1-with-bypass. Decide consciously; a solo maintainer
-  cannot satisfy "1 approval" on their own PRs without a second
-  account, which must never be faked.)
+- ⚠️ Approvals: **do not require 1 approval while this is a
+  solo-maintainer repo** — the maintainer cannot self-approve own PRs,
+  so requiring 1 approval + no bypass makes `main` unmergeable.
+  Solo-safe config: require PR + status checks, approvals = 0.
+  Raise to 1 only after recruiting a second maintainer (never fake
+  a second account).
 - ✅ Require status checks to pass before merging, requiring:
-  `Node 22 on ubuntu-latest`, `Node 22 on macOS-latest` — exact job
-  names from `.github/workflows/ci.yml` (`test` matrix). Add
-  `Docker image`, `Packed package install`,
-  `PostgreSQL + Redis integration` once #38/#39 land.
+  `Node 22 on ubuntu-latest`, `Node 22 on macos-latest` — exact job
+  names from `.github/workflows/ci.yml` (`test` matrix; note lowercase
+  `macos`). `Docker image`, `Packed package install`, and
+  `PostgreSQL + Redis integration` already exist on `main` — require
+  them now, not after #38/#39.
 - ✅ Require branches to be up to date before merging
-- ✅ Do not allow bypassing the above settings (or document the
-  emergency exception here if you keep one)
+- ✅ Do not allow bypassing the above settings (with approvals=0
+  above, no bypass actor is needed; document any emergency exception
+  here if you keep one)
 - ✅ Require linear history **off** (repo merges with merge commits;
   keep consistent) — or on, your choice, applied uniformly.
 - ✅ Restrict deletions / block force pushes (defaults in the rule).
