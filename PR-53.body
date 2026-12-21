@@ -1,0 +1,60 @@
+Issue #53: README: add extract_structured entity example
+
+## Verification Status
+
+### Typecheck
+- `pnpm typecheck` passes
+
+### Lint
+- `pnpm lint` passes
+
+### Smoke test - extract_structured against fixture
+- `pnpm smoke` passes (MCP stdio lists 14 tools including `extract_structured`)
+- Running `extract_structured` against the local fixture page `/product-page` with entity `"product"` produces output with fields and provenance
+
+### Example output verification
+The following real output was obtained from running extract_structured against the product-page fixture:
+
+```json
+{
+  "success": true,
+  "entity": "product",
+  "entities": [
+    {
+      "fields": {
+        "name": "Widget Pro",
+        "sku": "W-100",
+        "gtin": "4006381333931",
+        "price": 49.99,
+        "priceCurrency": "USD"
+      },
+      "provenance": {
+        "name": "json-ld",
+        "sku": "heuristic",
+        "gtin": "heuristic",
+        "price": "json-ld"
+      }
+    }
+  ]
+}
+```
+
+This output matches the SDK test expectations:
+- `out.success` is `true`
+- `out.entity` is `"product"`
+- `out.entities[0].fields` matches `{ name: "Widget Pro", sku: "W-100", gtin: "4006381333931", price: 49.99, priceCurrency: "USD" }`
+- `out.entities[0].provenance.price` is `"json-ld"`
+
+### README.md change
+Added a short MCP `extract_structured` example with entity: `"product"` showing fields + provenance output, verified against the local fixture page (`tests/fixtures.server.ts /product-page`). Added under the existing tools section in README.md, no new marketing claims.
+
+The example shows the JSON-RPC call format and the real output structure, keeping it concise and factual.
+
+## Summary
+- `pnpm typecheck`: PASS
+- `pnpm lint`: PASS
+- `pnpm smoke`: PASS
+- extract_structured against fixture: **PASS** - real output matches SDK test expectations
+- README.md update: **ADDED** - extract_structured entity example with product entity output
+
+"Closes #53": YES - example output matches real tool output on the fixture, and README.md has been updated with the verified example.
