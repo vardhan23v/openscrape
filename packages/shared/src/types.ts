@@ -494,11 +494,15 @@ export interface JsonSchema {
   [key: string]: unknown;
 }
 
+/** Wire entity kinds for typed extraction (job_posting maps to internal "jobPosting"). */
+export type ExtractEntityKind = "product" | "article" | "job_posting";
+
 export interface ExtractRequest {
   url?: string;
   urls?: string[];
   prompt?: string;
   schema?: JsonSchema;
+  entity?: ExtractEntityKind;
   mode: ExtractMode;
   maxPages: number;
   includeMetadata: boolean;
@@ -510,6 +514,7 @@ export interface ExtractRequestInput {
   urls?: string[];
   prompt?: string;
   schema?: JsonSchema;
+  entity?: ExtractEntityKind;
   mode?: ExtractMode;
   maxPages?: number;
   includeMetadata?: boolean;
@@ -530,6 +535,7 @@ export interface ExtractResult {
   results: ExtractPageResult[];
   schema?: JsonSchema;
   prompt?: string;
+  entity?: ExtractEntityKind;
   method: ExtractMethod;
   llmUsed: boolean;
   tookMs: number;

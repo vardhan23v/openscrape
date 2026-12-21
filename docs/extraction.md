@@ -71,7 +71,10 @@ typed `entities[]`, each with `kind`, `sourceType`, `fields`, and
 per-field `provenance` (`json-ld` → `microdata` → `heuristic`, in that
 priority; a heuristic fill is only used when neither structured source
 has the field, and is recorded as such). Fields absent from the source
-are omitted and counted — never invented.
+are omitted and counted — never invented. REST `POST /v1/extract`
+accepts the same `entity` field (mutually exclusive with `schema`/
+`prompt` and `mode: "llm"`) and returns the entities as
+`results[].data`, echoing the kind in the top-level `entity` field.
 
 - **Product**: name, description, brand, sku, mpn, gtin (gtin8/12/13/14/isbn coalesced), images, price, priceCurrency, availability, aggregateRating (`ratingValue`/`reviewCount`), explicit `variants` (from `hasVariant` only). Identical products are de-duplicated (by sku/gtin/name+price).
 - **Article** (Article/NewsArticle/BlogPosting/…): headline, author, publisher, datePublished/dateModified, description, canonicalUrl, images, plus heuristic `content` (clean text, capped).

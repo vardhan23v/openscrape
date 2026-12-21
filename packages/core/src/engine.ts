@@ -954,6 +954,12 @@ export class OpenScrapeEngine {
     if (urls.length === 0) {
       throw new OpenScrapeError("VALIDATION_ERROR", "Extraction requires at least one URL");
     }
+    if (request.entity && (request.schema || request.prompt || request.mode === "llm")) {
+      throw new OpenScrapeError(
+        "VALIDATION_ERROR",
+        "entity cannot be combined with schema/prompt or mode=llm; use one extraction mode",
+      );
+    }
     if (request.mode === "llm" && !this.extractor.llmConfigured) {
       throw new OpenScrapeError("LLM_ERROR", "LLM extraction requested but no provider is configured");
     }
@@ -990,20 +996,39 @@ export class OpenScrapeEngine {
           respectRobotsTxt: this.config.request.respectRobotsTxt,
         });
 
-        const extraction = await this.extractor.extract({
-          url: page.finalUrl,
-          html: page.html,
-          markdown: page.markdown,
-          text: page.text,
-          title: page.title,
-          description: page.description,
-          metadata: page.metadata as Record<string, unknown>,
-          structuredData: page.structuredData,
-          headings: page.headings,
-          prompt: request.prompt,
-          schema: request.schema,
-          mode: request.mode,
-        });
+        const extraction = request.entity
+          ? await (async () => {
+              const kind =
+                request.entity === "job_posting" ? "jobPosting" : request.entity!;
+              const { entities, warnings } = extractEntities(
+                {
+                  html: page.html ?? "",
+                  structuredData: page.structuredData ?? [],
+                  metadata: page.metadata as Record<string, unknown>,
+                  title: page.title,
+                  cleanText: page.text,
+                  headings: page.headings,
+                  canonicalUrl: page.finalUrl,
+                  baseUrl: page.finalUrl,
+                },
+                kind,
+              );
+              return { data: entities, method: "json-ld" as const, warnings };
+            })()
+          : await this.extractor.extract({
+              url: page.finalUrl,
+              html: page.html,
+              markdown: page.markdown,
+              text: page.text,
+              title: page.title,
+              description: page.description,
+              metadata: page.metadata as Record<string, unknown>,
+              structuredData: page.structuredData,
+              headings: page.headings,
+              prompt: request.prompt,
+              schema: request.schema,
+              mode: request.mode,
+            });
         collected.push({
           index,
           result: {
@@ -1046,6 +1071,7 @@ export class OpenScrapeEngine {
       results,
       ...(request.schema ? { schema: request.schema } : {}),
       ...(request.prompt ? { prompt: request.prompt } : {}),
+      ...(request.entity ? { entity: request.entity } : {}),
       method,
       llmUsed,
       tookMs: Date.now() - startedAt,

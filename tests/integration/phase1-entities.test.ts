@@ -233,6 +233,22 @@ describe("audit regressions (2026-12-21)", () => {
     expect(x.cleanMarkdown).toContain("wide");
   });
 
+  it("falls back to plain text when aggregate expanded cells exceed the budget", () => {
+    // 200 rows × colspan=100 (per-cell clamp) = 20,000 expanded cells,
+    // crossing the 10,000-cell aggregate budget -> plain-text fallback.
+    const rows = Array.from({ length: 200 }, () => `<tr><td colspan="100">wide</td></tr>`).join("");
+    const html = `<!doctype html><html><head><title>T</title></head><body><main><article><h1>T</h1>
+      <p>${"Body text for readability evaluation purposes today. ".repeat(6)}</p>
+      <table>${rows}</table>
+      </article></main></body></html>`;
+    const started = Date.now();
+    const x = extractHtml(html, BASE);
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(x.cleanMarkdown).toContain("wide");
+    const tableLines = x.cleanMarkdown.split("\n").filter((l) => l.startsWith("|"));
+    expect(tableLines).toHaveLength(0);
+  });
+
   it("rejects negative prices and out-of-range ratings", async () => {
     const html = `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify({
       "@type": "Product", name: "X",

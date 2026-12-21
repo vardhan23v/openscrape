@@ -224,6 +224,12 @@ export const ExtractRequestSchema = z.object({
     .optional()
     .describe("Natural-language extraction instruction"),
   schema: JsonSchemaSchema.optional(),
+  entity: z
+    .enum(["product", "article", "job_posting"])
+    .optional()
+    .describe(
+      "Typed entity extraction with per-field provenance; mutually exclusive with schema/prompt and mode=llm",
+    ),
   mode: ExtractModeSchema.default("auto"),
   maxPages: z.number().int().min(1).max(20).default(1),
   includeMetadata: z.boolean().default(true),

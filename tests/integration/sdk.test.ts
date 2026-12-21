@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer, type ApiServer } from "@openscrape/api";
 import { createLogger } from "@openscrape/config";
-import { OpenScrapeApiError, OpenScrapeClient } from "@openscrape/sdk";
+import { OpenScrapeApiError, OpenScrapeClient, type ExtractedEntity } from "@openscrape/sdk";
 import { startFixtureServer, type FixtureServer } from "../fixtures/server.js";
 import { testConfig } from "../helpers/config.js";
 
@@ -94,6 +94,40 @@ describe("TypeScript SDK", () => {
     expect(result.total).toBe(2);
     expect(result.completed).toBe(1);
     expect(result.failed).toBe(1);
+  });
+
+  it("forwards pdfPages on scrape requests", async () => {
+    const result = await client.scrape({
+      url: `${fixture.baseUrl}/pdf`,
+      formats: ["markdown", "json"],
+      pdfPages: "1",
+    });
+    expect(result.success).toBe(true);
+    expect(result.json?.selectedPages).toEqual([1]);
+  });
+
+  it("extracts typed entities via extractStructured", async () => {
+    const result = await client.extractStructured({
+      url: `${fixture.baseUrl}/product-page`,
+      entity: "product",
+    });
+    expect(result.entity).toBe("product");
+    expect(result.results).toHaveLength(1);
+    expect(result.results[0]?.success).toBe(true);
+    const entities = result.results[0]?.data as ExtractedEntity[];
+    expect(entities[0]?.kind).toBe("product");
+    expect(entities[0]?.fields).toMatchObject({ name: "Widget Pro" });
+    expect(entities[0]?.provenance.price).toBe("json-ld");
+  });
+
+  it("rejects entity combined with schema", async () => {
+    await expect(
+      client.extractStructured({
+        url: `${fixture.baseUrl}/product-page`,
+        entity: "product",
+        schema: { type: "object", properties: { name: { type: "string" } } },
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
   });
 
   it("supports request cancellation", async () => {
