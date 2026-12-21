@@ -18,7 +18,7 @@ Issue #49: Windows MCP stdio path documentation
 - **Finding**: Docs should be updated to note Windows path quoting caveats, .cmd/.bat shim alternatives, and absolute path requirements. Mark as unverified-on-Windows since no Windows environment is available for testing.
 
 ### Windows .cmd/.bat shim caveats
-- The current docs reference `node /absolute/path/to/openscrape/apps/mcp-server/dist/index.js` 
+- The current docs reference `node /absolute/path/to/openscrape/apps/mcp-server/dist/index.js`
 - On Windows, if the `openscrape-mcp` bin fails to create (as seen in the install warning), a `.cmd` shim or running via `node .\dist\index.js` from the project root may be required
 - No Windows-specific examples exist in `examples/mcp/`
 
