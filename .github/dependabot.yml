@@ -23,3 +23,11 @@ updates:
     directory: "/docker"
     schedule:
       interval: monthly
+
+  # sdks/python/pyproject.toml declares no runtime dependencies today
+  # (dependencies = []), so this is expected to raise no PRs yet. It guards
+  # the first future dependency of the published Python SDK.
+  - package-ecosystem: pip
+    directory: "/sdks/python"
+    schedule:
+      interval: monthly

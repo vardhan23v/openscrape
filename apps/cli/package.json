@@ -5,11 +5,12 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "openscrape": "./dist/index.js"
+    "openscrape": "dist/index.js"
   },
   "main": "./dist/index.js",
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean --target node20 --tsconfig tsconfig.build.json --sourcemap && chmod +x dist/index.js",
