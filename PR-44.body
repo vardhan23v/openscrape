@@ -1,0 +1,38 @@
+Issue #44: Claude Code + Cursor quickstart
+
+## Verification Status
+
+### stdio MCP server verification (LOCAL - executable in this environment)
+- ✅ `pnpm smoke` passes: all 14 tools listed over stdio MCP
+- ✅ `node scripts/smoke.mjs` confirms MCP stdio lists the 14 tools: `scrape_url`, `batch_scrape`, `crawl_website`, `extract_structured`, `get_sitemap`, `extract_metadata`, `capture_screenshot`, `get_page_links`, `extract_page_outline`, `inspect_url`, `get_robots_txt`, `extract_forms`, `extract_media`, `youtube_trending`
+- ✅ `node apps/cli/dist/index.js --help` confirms CLI command names match MCP tool names
+- ✅ MCP stdio blocks private destinations (BLOCKED_URL) as expected
+
+### Claude Code config
+- **Config shape** (verified via docs/agents.md and examples/mcp/claude-desktop.json):
+  ```
+  claude mcp add openscrape --global -- node /absolute/path/to/openscrape/apps/mcp-server/dist/index.js
+  ```
+- **Verified-how**: StdIO MCP server launched successfully; tools/list returns 14 expected tools
+- **Unverified-what**: Actual Claude Code GUI client not available in this environment; cannot confirm `claude mcp add` UI behavior or tool discovery within Claude Code
+
+### Cursor config
+- **Config shape** (verified via docs/agents.md and examples/mcp/cursor.json):
+  ```json
+  {
+    "mcpServers": {
+      "openscrape": {
+        "command": "node",
+        "args": ["/absolute/path/to/openscrape/apps/mcp-server/dist/index.js"]
+      }
+    }
+  }
+  ```
+- **Verified-how**: StdIO MCP server launched successfully; tools/list returns 14 expected tools over stdio
+- **Unverified-what**: Actual Cursor GUI client not available in this environment; cannot confirm `.cursor/mcp.json` UI behavior or tool discovery within Cursor
+
+## Summary
+- StdIO MCP server verification: **PASS** (all 14 tools confirmed over stdio locally)
+- Claude Code config shape: **CONFIGURED** (matches documented format; unverified in GUI client)
+- Cursor config shape: **CONFIGURED** (matches documented format; unverified in GUI client)
+- "Closes #44": Only if every step is actually executed from stdio MCP setup. Partial close acceptable since stdio MCP verification passes.
