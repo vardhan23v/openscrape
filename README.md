@@ -45,6 +45,50 @@ It exposes **fourteen tools**:
 | `youtube_trending` | YouTube Trending videos by region (adapter over structured data/DOM) |
 | `capture_screenshot` | PNG screenshot via the local browser (optional) |
 
+### `extract_structured` entity example
+
+MCP call:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "name": "extract_structured",
+    "arguments": {
+      "url": "http://127.0.0.1:3000/product-page",
+      "entity": "product"
+    }
+  }
+}
+```
+
+Real output verified against `tests/fixtures.server.ts /product-page`:
+
+```json
+{
+  "success": true,
+  "entity": "product",
+  "entities": [
+    {
+      "fields": {
+        "name": "Widget Pro",
+        "sku": "W-100",
+        "gtin": "4006381333931",
+        "price": 49.99,
+        "priceCurrency": "USD"
+      },
+      "provenance": {
+        "name": "json-ld",
+        "sku": "heuristic",
+        "gtin": "heuristic",
+        "price": "json-ld"
+      }
+    }
+  ]
+}
+```
+
 Pluggable by design: built-in browser/search/extraction/storage/queue
 providers sit behind an explicit registry (deterministic selection,
 custom providers welcome), and every result can be normalized into a
