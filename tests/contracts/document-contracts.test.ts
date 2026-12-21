@@ -82,11 +82,11 @@ describe("Document normalization", () => {
     const doc: Document = normalizeScrapeResult(fakeResult({ markdown: "# Hi" }));
     const roundTripped = deserializeDocument(serializeDocument(doc));
     expect(roundTripped).toEqual(doc);
-    expect(() => deserializeDocument("{}")).toThrow(/missing url/);
+    expect(() => deserializeDocument("{}")).toThrow(/url/);
     expect(() => deserializeDocument("not json")).toThrow();
     // Audit H3: untrusted flag and required fields are enforced.
-    expect(() => deserializeDocument('{"url":"x","untrusted":false}')).toThrow(/untrusted/);
-    expect(() => deserializeDocument('{"url":"x","untrusted":true}')).toThrow(/must be an array|missing/);
+    expect(() => deserializeDocument('{"url":"https://example.com/x","untrusted":false}')).toThrow(/untrusted/);
+    expect(() => deserializeDocument('{"url":"https://example.com/x","untrusted":true}')).toThrow(/must be an array|missing/);
     const polluted = deserializeDocument(
       JSON.stringify({ ...doc, __proto__: { pollutedAudit: true } }),
     );

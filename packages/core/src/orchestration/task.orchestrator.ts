@@ -1,4 +1,10 @@
-import { createLimiter, OpenScrapeError, type ScrapeRequest, type ScrapeResult } from "@openscrape/shared";
+import {
+  createLimiter,
+  OpenScrapeError,
+  toOpenScrapeError,
+  type ScrapeRequest,
+  type ScrapeResult,
+} from "@openscrape/shared";
 import { normalizeScrapeResult, type NormalizeOptions } from "../document/document.normalizer.js";
 import type { Document } from "../document/document.types.js";
 import { ProviderRegistry } from "../providers/provider.registry.js";
@@ -50,20 +56,23 @@ export class TaskOrchestrator {
     if (input.signal?.aborted) {
       throw new OpenScrapeError("CANCELLED", "Operation cancelled before start");
     }
-    // Selection is validated up-front so misconfiguration fails before
-    // any fetch: an explicitly requested extraction provider must exist
-    // even though scraping itself uses the built-in engine path.
-    if (input.request.includeStructuredData !== false) {
-      this.deps.registry.select<ExtractionProvider>({ kind: "extraction" });
-    }
+    // Select (but do not invoke) the extraction provider up-front so
+    // misconfiguration fails before any fetch. Scraping itself stays on
+    // the engine path; the Document records the selected provider only
+    // when structured data was actually requested.
+    const extractionProvider =
+      input.request.includeStructuredData !== false
+        ? this.deps.registry.select<ExtractionProvider>({ kind: "extraction" })
+        : undefined;
     const result = await this.deps.executeScrape(input.request, input.signal);
     const document =
       input.document === false
         ? undefined
         : normalizeScrapeResult(result, {
             ...input.normalize,
-            providerId: this.deps.registry.defaultId("extraction") ?? "deterministic",
-            providerKind: "extraction",
+            ...(extractionProvider
+              ? { providerId: extractionProvider.id, providerKind: "extraction" }
+              : {}),
           });
     return { result, document };
   }
@@ -72,18 +81,33 @@ export class TaskOrchestrator {
   async runBatch(
     requests: ScrapeRequest[],
     options: { concurrency?: number; signal?: AbortSignal; normalize?: NormalizeOptions } = {},
-  ): Promise<Array<{ request: ScrapeRequest; result?: ScrapeResult; document?: Document; error?: unknown }>> {
-    const limit = createLimiter(Math.max(1, Math.min(options.concurrency ?? 3, 10)));
+  ): Promise<
+    Array<{
+      request: ScrapeRequest;
+      result?: ScrapeResult;
+      document?: Document;
+      error?: ReturnType<typeof toOpenScrapeError>;
+    }>
+  > {
+    const requested = options.concurrency ?? 3;
+    const concurrency =
+      Number.isFinite(requested) && requested > 0
+        ? Math.floor(Math.min(requested, 10))
+        : 3;
+    const limit = createLimiter(Math.max(1, concurrency));
     return Promise.all(
       requests.map((request) =>
-        limit(async () => {
-          try {
-            const out = await this.runScrape({ request, signal: options.signal, normalize: options.normalize });
-            return { request, result: out.result, document: out.document };
-          } catch (error) {
-            return { request, error };
-          }
-        }),
+        limit(
+          async () => {
+            try {
+              const out = await this.runScrape({ request, signal: options.signal, normalize: options.normalize });
+              return { request, result: out.result, document: out.document };
+            } catch (error) {
+              return { request, error: toOpenScrapeError(error) };
+            }
+          },
+          { signal: options.signal },
+        ),
       ),
     );
   }

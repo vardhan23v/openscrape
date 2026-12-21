@@ -75,12 +75,15 @@ export interface ExtractionProvider extends Provider {
   extract(input: {
     url: string;
     html?: string;
+    markdown?: string;
+    text?: string;
+    headings?: Array<{ level: number; text: string }>;
     structuredData?: ScrapeResult["structuredData"];
     metadata?: Record<string, unknown>;
     title?: string;
     cleanText?: string;
     canonicalUrl?: string;
-    entity?: "product" | "article" | "job_posting";
+    entity?: "product" | "article" | "jobPosting";
     schema?: Record<string, unknown>;
     prompt?: string;
     signal?: AbortSignal;

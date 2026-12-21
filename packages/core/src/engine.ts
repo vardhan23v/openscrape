@@ -12,7 +12,7 @@ import {
   resolveSeedUrls,
   type DocumentFetcher,
 } from "@openscrape/crawler";
-import { createExtractorService, ExtractorService } from "@openscrape/extractor";
+import { createExtractorService, extractEntities, ExtractorService } from "@openscrape/extractor";
 import { createScraperService, ScraperService } from "@openscrape/scraper";
 import { WebhookDispatcher } from "./webhooks.js";
 import { createTextDiff } from "./change.js";
@@ -121,7 +121,7 @@ export class OpenScrapeEngine {
     const config = this.config;
     this.providers.register(
       {
-        id: "memory-or-sqlite-or-postgres",
+        id: this.storage.name,
         kind: "storage",
         name: this.storage.name,
         descriptor: () => ({
@@ -169,8 +169,20 @@ export class OpenScrapeEngine {
       this.providers.register({
         id,
         kind: "search",
-        search: () => {
-          throw new Error(`Search provider "${id}" must be invoked via engine.search`);
+        search: async (input) => {
+          if (input.signal?.aborted) {
+            throw new OpenScrapeError("CANCELLED", "Search cancelled before start");
+          }
+          const result = await this.searchService.search({
+            query: input.query,
+            limit: input.limit,
+            provider: id,
+            timeoutMs: input.timeoutMs,
+          } as never);
+          if (input.signal?.aborted) {
+            throw new OpenScrapeError("CANCELLED", "Search cancelled");
+          }
+          return result;
         },
         descriptor: () => ({
           id,
@@ -204,18 +216,45 @@ export class OpenScrapeEngine {
       {
         id: "deterministic",
         kind: "extraction",
-        extract: (input) =>
-          this.extractor.extract({
-            url: input.url,
-            html: input.html,
-            structuredData: input.structuredData,
-            metadata: input.metadata,
-            title: input.title,
-            text: input.cleanText,
-            prompt: input.prompt,
-            schema: input.schema as never,
-            mode: "deterministic",
-          }) as never,
+        extract: async (input) => {
+          if (input.signal?.aborted) {
+            throw new OpenScrapeError("CANCELLED", "Extraction cancelled before start");
+          }
+          const result = input.entity
+            ? await (async () => {
+                const { entities, warnings } = extractEntities(
+                  {
+                    html: input.html ?? "",
+                    structuredData: input.structuredData ?? [],
+                    metadata: input.metadata,
+                    title: input.title,
+                    cleanText: input.cleanText ?? input.text,
+                    headings: input.headings,
+                    canonicalUrl: input.canonicalUrl,
+                    baseUrl: input.url,
+                  },
+                  input.entity!,
+                );
+                return { data: entities, method: "json-ld" as const, warnings };
+              })()
+            : await this.extractor.extract({
+                url: input.url,
+                html: input.html,
+                markdown: input.markdown,
+                text: input.text ?? input.cleanText,
+                headings: input.headings,
+                structuredData: input.structuredData,
+                metadata: input.metadata,
+                title: input.title,
+                prompt: input.prompt,
+                schema: input.schema as never,
+                mode: "deterministic",
+              });
+          if (input.signal?.aborted) {
+            throw new OpenScrapeError("CANCELLED", "Extraction cancelled");
+          }
+          return result;
+        },
         descriptor: () => ({
           id: "deterministic",
           kind: "extraction",
@@ -1158,17 +1197,31 @@ export class OpenScrapeEngine {
     // Wire contract (unchanged): storage, queue, browser, search×5, llm.
     // The registry's internal "extraction" descriptor is not projected
     // here — capabilities() consumers see the historical kind set.
-    const legacyKinds = new Set(["storage", "queue", "browser", "search"]);
-    const providers: ProviderCapability[] = this.providers
-      .descriptors()
-      .filter((d) => legacyKinds.has(d.kind))
-      .map((d) => ({
-        id: d.id,
-        kind: d.kind as ProviderCapability["kind"],
-        available: d.available,
-        ...(d.requires && d.requires.length > 0 ? { requires: d.requires } : {}),
-        ...(d.detail ? { detail: d.detail } : {}),
-      })) as ProviderCapability[];
+    const byKind = new Map(this.providers.descriptors().map((d) => [`${d.kind}:${d.id}`, d]));
+    const historicalOrder: Array<[string, string]> = [
+      ["storage", this.storage.name],
+      ["queue", this.jobRunner.name],
+      ["browser", "playwright"],
+      ["search", "duckduckgo"],
+      ["search", "searxng"],
+      ["search", "brave"],
+      ["search", "tavily"],
+      ["search", "mock"],
+    ];
+    const providers: ProviderCapability[] = historicalOrder.flatMap(([kind, id]) => {
+      const d = byKind.get(`${kind}:${id}`);
+      return d
+        ? [
+            {
+              id: d.id,
+              kind: d.kind as ProviderCapability["kind"],
+              available: d.available,
+              requires: d.requires ?? [],
+              ...(d.detail ? { detail: d.detail } : {}),
+            } as ProviderCapability,
+          ]
+        : [];
+    });
     providers.push({
       id: this.config.llm.provider === "none" ? "none" : this.config.llm.provider,
       kind: "llm",

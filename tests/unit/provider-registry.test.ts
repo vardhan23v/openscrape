@@ -19,7 +19,7 @@ describe("ProviderRegistry", () => {
 
     expect(registry.select({ kind: "extraction" }).id).toBe("deterministic");
     expect(registry.select({ kind: "extraction", providerId: "custom" }).id).toBe("custom");
-    expect(registry.ids("extraction")).toEqual(["custom", "deterministic"]);
+    expect(registry.ids("extraction")).toEqual(["deterministic", "custom"]);
     expect(registry.has("extraction", "deterministic")).toBe(true);
 
     expect(() => registry.register(fakeExtraction("deterministic"))).toThrow(
@@ -39,11 +39,8 @@ describe("ProviderRegistry", () => {
     const registry = new ProviderRegistry();
     registry.register(fakeExtraction("zeta"));
     registry.register(fakeExtraction("alpha"));
-    // No explicit default: first registered (insertion order via ids sort is
-    // NOT used — ids() is sorted for display, selection uses registration
-    // order through the default slot only when set; without a default the
-    // sorted first id keeps behavior deterministic across processes).
-    expect(registry.select({ kind: "extraction" }).id).toBe("alpha");
+    // No explicit default: insertion order (zeta registered first) wins.
+    expect(registry.select({ kind: "extraction" }).id).toBe("zeta");
   });
 
   it("validates provider config against the registered id", () => {

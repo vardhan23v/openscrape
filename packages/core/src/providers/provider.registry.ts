@@ -17,8 +17,9 @@ import { validateProviderConfig } from "./provider.types.js";
  *   overwrite — two registrations claiming one slot is a wiring bug.
  * - Selection is deterministic: explicit id → configured default →
  *   first registered for the kind. Unknown ids/kinds throw clear errors.
- * - Optional providers are just objects: nothing is imported or
- *   constructed until a factory runs (factories are lazy).
+ * - Optional providers are just objects: `registerFactory` invokes the
+ *   factory at registration time (not deferred), so factories should
+ *   stay cheap; callers needing true laziness can defer registration.
  */
 export class ProviderRegistry {
   private readonly providers = new Map<string, AnyProvider>();
@@ -29,6 +30,12 @@ export class ProviderRegistry {
     if (this.providers.has(key)) {
       throw new Error(
         `Provider "${provider.id}" (${provider.kind}) is already registered; duplicate registration is not allowed`,
+      );
+    }
+    const descriptor = provider.descriptor();
+    if (descriptor.id !== provider.id || descriptor.kind !== provider.kind) {
+      throw new Error(
+        `Provider ${provider.kind}:${provider.id} descriptor does not match registration (${descriptor.kind}:${descriptor.id})`,
       );
     }
     this.providers.set(key, provider);
@@ -70,8 +77,7 @@ export class ProviderRegistry {
   ids(kind: ProviderKind): string[] {
     return [...this.providers.values()]
       .filter((p) => p.kind === kind)
-      .map((p) => p.id)
-      .sort();
+      .map((p) => p.id);
   }
 
   setDefault(kind: ProviderKind, id: string): void {
@@ -111,9 +117,11 @@ export class ProviderRegistry {
       .sort((a, b) => `${a.kind}:${a.id}`.localeCompare(`${b.kind}:${b.id}`));
   }
 
-  /** Content fingerprint for config/cache keys (ids + availability, no secrets). */
+  /** Content fingerprint for config/cache keys (ids + availability + requirements/detail, no secrets). */
   fingerprint(): string {
-    const parts = this.descriptors().map((d) => `${d.kind}:${d.id}:${d.available ? 1 : 0}`);
+    const parts = this.descriptors().map(
+      (d) => `${d.kind}:${d.id}:${d.available ? 1 : 0}:${(d.requires ?? []).join(",")}:${d.detail ?? ""}`,
+    );
     return createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 16);
   }
 }
