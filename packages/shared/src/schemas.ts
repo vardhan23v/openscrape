@@ -107,6 +107,12 @@ export const ScrapeRequestSchema = z.object({
     })
     .optional(),
   changeTracking: ChangeTrackingSchema.optional(),
+  pdfPages: z
+    .union([z.string().max(200), z.array(z.number().int().min(1)).max(1000)])
+    .optional()
+    .describe(
+      "PDF page selection: \"1-3,5,9-11\" or 1-based page numbers. Applies only when the target is a PDF; out-of-range pages are skipped with a warning.",
+    ),
 });
 
 export const MAX_BATCH_URLS = 50;

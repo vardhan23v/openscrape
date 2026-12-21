@@ -8,7 +8,7 @@ import { TtlLruCache } from "./cache.js";
 import { parseYouTubeTrendingHtml, trendingUrl, type YouTubeVideoInfo } from "./youtube.js";
 import { BrowserManager, createBrowserManager, type PageStateInfo } from "@openscrape/browser";
 import { crawlSite, discoverSitemapEntries, type DocumentFetcher } from "@openscrape/crawler";
-import { createExtractorService } from "@openscrape/extractor";
+import { createExtractorService, extractEntities, type EntityKind } from "@openscrape/extractor";
 import {
   createScraperService,
   ensureTitleInMarkdown,
@@ -466,6 +466,7 @@ interface ScrapeInput {
   scrollToBottom?: boolean;
   maxScrolls?: number;
   scrollDelayMs?: number;
+  pdfPages?: string | number[];
 }
 
 type ScrapeSuccess = {
@@ -509,6 +510,7 @@ async function scrapeOne(
           input.scrollToBottom ?? false,
           input.maxScrolls ?? 0,
           input.scrollDelayMs ?? 0,
+          input.pdfPages ?? "",
           timeoutMs,
         ])
       : null;
@@ -656,6 +658,7 @@ async function scrapeOne(
         fullPageScreenshot: false,
         scrollToBottom: input.scrollToBottom ?? false,
         maxScrolls: input.maxScrolls ?? 5,
+        ...(input.pdfPages !== undefined ? { pdfPages: input.pdfPages } : {}),
         cache: false,
         respectRobotsTxt: false,
       };
@@ -837,6 +840,10 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           .boolean()
           .optional()
           .describe("Include the page's resolved links in the result (default false)"),
+        pdf_pages: z
+          .union([z.string().min(1).max(200), z.array(z.number().int().min(1)).min(1).max(1000)])
+          .optional()
+          .describe("PDF-only page selection, e.g. \"1-3,5\" or [1,3]; ignored for non-PDF targets"),
         format: z
           .enum(["markdown", "text", "html"])
           .optional()
@@ -857,6 +864,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           maxScrolls: args.max_scrolls,
           scrollDelayMs: args.scroll_delay_ms,
           includeLinks: args.include_links,
+          pdfPages: args.pdf_pages,
           format: args.format,
         },
         maxContentChars,
@@ -1042,7 +1050,8 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
       description:
         `Extract structured JSON from one page using a JSON Schema and/or a natural-language prompt. ` +
         `Deterministic extraction (JSON-LD and page heuristics) — no LLM, no API key. ` +
-        `Returns an explicit error when the requested fields cannot be reliably extracted. ${UNTRUSTED_NOTE}`,
+        `Returns an explicit error when the requested fields cannot be reliably extracted. ` +
+        `Set entity (product/article/job_posting) for a typed entity result with per-field provenance instead of schema/prompt extraction. ${UNTRUSTED_NOTE}`,
       inputSchema: {
         url: z.string().min(1).max(4096).describe("Absolute http(s) URL to extract from"),
         schema: z
@@ -1055,6 +1064,12 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           .max(4000)
           .optional()
           .describe("Natural-language extraction instruction"),
+        entity: z
+          .enum(["product", "article", "job_posting"])
+          .optional()
+          .describe(
+            "Typed entity extraction: returns entities with fields + provenance (json-ld/microdata/heuristic). Mutually exclusive with schema/prompt.",
+          ),
         timeout: z
           .number()
           .int()
@@ -1068,10 +1083,16 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
     async (args) => {
       const retrievedAt = new Date().toISOString();
       try {
-        if (!args.schema && !args.prompt) {
+        if (!args.schema && !args.prompt && !args.entity) {
           throw new OpenScrapeError(
             "VALIDATION_ERROR",
-            "Provide a JSON Schema, an extraction prompt, or both",
+            "Provide a JSON Schema, an extraction prompt, or an entity kind",
+          );
+        }
+        if (args.entity && (args.schema || args.prompt)) {
+          throw new OpenScrapeError(
+            "VALIDATION_ERROR",
+            "entity cannot be combined with schema/prompt; use one extraction mode",
           );
         }
         if (
@@ -1087,6 +1108,40 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
         const fetched = await fetchHtmlRaw(ctx, args.url, timeoutMs);
         if (!fetched.extraction) {
           throw new OpenScrapeError("EXTRACTION_ERROR", "No readable page content available for extraction");
+        }
+        if (args.entity) {
+          const kind: EntityKind =
+            args.entity === "job_posting" ? "jobPosting" : args.entity;
+          const { entities, warnings } = extractEntities(
+            {
+              html: fetched.html,
+              structuredData: fetched.extraction.structuredData,
+              metadata: fetched.extraction.metadata as Record<string, unknown>,
+              title: fetched.extraction.title,
+              cleanText: fetched.extraction.cleanText,
+              headings: fetched.extraction.headings,
+              canonicalUrl: fetched.extraction.canonicalUrl,
+              baseUrl: fetched.finalUrl,
+            },
+            kind,
+          );
+          if (entities.length === 0) {
+            throw new OpenScrapeError(
+              "EXTRACTION_ERROR",
+              `No ${args.entity} entity could be extracted from this page`,
+              { details: { warnings } },
+            );
+          }
+          return textResult({
+            success: true,
+            url: fetched.finalUrl,
+            status: fetched.status,
+            entity: args.entity,
+            entities,
+            warnings,
+            retrievedAt,
+            untrusted: true,
+          }) as never;
         }
         const output = await extractor.extract({
           url: fetched.finalUrl,

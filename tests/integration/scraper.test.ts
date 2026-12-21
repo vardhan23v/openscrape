@@ -116,6 +116,29 @@ describe("HTTP scraping", () => {
     expect(result.metadata.pages).toBe(1);
   });
 
+  it("propagates PDF page-selection metadata and extraction truncation", async () => {
+    const pdf = makePdf("A".repeat(200));
+    const selected = await extractPdfText(pdf, {
+      maxPages: 10,
+      maxChars: 50,
+      pageRanges: "1",
+    });
+    expect(selected.selectedPages).toEqual([1]);
+    expect(selected.truncated).toBe(true);
+    expect(selected.metadata).toMatchObject({ selectedPages: [1], scannedLikely: false });
+
+    const result = await scraper.scrape(
+      request(`${fixture.baseUrl}/pdf`, {
+        formats: ["markdown", "text", "json"],
+        pdfPages: "1",
+        maxChars: 10000,
+      }),
+    );
+    expect(result.json?.selectedPages).toEqual([1]);
+    expect(result.json?.scannedLikely).toBe(false);
+    expect(result.metadata).toMatchObject({ selectedPages: [1], scannedLikely: false });
+  });
+
   it("enforces PDF page and character limits", async () => {
     const pdf = makePdf("A".repeat(200));
     await expect(

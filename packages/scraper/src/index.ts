@@ -190,12 +190,13 @@ export class ScraperService {
           maxPages: this.pdfMaxPages,
           maxChars: this.pdfMaxChars,
           maxParseMs: this.pdfTimeoutMs,
+          pageRanges: request.pdfPages,
         });
         warnings.push(...pdf.warnings);
         let markdown = pdf.text;
         let text = pdf.text;
         const originalContentLength = markdown.length;
-        let truncated = false;
+        let truncated = pdf.truncated;
         let truncatedAt: number | undefined;
         if (request.maxChars) {
           const truncatedMarkdown = truncateContent(markdown, request.maxChars);
@@ -232,6 +233,8 @@ export class ScraperService {
           description,
           pages: pdf.pages,
           extractedPages: pdf.extractedPages,
+          selectedPages: pdf.selectedPages,
+          scannedLikely: pdf.scannedLikely,
           metadata: pdf.metadata,
           content: markdown,
           text,
@@ -609,5 +612,5 @@ export type { HttpFetchOptions, HttpFetchResult } from "./http.js";
 export type { HtmlExtraction } from "./html.js";
 export { RobotsManager } from "./robots.js";
 export { extractHtml, needsBrowserRendering, compactMarkdown, ensureTitleInMarkdown } from "./html.js";
-export { extractPdfText } from "./pdf.js";
+export { extractPdfText, parsePdfPageSelection } from "./pdf.js";
 export type { PdfTextOptions, PdfTextResult } from "./pdf.js";

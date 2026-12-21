@@ -63,6 +63,25 @@ instead of fabricated values. Values are coerced to the declared schema
 types (numbers parsed from strings like `"49.99 USD"`, arrays split or
 wrapped, nested objects recursed).
 
+### Typed entities (Phase 1)
+
+MCP `extract_structured` accepts `entity: "product" | "article" |
+"job_posting"` (mutually exclusive with `schema`/`prompt`) and returns
+typed `entities[]`, each with `kind`, `sourceType`, `fields`, and
+per-field `provenance` (`json-ld` → `microdata` → `heuristic`, in that
+priority; a heuristic fill is only used when neither structured source
+has the field, and is recorded as such). Fields absent from the source
+are omitted and counted — never invented.
+
+- **Product**: name, description, brand, sku, mpn, gtin (gtin8/12/13/14/isbn coalesced), images, price, priceCurrency, availability, aggregateRating (`ratingValue`/`reviewCount`), explicit `variants` (from `hasVariant` only). Identical products are de-duplicated (by sku/gtin/name+price).
+- **Article** (Article/NewsArticle/BlogPosting/…): headline, author, publisher, datePublished/dateModified, description, canonicalUrl, images, plus heuristic `content` (clean text, capped).
+- **JobPosting**: title, hiringOrganization, employmentType, jobLocation (composed locality/region/country), `remote: true` **only** when the source states it (TELECOMMUTE/applicant requirements/flag), baseSalary → `salaryMin`/`salaryMax`/`salaryCurrency`/`salaryUnit`, datePosted, validThrough, skills, qualifications/responsibilities/experience text when present. Remote eligibility, salary, and requirements are never guessed.
+
+Microdata (`itemprop`) fills product/article/job fields when its scope
+exists on the page; without any itemscope/itemprop the microdata step
+is skipped entirely. The same entity helpers are exported from
+`@openscrape/extractor` (`extractEntities`) for REST/SDK consumers.
+
 Without a schema, generic page data is returned (`url`, `title`,
 `description`, `headings`, `content`, `structuredData`, `metadata`).
 Field provenance to prefer: specify exact schema property names that
@@ -116,7 +135,7 @@ pnpm eval:extraction        # scripts/extraction-eval.mjs — 7 fixture cases, 2
 pnpm exec vitest run tests/integration/extraction-quality.test.ts
 ```
 
-Latest run (2026-12-15, after the fixes below): **29/29 checks passed,
+Latest run (2026-12-20, Phase 1): **34/34 checks passed,
 0 missing expected fields, 0 duplicate records, 0 invalid URLs** across
 the eval corpus (multi-block JSON-LD, malformed/comment-wrapped/duplicate
 JSON-LD, `@graph` Product with nested Offer, tracking-param links,
@@ -139,6 +158,14 @@ pages reported `title: ""`.
   author Person's name, not the WebSite name). Prefer specific keys
   (`headline`, `author`, `publisher`) or read `structuredData` directly
   for per-entity data. Nesting beyond depth 4 is not flattened.
+- **Typed entities prefer JSON-LD kinds.** A page with a JobPosting but
+  no Product returns `No JSON-LD product found` for entity=product
+  (microdata/heuristic fill may still produce a partial entity);
+  variant sets are only reported when explicitly declared.
+- **PDF**: page selection (`pdfPages` on scrape) clamps out-of-range
+  pages with warnings; documents over the configured page cap are
+  rejected before selection. Scanned PDFs set `scannedLikely` —
+  no OCR is performed, and little-text pages are reported, not filled.
 - **Clean plain text** comes from Readability's `textContent`, which can
   join adjacent blocks/cells without separators (e.g. heading glued to
   the next paragraph). Markdown output preserves structure; `fullText`

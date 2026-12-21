@@ -217,6 +217,7 @@ export class OpenScrapeEngine {
       includeMetadata: request.includeMetadata,
       includeStructuredData: request.includeStructuredData,
       maxChars: request.maxChars,
+      pdfPages: request.pdfPages,
       chunk: request.chunk,
       mobile: request.mobile,
       scrollToBottom: request.scrollToBottom,
