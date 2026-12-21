@@ -40,7 +40,7 @@ work, documentation — directly dogfoods and improves that surface.
 
 Per `../ANTHROPIC_ELIGIBILITY_REPORT.md` (2026-12-20): dependent
 repos 0/500, dependent packages 0/100, monthly downloads 0/200k,
-external merged PRs 0/100, external contributors 0/20 new, OpenSSF
+external merged PRs 1/100, external contributors 1/20 new, OpenSSF
 criticality unmeasured (inputs absent). **We do not claim eligibility today.** We claim
 a credible, measurable path and invite re-assessment as the tracker
 (`../ANTHROPIC_READINESS_TRACKER.md`) updates with verified numbers.

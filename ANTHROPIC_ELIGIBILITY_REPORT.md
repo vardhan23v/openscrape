@@ -38,15 +38,15 @@ criteria as given in the mission brief.
 ### 4. External merged PRs (12 months) — target 100+
 - **Source:** `gh pr list --state all --json author,mergedAt` filtered
   to non-maintainer, non-Dependabot authors.
-- **Current:** **0 external** (29 merged total, all maintainer or
-  Dependabot). Maintainer's own PRs and Dependabot are excluded per
-  the brief.
-- **Gap:** 100. Path: contributor program (issues, labels, fast
-  reviews). Realistically a multi-quarter effort at 0→100.
+- **Current:** **1 external** (`sapeya-dev`, PR #58 merged 2026-12-21).
+  Maintainer's own PRs and Dependabot are excluded per the brief.
+- **Gap:** 99. Path: contributor program (issues, labels, fast
+  reviews). Realistically a multi-quarter effort.
 
 ### 5. External contributors (12 months) — target 20+
 - **Source:** `GET /repos/:owner/:repo/contributors` minus bots.
-- **Current:** **1 human total (the maintainer)**.
+- **Current:** **1 new external contributor** (`sapeya-dev`, PR #58);
+  contributors API also lists the maintainer and Dependabot bot.
 - **Gap:** 19 new people with merged contributions.
 
 ### 6. OpenSSF Criticality Score — target 0.4+
@@ -68,8 +68,8 @@ criteria as given in the mission brief.
 | Dependent repositories | 500 | 0 | 0% | GitHub dependents graph (empty — unpublished) |
 | Dependent packages | 100 | 0 | 0% | npm/PyPI reverse deps |
 | Monthly downloads | 200,000 | 0 | 0% | npm registry (404 — unpublished) |
-| External merged PRs / 12 mo | 100 | 0 | 0% | `gh pr list` author filter |
-| External contributors / 12 mo | 20 | 0 new (1 total incl. maintainer) | 0% | contributors API |
+| External merged PRs / 12 mo | 100 | 1 | 1% | `gh pr list` author filter (updated 2026-12-21 after #58) |
+| External contributors / 12 mo | 20 | 1 new | 5% | contributors API (updated 2026-12-21 after #58) |
 | OpenSSF criticality | 0.4 | unmeasured — inputs absent | — | ossf/criticality_score inputs (not queried) |
 
 ## Honest timeline assessment
