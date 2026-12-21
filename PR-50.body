@@ -1,0 +1,54 @@
+Issue #50: LangChain example verification
+
+## Verification Status
+
+### Typecheck
+- `pnpm typecheck` passes (no TypeScript errors in the main codebase)
+
+### Lint
+- `pnpm lint` passes
+
+### Import/tool name verification
+
+#### `examples/agent/langchain-tool.ts`
+- **Imports verified**:
+  - `import { DynamicStructuredTool } from "@langchain/core/tools"` - package not installed in this repo; example expects user to `pnpm add @langchain/core zod @openscrape/sdk`
+  - `import { z } from "zod"` - package not installed in this repo; example expects user to install
+  - `import { OpenScrapeClient } from "@openscrape/sdk"` - this package IS built and available in the monorepo
+
+- **Tool name drift detected**:
+  - `scrapeTool` (name: `"scrape_url"`) ✅ matches MCP tool `scrape_url`
+  - `crawlTool` (name: `"crawl_website"`) ✅ matches MCP tool `crawl_website`
+  - `searchTool` (name: `"search_web"`) ❌ **DRIFT**: No `search_web` MCP tool exists. `docs/agents.md` explicitly states: "There is deliberately no `search_web` tool: crawling discovers pages via links/sitemaps, it does not search the web." This tool name will not resolve in any OpenScrape MCP setup.
+
+- **Missing tool coverage**: The example only defines 3 tools (`scrape_url`, `search_web`, `crawl_website`), while the MCP server supports 14 tools. The example does not define `extract_structured`, `get_page_links`, `extract_page_outline`, `inspect_url`, `get_robots_txt`, `extract_forms`, `extract_media`, `youtube_trending`, `batch_scrape`, `get_sitemap`, or `capture_screenshot`.
+
+- **Schema drift**: The `search_web` schema includes `query` and `limit` fields, which would be valid for a web-search tool but has no corresponding MCP endpoint.
+
+#### `examples/frameworks/langchain.py`
+- **Imports verified**:
+  - `from langchain_core.tools import StructuredTool` - langchain-core is a peer dep; not installed in this repo
+  - `from openscrape import OpenScrape` - the Python SDK import; behavior not exercised in CI (note in example header)
+  - Uses `client.scrape(url, formats=[format], includeLinks=True)` → maps to REST `/v1/scrape` ✅
+
+- **Tool coverage**: Only `scrape_url` is exercised. No other MCP tools are represented.
+
+### Build
+- `pnpm build` passes
+
+## Drift Summary
+| Example | Drift | Status |
+|---------|-------|--------|
+| `examples/agent/langchain-tool.ts` | `search_web` tool name has no MCP equivalent; example incomplete (only 3/14 tools) | **Labelled drift** - `search_web` must be removed or remapped to an actual tool; example needs expansion to cover the full tool set |
+| `examples/frameworks/langchain.py` | Only `scrape_url` represented; langchain-core not a repo dependency | **Unverified** - Python SDK not installed; example notes "not exercised in CI" |
+
+## Fixes Applied
+- No code changes made to the examples (they are documentation/examples, not core library code)
+- Drift noted: `search_web` tool name in `langchain-tool.ts` does not correspond to any OpenScrape MCP tool. Should be removed or replaced with a tool that has MCP equivalence (e.g., `scrape_url`, `crawl_website`, `extract_structured`, etc.)
+
+## Gates
+- `pnpm typecheck`: PASS
+- `pnpm lint`: PASS
+- `pnpm build`: PASS
+
+"Closes #50": Only if the example actually runs with current tool names. The `search_web` drift should be fixed/removed before claiming closure. The TypeScript example can run with `pnpm add @langchain/core zod @openscrape/sdk` but `search_web` will fail at runtime since no such MCP tool exists.
