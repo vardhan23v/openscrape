@@ -6,7 +6,7 @@ import type {
   StructuredDataEntry,
 } from "@openscrape/shared";
 
-export type { EntityKind, ExtractedEntity, FieldSource };
+export type { EntityKind, ExtractedEntity, FieldSource } from "@openscrape/shared";
 
 /**
  * Deterministic typed-entity extraction (Phase 1 core intelligence).
