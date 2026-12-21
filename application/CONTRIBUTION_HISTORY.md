@@ -10,8 +10,8 @@ Measured 2026-12-20 via `gh pr list --state all` and the contributors API.
 | — by maintainer (`vardhan23v`) | 27 |
 | — by Dependabot (`dependabot[bot]`) | 3 (#11/#34/#35) |
 | — by external humans | **1** (`sapeya-dev`, #58, merged 2026-12-21) |
-| Human contributors (commits API) | **1** (the maintainer); `sapeya-dev` is a merged external PR contributor |
-| Commits on `main` lineage | 93 (`git log origin/main --oneline \| wc -l`) |
+| Human contributors (commits API) | **2 humans + Dependabot bot** at 2026-12-21 refresh (`vardhan23v`, `sapeya-dev`) |
+| Commits on `main` lineage | 93 at the 2026-12-20 baseline; lineage has since grown through the PR #38/#59/#58 merges |
 
 ## What the 29 PRs were
 

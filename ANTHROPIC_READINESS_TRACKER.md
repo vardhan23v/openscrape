@@ -9,7 +9,7 @@ queries, dated). Baseline measured 2026-12-20.
 | Dependent packages | 0 | 100 | 0 | npm/PyPI reverse-deps — unpublished |
 | Monthly downloads | 0 | 200,000 | 0 | npm registry: `@openscrape/*` 404 |
 | External merged PRs (12 mo) | 0 | 100 | 1 | `gh pr list` author filter (maintainer+Dependabot excluded) |
-| External contributors (12 mo) | 0 new | 20 | 1 new (`sapeya-dev`, via merged PR #58); commits-contributor API still lists maintainer only | contributors API |
+| External contributors (12 mo) | 0 new | 20 | 1 (`sapeya-dev` via merged PR #58; contributors API now lists maintainer + Dependabot + sapeya-dev) | contributors API (2026-12-21) |
 | OpenSSF criticality | unmeasured — inputs absent | 0.4 | unmeasured | ossf/criticality_score inputs (not queried) |
 
 ## Completed improvements
@@ -26,14 +26,10 @@ queries, dated). Baseline measured 2026-12-20.
 - [x] 2026-12-20: Application evidence package drafted under
       `application/` (honest: criteria unmet).
 
-## Open pull requests (at last update)
+## Open pull requests (at last update: 2026-12-21)
 
-- #38 `feat/phase-1-core-intelligence` → main (Phase 1 + audit fixes)
-- #39 `feat/phase-2-provider-document-architecture` → #38 (Phase 2 + audit fixes)
-- `feat/anthropic-readiness` → #39 (this mission branch; retarget to main after #38/#39)
-- `docs/release-readiness` → #56 (release-readiness docs; retarget after #56)
-- openai/plugins#485 (plugin submission, maintainer review pending)
-- #58 merged 2026-12-21 (`sapeya-dev` external contributor)
+- None in this repo. Merged: #58, #38, replacement Phase 2 PR #59 (former stacked #39 closed by base merge), #61 (former #56), #62 (former #57), #60 (security/packaging).
+- openai/plugins#485 still open externally (plugin submission, maintainer review pending there).
 
 ## Security findings
 
@@ -56,7 +52,10 @@ queries, dated). Baseline measured 2026-12-20.
 2. **Domain registration**: `openscrape.dev` is unregistered at the
    registry (RDAP "not found") — hosted MCP endpoint activates after
    registration + Cloudflare delegation (tunnel/origin ready).
-3. **Maintainer merge decisions**: #38 → #39 → this branch sequence.
-4. **Repo settings** (maintainer-only, one visit): enable CodeQL,
-   secret scanning, Dependabot alerts; enable Discussions; branch
-   protection on `main`.
+3. **Release decision**: tag `v0.1.0` only after maintainer review of
+   merged `main`; publishing remains maintainer-account-gated.
+4. **Repo settings** (maintainer-only, one visit): CodeQL workflow is
+   now merged (verify first run), enable Dependabot security updates
+   + alerts, secret-scanning generic/validity checks, private
+   vulnerability reporting, Discussions, and solo-safe branch
+   protection on `main` (approvals=0 while solo-maintained).
