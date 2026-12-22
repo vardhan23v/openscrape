@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createGuardedLookup,
   isHostnameAllowed,
+  isObviouslyBlockedUrl,
   isPrivateAddress,
   parseLooseIPv4,
   validateUrlForFetch,
@@ -140,5 +141,17 @@ describe("URL security", () => {
     }
     // Unparseable IPv6 must fail closed.
     expect(isPrivateAddress("2001:zzzz::1")).toBe(true);
+  });
+
+  it("blocks ORCHID ranges and bracketed IPv6 / double-trailing-dot hosts in the sync check", () => {
+    expect(isPrivateAddress("2001:10::1")).toBe(true);
+    expect(isPrivateAddress("2001:20::1")).toBe(true);
+    // Regression: URL.hostname keeps IPv6 brackets, double trailing dots
+    // were only stripped once. Both slipped past isObviouslyBlockedUrl.
+    expect(isObviouslyBlockedUrl("http://[::1]/")).toBe(true);
+    expect(isObviouslyBlockedUrl("http://[::ffff:7f00:1]/")).toBe(true);
+    expect(isObviouslyBlockedUrl("http://127.0.0.1../")).toBe(true);
+    expect(isObviouslyBlockedUrl("http://localhost../")).toBe(true);
+    expect(isObviouslyBlockedUrl("http://8.8.8.8/")).toBe(false);
   });
 });

@@ -1,6 +1,8 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type Server as HttpServer } from "node:http";
 import * as cheerio from "cheerio";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
@@ -738,7 +740,7 @@ type ScrapeOutcome = ScrapeSuccess | ReturnType<typeof errorResult>;
 /* MCP server                                                          */
 /* ------------------------------------------------------------------ */
 
-function textResult(value: unknown, isError = false) {
+function textResult(value: unknown, isError = false): CallToolResult {
   return {
     content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }],
     structuredContent: value as Record<string, unknown>,
@@ -869,7 +871,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
         },
         maxContentChars,
       );
-      return textResult(outcome, !outcome.success) as never;
+      return textResult(outcome, !outcome.success);
     },
   );
 
@@ -911,7 +913,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
         results,
         retrievedAt: new Date().toISOString(),
         untrusted: true,
-      }) as never;
+      });
     },
   );
 
@@ -1036,9 +1038,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           progress: outcome.progress,
           retrievedAt,
           untrusted: true,
-        }) as never;
+        });
       } catch (error) {
-        return textResult(errorResult(args.url, error), true) as never;
+        return textResult(errorResult(args.url, error), true);
       }
     },
   );
@@ -1141,7 +1143,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
             warnings,
             retrievedAt,
             untrusted: true,
-          }) as never;
+          });
         }
         const output = await extractor.extract({
           url: fetched.finalUrl,
@@ -1173,9 +1175,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           warnings: output.warnings,
           retrievedAt,
           untrusted: true,
-        }) as never;
+        });
       } catch (error) {
-        return textResult(errorResult(args.url, error), true) as never;
+        return textResult(errorResult(args.url, error), true);
       }
     },
   );
@@ -1225,9 +1227,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           warnings: discovery.warnings,
           retrievedAt,
           untrusted: true,
-        }) as never;
+        });
       } catch (error) {
-        return textResult(errorResult(args.url, error), true) as never;
+        return textResult(errorResult(args.url, error), true);
       }
     },
   );
@@ -1295,9 +1297,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
         for (const key of Object.keys(result)) {
           if (result[key] === undefined) delete result[key];
         }
-        return textResult(result) as never;
+        return textResult(result);
       } catch (error) {
-        return textResult(errorResult(args.url, error), true) as never;
+        return textResult(errorResult(args.url, error), true);
       }
     },
   );
@@ -1360,9 +1362,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           })),
           retrievedAt,
           untrusted: true,
-        }) as never;
+        });
       } catch (error) {
-        return textResult(errorResult(args.url, error), true) as never;
+        return textResult(errorResult(args.url, error), true);
       }
     },
   );
@@ -1422,9 +1424,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           })),
           retrievedAt,
           untrusted: true,
-        }) as never;
+        });
       } catch (error) {
-        return textResult(errorResult(args.url, error), true) as never;
+        return textResult(errorResult(args.url, error), true);
       }
     },
   );
@@ -1468,9 +1470,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           truncated: text.length > capped.length,
           retrievedAt,
           untrusted: true,
-        }) as never;
+        });
       } catch (error) {
-        return textResult(errorResult(args.url, error), true) as never;
+        return textResult(errorResult(args.url, error), true);
       }
     },
   );
@@ -1528,9 +1530,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           ...(robotsAllowed !== undefined ? { robotsAllowed } : {}),
           retrievedAt,
           untrusted: true,
-        }) as never;
+        });
       } catch (error) {
-        return textResult(errorResult(args.url, error), true) as never;
+        return textResult(errorResult(args.url, error), true);
       }
     },
   );
@@ -1566,9 +1568,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           forms,
           retrievedAt,
           untrusted: true,
-        }) as never;
+        });
       } catch (error) {
-        return textResult(errorResult(args.url, error), true) as never;
+        return textResult(errorResult(args.url, error), true);
       }
     },
   );
@@ -1626,9 +1628,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           media,
           retrievedAt,
           untrusted: true,
-        }) as never;
+        });
       } catch (error) {
-        return textResult(errorResult(args.url, error), true) as never;
+        return textResult(errorResult(args.url, error), true);
       }
     },
   );
@@ -1752,9 +1754,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
             untrusted: true,
           },
           videos.length === 0,
-        ) as never;
+        );
       } catch (error) {
-        return textResult(errorResult(url, error), true) as never;
+        return textResult(errorResult(url, error), true);
       }
     },
   );
@@ -1839,9 +1841,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
             },
           ],
           structuredContent: meta,
-        } as never;
+        };
       } catch (error) {
-        return textResult(errorResult(args.url, error), true) as never;
+        return textResult(errorResult(args.url, error), true);
       }
     },
   );
@@ -1874,7 +1876,10 @@ export async function runMcpServer(options: McpServerOptions = {}): Promise<void
       `OpenScrape MCP HTTP listening on http://${http.host}:${http.port}/mcp (loopback, no authentication)\n`,
     );
     const shutdown = () => {
-      void http.close().then(() => process.exit(0));
+      void http
+        .close()
+        .catch(() => undefined)
+        .then(() => process.exit(0));
     };
     process.on("SIGINT", shutdown);
     process.on("SIGTERM", shutdown);
@@ -1888,10 +1893,34 @@ export async function runMcpServer(options: McpServerOptions = {}): Promise<void
   process.stderr.write(`OpenScrape MCP server listening on stdio (${TOOL_NAMES.length} tools)\n`);
 
   const shutdown = () => {
-    void bundle.close().then(() => process.exit(0));
+    void bundle
+      .close()
+      .catch(() => undefined)
+      .then(() => process.exit(0));
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
+}
+
+function mcpApiKeys(): string[] {
+  return (process.env.OPENSCRAPE_API_KEYS ?? process.env.OPENSCRAPE_API_KEY ?? "")
+    .split(",")
+    .map((key) => key.trim())
+    .filter(Boolean);
+}
+
+function mcpKeyValid(keys: string[], presented: string | undefined): boolean {
+  if (!presented) return false;
+  const presentedHash = createHash("sha256").update(presented).digest();
+  // OR-reduce over all candidates: comparison count must not reveal position.
+  return keys.reduce((matched, candidate) => {
+    const candidateHash = createHash("sha256").update(candidate).digest();
+    return timingSafeEqual(candidateHash, presentedHash) || matched;
+  }, false);
+}
+
+function isLoopbackHost(host: string): boolean {
+  return host === "127.0.0.1" || host === "::1" || host === "localhost";
 }
 
 export async function startHttpMcpServer(
@@ -1899,7 +1928,20 @@ export async function startHttpMcpServer(
 ): Promise<HttpMcpServer> {
   const host = process.env.OPENSCRAPE_MCP_HOST || "127.0.0.1";
   const port = envNumber("OPENSCRAPE_MCP_PORT", 3333, 0, 65535);
+  const apiKeys = mcpApiKeys();
+  // Mirror the REST API guard: never expose an unauthenticated MCP HTTP
+  // server beyond loopback. OPENSCRAPE_API_KEYS was previously set in
+  // Docker/docs but never read here.
+  if (!isLoopbackHost(host) && apiKeys.length === 0) {
+    throw new Error(
+      `Refusing to bind MCP HTTP to non-loopback host "${host}" without OPENSCRAPE_API_KEYS set. ` +
+        "Set OPENSCRAPE_API_KEYS (and send Authorization: Bearer <key> or x-api-key), or bind to 127.0.0.1.",
+    );
+  }
   const browser = options.browser ?? createBrowserFromEnv();
+  // Set after listen: OPENSCRAPE_MCP_PORT=0 binds an ephemeral port, and the
+  // default Host allowlist must name the port actually in use.
+  let boundPort = port;
 
   const httpServer = createServer(async (req, res) => {
     const requestUrl = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -1918,21 +1960,58 @@ export async function startHttpMcpServer(
       res.end(JSON.stringify({ error: "Not found" }));
       return;
     }
+    if (apiKeys.length > 0) {
+      const authorization = req.headers.authorization ?? "";
+      const presented = authorization.startsWith("Bearer ")
+        ? authorization.slice("Bearer ".length).trim()
+        : typeof req.headers["x-api-key"] === "string"
+          ? req.headers["x-api-key"]
+          : undefined;
+      if (!mcpKeyValid(apiKeys, presented)) {
+        res.writeHead(401, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+    }
     // Stateless Streamable HTTP: one short-lived server+transport per request,
     // all sharing the single local browser/scraper (nothing persisted).
     const bundle = createMcpServer({ ...options, browser });
+    const envAllowedHosts = (process.env.OPENSCRAPE_MCP_ALLOWED_HOSTS ?? "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const envAllowedOrigins = (process.env.OPENSCRAPE_MCP_ALLOWED_ORIGINS ?? "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const allowedHosts =
+      envAllowedHosts.length > 0
+        ? envAllowedHosts
+        : isLoopbackHost(host)
+          ? [`127.0.0.1:${boundPort}`, `localhost:${boundPort}`, `[::1]:${boundPort}`]
+          : [];
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
+      // DNS-rebinding protection (Host/Origin allowlist). Previously the
+      // config env vars were parsed but never consumed here.
+      enableDnsRebindingProtection: true,
+      ...(allowedHosts.length > 0 ? { allowedHosts } : {}),
+      ...(envAllowedOrigins.length > 0 ? { allowedOrigins: envAllowedOrigins } : {}),
     });
     res.on("close", () => {
-      void transport.close().catch(() => undefined);
-      void bundle.server.close().catch(() => undefined);
+      // bundle.close() also closes this request's scraper (undici agents).
+      // The shared browser is NOT owned by this per-request bundle
+      // (ownsBrowser=false when a browser is passed in), so it stays open.
+      void bundle.close().catch(() => undefined);
     });
     try {
       await bundle.server.connect(transport);
       await transport.handleRequest(req, res);
-    } catch {
+    } catch (error) {
+      process.stderr.write(
+        `MCP HTTP request failed: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
       if (!res.headersSent) {
         res.writeHead(500, { "content-type": "application/json" });
       }
@@ -1946,6 +2025,7 @@ export async function startHttpMcpServer(
   });
   const address = httpServer.address();
   const actualPort = address && typeof address === "object" ? address.port : port;
+  boundPort = actualPort;
 
   let closed = false;
   return {
@@ -1955,6 +2035,8 @@ export async function startHttpMcpServer(
     close: async () => {
       if (closed) return;
       closed = true;
+      // Destroy keep-alive connections first so close() cannot hang.
+      httpServer.closeAllConnections?.();
       await new Promise<void>((resolveClose) => {
         httpServer.close(() => resolveClose());
       });

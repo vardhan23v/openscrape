@@ -205,6 +205,7 @@ export const SearchRequestSchema = z.object({
   language: z.string().max(20).optional(),
   country: z.string().max(10).optional(),
   safeSearch: z.boolean().default(false),
+  timeoutMs: z.number().int().min(1000).max(120_000).optional(),
   scrapeOptions: SearchScrapeOptionsSchema.optional().describe(
     "Scrape each search result and attach the document to it",
   ),

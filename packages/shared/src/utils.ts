@@ -138,6 +138,11 @@ export class Semaphore {
     if (limit < 1) throw new Error("Semaphore limit must be >= 1");
   }
 
+  /** Number of waiters currently queued for a slot (admission control). */
+  get queueLength(): number {
+    return this.queue.length;
+  }
+
   async acquire(options: SemaphoreRunOptions = {}): Promise<() => void> {
     const { signal, queueTimeoutMs } = options;
     if (signal?.aborted) {

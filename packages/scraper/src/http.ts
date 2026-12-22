@@ -43,6 +43,16 @@ const HOP_BY_HOP_HEADERS = new Set([
 /** Caller credentials that are dropped when a redirect changes origin. */
 const CREDENTIAL_HEADERS = new Set(["authorization", "cookie", "cookie2"]);
 
+/** Non-standard credential headers (provider API keys) also dropped cross-origin. */
+function isCredentialHeader(lowerName: string): boolean {
+  return (
+    CREDENTIAL_HEADERS.has(lowerName) ||
+    lowerName.includes("api-key") ||
+    lowerName.includes("apikey") ||
+    lowerName.endsWith("-token")
+  );
+}
+
 export interface HttpFetchOptions {
   timeoutMs: number;
   maxBytes: number;
@@ -234,6 +244,17 @@ export class SafeHttpClient {
         keepAliveMaxTimeout: 30_000,
         connections: 32,
       });
+      // Cap cached agents (key includes caller-chosen timeoutMs, so an
+      // unbounded map leaks sockets in long-lived processes). Evict the
+      // oldest entry and close it; callers re-create on demand.
+      if (this.agents.size >= 16) {
+        const oldestKey = this.agents.keys().next().value;
+        if (oldestKey !== undefined) {
+          const evicted = this.agents.get(oldestKey)!;
+          this.agents.delete(oldestKey);
+          void evicted.close().catch(() => undefined);
+        }
+      }
       this.agents.set(key, agent);
     }
     return agent;
@@ -283,7 +304,7 @@ export class SafeHttpClient {
           const lower = key.toLowerCase();
           if (HOP_BY_HOP_HEADERS.has(lower)) {
             delete headers[key];
-          } else if (crossOrigin && CREDENTIAL_HEADERS.has(lower)) {
+          } else if (crossOrigin && isCredentialHeader(lower)) {
             delete headers[key];
           }
         }

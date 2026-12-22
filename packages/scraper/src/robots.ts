@@ -30,6 +30,14 @@ export class RobotsManager {
   private async load(origin: string): Promise<RobotsEntry> {
     const cached = this.cache.get(origin);
     if (cached && cached.expiresAt > Date.now()) return cached;
+    // Sweep expired entries periodically so the cache cannot grow without
+    // bound in a long-lived process crawling many origins.
+    if (this.cache.size > 1000) {
+      const now = Date.now();
+      for (const [key, entry] of this.cache) {
+        if (entry.expiresAt <= now) this.cache.delete(key);
+      }
+    }
 
     const robotsUrl = new URL("/robots.txt", origin).toString();
     let entry: RobotsEntry;

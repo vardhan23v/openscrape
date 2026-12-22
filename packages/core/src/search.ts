@@ -82,10 +82,15 @@ export class SearchService {
 
   private async fetch(
     url: string,
-    options: { headers?: Record<string, string>; method?: "GET" | "POST"; body?: string } = {},
+    options: {
+      headers?: Record<string, string>;
+      method?: "GET" | "POST";
+      body?: string;
+      timeoutMs?: number;
+    } = {},
   ): Promise<{ statusCode: number; body: string }> {
     return this.http.fetchPage(url, {
-      timeoutMs: 20_000,
+      timeoutMs: Math.min(Math.max(options.timeoutMs ?? 20_000, 1000), 120_000),
       maxBytes: 5 * 1024 * 1024,
       maxRedirects: 3,
       accept: "text/html,application/json;q=0.9,*/*;q=0.5",
@@ -104,7 +109,9 @@ export class SearchService {
       );
     }
     if (request.safeSearch) params.set("kp", "1");
-    const response = await this.fetch(`https://html.duckduckgo.com/html/?${params.toString()}`);
+    const response = await this.fetch(`https://html.duckduckgo.com/html/?${params.toString()}`, {
+      timeoutMs: request.timeoutMs,
+    });
     if (response.statusCode >= 400 || looksLikeSearchChallenge(response.body)) {
       throw new OpenScrapeError(
         "SEARCH_ERROR",
@@ -148,6 +155,7 @@ export class SearchService {
     if (request.safeSearch) params.set("safesearch", "1");
     const response = await this.fetch(`${base}/search?${params.toString()}`, {
       headers: { accept: "application/json" },
+      timeoutMs: request.timeoutMs,
     });
     if (response.statusCode >= 400) {
       throw new OpenScrapeError(
@@ -188,6 +196,7 @@ export class SearchService {
           accept: "application/json",
           "x-subscription-token": this.config.search.braveApiKey,
         },
+        timeoutMs: request.timeoutMs,
       },
     );
     if (response.statusCode >= 400) {
@@ -197,9 +206,14 @@ export class SearchService {
         { statusCode: 502 },
       );
     }
-    const payload = JSON.parse(response.body) as {
-      web?: { results?: Array<{ title?: string; url?: string; description?: string }> };
-    };
+    let payload: { web?: { results?: Array<{ title?: string; url?: string; description?: string }> } };
+    try {
+      payload = JSON.parse(response.body) as typeof payload;
+    } catch {
+      throw new OpenScrapeError("SEARCH_ERROR", "Brave Search returned invalid JSON", {
+        statusCode: 502,
+      });
+    }
     const results = normalizeResults(
       (payload.web?.results ?? []).map((item) => ({
         title: item.title,
@@ -222,6 +236,7 @@ export class SearchService {
         "content-type": "application/json",
         authorization: `Bearer ${this.config.search.tavilyApiKey}`,
       },
+      timeoutMs: request.timeoutMs,
       body: JSON.stringify({
         query: request.query,
         max_results: request.limit,
@@ -237,9 +252,14 @@ export class SearchService {
         { statusCode: 502 },
       );
     }
-    const payload = JSON.parse(response.body) as {
-      results?: Array<{ title?: string; url?: string; content?: string }>;
-    };
+    let payload: { results?: Array<{ title?: string; url?: string; content?: string }> };
+    try {
+      payload = JSON.parse(response.body) as typeof payload;
+    } catch {
+      throw new OpenScrapeError("SEARCH_ERROR", "Tavily returned invalid JSON", {
+        statusCode: 502,
+      });
+    }
     const results = normalizeResults(
       (payload.results ?? []).map((item) => ({
         title: item.title,

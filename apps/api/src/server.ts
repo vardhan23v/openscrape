@@ -50,6 +50,22 @@ export interface ApiServer {
 
 const PUBLIC_PATHS = new Set(["/", "/health", "/v1/health", "/openapi.json"]);
 
+/**
+ * Normalized pathname for auth/routing decisions. Fastify decodes
+ * percent-encoding before routing (e.g. /%76%31/scrape reaches the /v1
+ * handler), so prefix checks MUST use the decoded path — using the raw
+ * URL let encoded paths bypass authentication entirely. Returns null on
+ * malformed encoding; callers must treat null as "protected".
+ */
+function normalizedPathname(url: string): string | null {
+  const pathname = url.split("?")[0] ?? url;
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+}
+
 function isPublicPath(url: string): boolean {
   const path = url.split("?")[0] ?? url;
   if (PUBLIC_PATHS.has(path)) return true;
@@ -117,7 +133,9 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
   const app = Fastify({
     logger: false,
     bodyLimit: 2 * 1024 * 1024,
-    trustProxy: config.server.trustProxy,
+    // Trust exactly one proxy hop when enabled. `true` trusts every hop,
+    // letting clients spoof X-Forwarded-For and rotate rate-limit keys.
+    trustProxy: config.server.trustProxy ? (_address, hop) => hop === 0 : false,
     requestTimeout: 180_000,
   });
 
@@ -187,12 +205,22 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
     request.headers["x-request-id"] = request.id;
     reply.header("x-request-id", request.id);
     if (request.method === "OPTIONS") return;
-    if (!request.url.startsWith("/v1/") && !request.url.startsWith("/v2/")) return;
-    if (isPublicPath(request.url)) return;
+    const pathname = normalizedPathname(request.url);
+    // Malformed percent-encoding: fail closed (require auth) below.
+    if (pathname !== null && !pathname.startsWith("/v1/") && !pathname.startsWith("/v2/")) return;
+    if (pathname !== null && isPublicPath(pathname)) return;
     if (!config.auth.required) return;
 
     const key = extractKey(request);
-    if (!key || !config.auth.apiKeys.some((candidate) => safeCompare(candidate, key))) {
+    // OR-reduce over ALL candidates so comparison count does not reveal
+    // which position (if any) matched.
+    const keyValid =
+      !!key &&
+      config.auth.apiKeys.reduce(
+        (matched, candidate) => safeCompare(candidate, key) || matched,
+        false,
+      );
+    if (!keyValid) {
       reply.header("www-authenticate", 'Bearer realm="openscrape"');
       throw new OpenScrapeError("AUTH_REQUIRED", "A valid API key is required", {
         details: {
@@ -300,6 +328,13 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
   });
 
   app.setNotFoundHandler((request, reply) => {
+    if (request.url.startsWith("/v2/")) {
+      reply.status(404).send({
+        success: false,
+        error: `Route not found: ${request.method} ${request.url.split("?")[0]}`,
+      });
+      return;
+    }
     reply.status(404).send({
       success: false,
       error: {
@@ -719,6 +754,7 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
       });
       const md = result.metadata ?? {};
       const data: Record<string, unknown> = {
+        success: true,
         url: result.finalUrl,
         requestedUrl: input.url,
         finalUrl: result.finalUrl,
@@ -765,6 +801,7 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
         timeoutMs: input.timeoutMs,
       });
       return ok({
+        success: true,
         url: input.url,
         finalUrl: result.finalUrl,
         sitemaps: result.sitemaps,
@@ -795,8 +832,11 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
   registerV2Routes(app, engine);
 
   const close = async (): Promise<void> => {
-    await app.close();
+    // Close the engine first so in-flight crawls/maps are cancelled via
+    // their AbortControllers instead of holding app.close() open until
+    // every handler times out.
     if (closeEngineOnShutdown) await engine.close();
+    await app.close();
   };
 
   return { app, engine, config, close };

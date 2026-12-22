@@ -177,8 +177,10 @@ export class OpenScrapeEngine {
             query: input.query,
             limit: input.limit,
             provider: id,
+            safeSearch: false,
+            scrapeLimit: 3,
             timeoutMs: input.timeoutMs,
-          } as never);
+          });
           if (input.signal?.aborted) {
             throw new OpenScrapeError("CANCELLED", "Search cancelled");
           }
@@ -339,17 +341,29 @@ export class OpenScrapeEngine {
       await engineRef.processCrawlJob(jobId);
     };
 
-    const jobRunner =
-      options.jobRunner ??
-      (config.queue.type === "redis" && config.queue.redisUrl
-        ? await RedisJobRunner.create(
-            config.queue.redisUrl,
-            config.queue.concurrency,
-            handler,
-            logger,
-            (jobId, message) => engineRef?.markCrawlJobFailed(jobId, message),
-          )
-        : new LocalJobRunner(config.queue.concurrency, handler, logger));
+    let jobRunner: JobRunner;
+    try {
+      jobRunner =
+        options.jobRunner ??
+        (config.queue.type === "redis" && config.queue.redisUrl
+          ? await RedisJobRunner.create(
+              config.queue.redisUrl,
+              config.queue.concurrency,
+              handler,
+              logger,
+              (jobId, message) => engineRef?.markCrawlJobFailed(jobId, message),
+            )
+          : new LocalJobRunner(config.queue.concurrency, handler, logger, (jobId, message) =>
+              engineRef?.markCrawlJobFailed(jobId, message),
+            ));
+    } catch (error) {
+      // Partial-init cleanup: storage (SQLite handle) and scraper agents
+      // were already created; release them instead of leaking on failure.
+      await storage.close().catch(() => undefined);
+      await scraper.close().catch(() => undefined);
+      if (browser) await browser.close().catch(() => undefined);
+      throw error;
+    }
 
     const engine = new OpenScrapeEngine(
       config,
@@ -629,6 +643,7 @@ export class OpenScrapeEngine {
       job.completedAt = new Date().toISOString();
       job.updatedAt = job.completedAt;
       await this.storage.updateCrawlJob(job);
+      if (error instanceof OpenScrapeError && error.code === "RATE_LIMITED") throw error;
       throw new OpenScrapeError("INTERNAL", `Could not enqueue crawl job: ${job.error}`, {
         cause: error,
       });
@@ -637,6 +652,7 @@ export class OpenScrapeEngine {
     return toSummary(job);
   }
 
+  // oxlint-disable-next-line -- live via the lazily-bound queue handler in create() (engineRef.processCrawlJob); oxlint cannot see the closure call.
   private async processCrawlJob(jobId: string): Promise<void> {
     // Atomically claim the job so concurrent workers cannot process it twice.
     const job = await this.storage.claimCrawlJob(jobId);
@@ -1041,12 +1057,15 @@ export class OpenScrapeEngine {
         });
         aggregateWarnings.push(...extraction.warnings.map((warning) => `${url}: ${warning}`));
       } catch (error) {
+        const normalized = toOpenScrapeError(error);
         collected.push({
           index,
           result: {
             url,
             success: false,
-            error: error instanceof Error ? error.message : String(error),
+            // Same expose-gating as batchScrape/search: internal errors
+            // must not leak raw provider/parser text to callers.
+            error: normalized.expose ? normalized.message : "Internal server error",
             method: "none",
             warnings: [],
           },
@@ -1290,23 +1309,17 @@ export class OpenScrapeEngine {
     try {
       await this.storage.listCrawlJobs(1);
       checks.push({ name: "storage", ok: true, detail: this.storage.name });
-    } catch (error) {
-      checks.push({
-        name: "storage",
-        ok: false,
-        detail: error instanceof Error ? error.message : String(error),
-      });
+    } catch {
+      // Generic detail only: /ready is unauthenticated by design (infra
+      // probes), so raw error text (paths, DSNs) must not leak here.
+      checks.push({ name: "storage", ok: false, detail: "unavailable" });
     }
 
     try {
       await this.jobRunner.ping?.();
       checks.push({ name: "queue", ok: true, detail: this.jobRunner.name });
-    } catch (error) {
-      checks.push({
-        name: "queue",
-        ok: false,
-        detail: error instanceof Error ? error.message : String(error),
-      });
+    } catch {
+      checks.push({ name: "queue", ok: false, detail: "unavailable" });
     }
 
     checks.push({

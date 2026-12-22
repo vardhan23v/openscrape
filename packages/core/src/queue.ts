@@ -1,4 +1,4 @@
-import { Semaphore, type Logger } from "@openscrape/shared";
+import { OpenScrapeError, Semaphore, type Logger } from "@openscrape/shared";
 
 export interface JobRunner {
   readonly name: string;
@@ -17,20 +17,40 @@ export class LocalJobRunner implements JobRunner {
     concurrency: number,
     private readonly handler: (jobId: string) => Promise<void>,
     private readonly logger: Logger,
+    // Mirrors the Redis runner: a handler failure before the job is claimed
+    // must mark the crawl job failed instead of stranding it "queued".
+    private readonly onFailure?: (jobId: string, message: string) => unknown,
+    private readonly maxQueued = 100,
   ) {
     this.semaphore = new Semaphore(Math.max(1, concurrency));
   }
 
   async enqueue(jobId: string): Promise<void> {
     if (this.closed) throw new Error("Job runner is closed");
+    // Admission control: without a cap, queued jobs + DB rows grow without
+    // bound at the API rate limit (each crawl up to 1000 pages).
+    if (this.semaphore.queueLength >= this.maxQueued) {
+      throw new OpenScrapeError(
+        "RATE_LIMITED",
+        `Crawl queue is full (max ${this.maxQueued} waiting jobs); retry later`,
+        { retryable: true },
+      );
+    }
     let promise: Promise<void>;
     promise = this.semaphore
       .run(() => this.handler(jobId))
       .catch((error) => {
-        this.logger.error("Crawl job runner error", {
-          jobId,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.error("Crawl job runner error", { jobId, error: message });
+        void Promise.resolve()
+          .then(() => this.onFailure?.(jobId, message))
+          .catch((failureError) => {
+            this.logger.error("Could not persist failed crawl job", {
+              jobId,
+              error:
+                failureError instanceof Error ? failureError.message : String(failureError),
+            });
+          });
       })
       .finally(() => {
         this.active.delete(promise);

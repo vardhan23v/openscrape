@@ -56,7 +56,9 @@ class OpenScrape:
         base_url: str = DEFAULT_BASE_URL,
         api_key: Optional[str] = None,
         *,
-        timeout: float = 60.0,
+        # Matches the TypeScript SDK and the server's max timeoutMs (120s);
+        # 60s aborted valid long scrapes.
+        timeout: float = 120.0,
         headers: Optional[Mapping[str, str]] = None,
         user_agent: str = "openscrape-python/0.1.0",
     ) -> None:
@@ -82,6 +84,11 @@ class OpenScrape:
         *,
         timeout: Optional[float] = None,
     ) -> Any:
+        # A per-call `timeout` option (seconds) is a client-side concern:
+        # public methods merge **options into the body, so lift it out here
+        # instead of sending a meaningless field to the server.
+        if timeout is None and body is not None and "timeout" in body:
+            timeout = body.pop("timeout")
         data = None
         headers = dict(self.headers)
         if body is not None:
@@ -102,12 +109,20 @@ class OpenScrape:
             except json.JSONDecodeError:
                 payload = {"message": raw}
             detail = payload.get("error") if isinstance(payload, dict) else None
+            # /v2 errors are plain strings; /v1 errors are objects.
+            if isinstance(detail, str):
+                raise OpenScrapeError(
+                    detail or f"HTTP {error.code}",
+                    code="HTTP_ERROR",
+                    status=error.code,
+                ) from error
+            detail = detail or {}
             raise OpenScrapeError(
-                (detail or {}).get("message", f"HTTP {error.code}"),
-                code=(detail or {}).get("code", "HTTP_ERROR"),
+                detail.get("message", f"HTTP {error.code}"),
+                code=detail.get("code", "HTTP_ERROR"),
                 status=error.code,
-                details=(detail or {}).get("details"),
-                retryable=bool((detail or {}).get("retryable", False)),
+                details=detail.get("details"),
+                retryable=bool(detail.get("retryable", False)),
             ) from error
         except (socket.timeout, TimeoutError) as error:
             raise OpenScrapeError("Request timed out", code="TIMEOUT", retryable=True) from error
@@ -233,9 +248,19 @@ class OpenScrape:
         return self._request("POST", "/v1/screenshot", body)
 
     def browser_action(
-        self, url: str, actions: Iterable[Mapping[str, Any]], **options: Any
+        self,
+        url: Union[str, Mapping[str, Any]],
+        actions: Optional[Iterable[Mapping[str, Any]]] = None,
+        **options: Any,
     ) -> Dict[str, Any]:
-        body = {"url": url, "actions": list(actions)}
+        # Accepts either (url, actions) or a single request mapping,
+        # matching the TypeScript SDK's browserAction(requestObject).
+        if isinstance(url, Mapping):
+            body = dict(url)
+            if actions is not None:
+                body["actions"] = list(actions)
+        else:
+            body = {"url": url, "actions": list(actions or [])}
         body.update(options)
         return self._request("POST", "/v1/browser-action", body)
 

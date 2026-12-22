@@ -28,7 +28,9 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:
-          languages: javascript-typescript
+          # python covers sdks/python (stdlib-only; build-mode none below
+          # needs no dependency install).
+          languages: javascript-typescript, python
           # shortcut: build-mode none (source-only extraction, no pnpm install /
           # Playwright download). Upgrade to a manual build if TS path-alias
           # resolution misses alerts.
@@ -36,5 +38,5 @@ jobs:
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v4
-        with:
-          category: "/language:javascript-typescript"
+        # No single-language category: results are uploaded for every
+        # language configured in the init step.

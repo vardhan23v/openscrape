@@ -80,10 +80,10 @@ export class SafeBrowserProxy {
   async start(): Promise<number> {
     if (this.server) return this.port;
     const server = http.createServer((request, response) => {
-      void this.handleRequest(request, response);
+      void this.handleRequest(request, response).catch(() => response.destroy());
     });
     server.on("connect", (request, socket, head) => {
-      void this.handleConnect(request, socket, head);
+      void this.handleConnect(request, socket, head).catch(() => socket.destroy());
     });
     server.on("connection", (socket) => {
       this.sockets.add(socket);
@@ -152,8 +152,17 @@ export class SafeBrowserProxy {
       const candidate = net.connect({ host: address, port: authority.port });
       try {
         await new Promise<void>((resolve, reject) => {
-          candidate.once("connect", resolve);
-          candidate.once("error", reject);
+          const timer = setTimeout(() => {
+            candidate.destroy(new Error("Proxy upstream connect timed out"));
+          }, 10_000);
+          candidate.once("connect", () => {
+            clearTimeout(timer);
+            resolve();
+          });
+          candidate.once("error", (error) => {
+            clearTimeout(timer);
+            reject(error);
+          });
         });
         upstream = candidate;
         break;
@@ -251,7 +260,9 @@ export class SafeBrowserProxy {
         headers,
         setHost: false,
         agent: false,
+        timeout: 10_000,
       });
+      upstream.once("timeout", () => upstream.destroy(new Error("Proxy upstream timed out")));
       upstream.once("response", (upstreamResponse) => {
         const responseHeaders: Record<string, string | string[]> = {};
         for (const [key, value] of Object.entries(upstreamResponse.headers)) {
