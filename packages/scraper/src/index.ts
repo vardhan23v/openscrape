@@ -451,10 +451,21 @@ export class ScraperService {
     }
 
     const useFull = request.mode === "full" || request.onlyMainContent === false;
-    const extraction = extractHtml(html, finalUrl, {
-      includeImages: request.includeImages,
-      computeFull: useFull,
-    });
+    let extraction: ReturnType<typeof extractHtml>;
+    try {
+      extraction = extractHtml(html, finalUrl, {
+        includeImages: request.includeImages,
+        computeFull: useFull,
+      });
+    } catch (error) {
+      // Normalize like the HTTP-path extraction above: raw parser errors
+      // must not leak as untyped failures.
+      throw new OpenScrapeError(
+        "EXTRACTION_ERROR",
+        `HTML extraction failed: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      );
+    }
     warnings.push(...extraction.warnings);
 
     let markdown = useFull ? extraction.fullMarkdown : extraction.cleanMarkdown;
@@ -496,7 +507,13 @@ export class ScraperService {
         );
       }
       if (formats.has("html")) {
-        warnings.push("The html output is returned in full; apply maxChars to markdown/text or use chunking.");
+        // Bound the html copy too: with maxChars set by the caller, an
+        // unbounded html field (up to the 10MB fetch cap) defeated the
+        // caller's size budget, especially across batch scrapes.
+        const truncatedHtml = truncateContent(contentHtml, request.maxChars);
+        contentHtml = truncatedHtml.text;
+        truncated = truncated || truncatedHtml.truncated;
+        warnings.push("Content was truncated to maxChars characters, including the html output.");
       }
     }
 

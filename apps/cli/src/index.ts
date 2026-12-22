@@ -472,9 +472,12 @@ program
       throw error;
     }
     const shutdown = async (): Promise<void> => {
-      await mcpServer?.close().catch(() => undefined);
-      await server.close();
-      process.exit(0);
+      try {
+        await mcpServer?.close().catch(() => undefined);
+        await server.close();
+      } finally {
+        process.exit(0);
+      }
     };
     process.on("SIGINT", () => void shutdown());
     process.on("SIGTERM", () => void shutdown());

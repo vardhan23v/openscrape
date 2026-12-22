@@ -7,11 +7,16 @@ import { testConfig } from "../helpers/config.js";
 
 type Responder = (url: string) => { statusCode: number; body: string };
 
-function service(responder: Responder, mutate?: (config: ReturnType<typeof testConfig>) => void) {
+function service(
+  responder: Responder,
+  mutate?: (config: ReturnType<typeof testConfig>) => void,
+  capturedTimeouts?: number[],
+) {
   const config = testConfig(3000);
   mutate?.(config);
   const http = {
-    fetchPage: async (url: string) => {
+    fetchPage: async (url: string, options?: { timeoutMs?: number }) => {
+      capturedTimeouts?.push(options?.timeoutMs ?? -1);
       const response = responder(url);
       return {
         ...response,
@@ -83,5 +88,39 @@ describe("search providers", () => {
       config.search = { ...config.search, provider: "brave", braveApiKey: "test-key" };
     });
     await expect(search.search(request())).rejects.toMatchObject({ code: "SEARCH_ERROR" });
+  });
+
+  it("threads request timeoutMs to the provider fetch (default 20s)", async () => {
+    const timeouts: number[] = [];
+    const search = service(
+      (url) =>
+        url.includes("api.search.brave.com")
+          ? { statusCode: 200, body: JSON.stringify({ web: { results: [] } }) }
+          : { statusCode: 500, body: "down" },
+      (config) => {
+        config.search = { ...config.search, provider: "brave", braveApiKey: "test-key" };
+      },
+      timeouts,
+    );
+    await search.search(request({ timeoutMs: 5000 }));
+    expect(timeouts[0]).toBe(5000);
+    timeouts.length = 0;
+    await search.search(request());
+    expect(timeouts[0]).toBe(20_000);
+  });
+
+  it("converts invalid Brave JSON into SEARCH_ERROR and falls back", async () => {
+    const search = service(
+      (url) =>
+        url.includes("api.search.brave.com")
+          ? { statusCode: 200, body: "not-json{" }
+          : { statusCode: 200, body: ddgHit("https://example.com/fallback", "Fallback result") },
+      (config) => {
+        config.search = { ...config.search, provider: "brave", braveApiKey: "test-key" };
+      },
+    );
+    const result = await search.search(request());
+    expect(result.success).toBe(true);
+    expect(result.warnings.join(" ")).toMatch(/invalid JSON/i);
   });
 });

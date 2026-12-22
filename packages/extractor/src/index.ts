@@ -330,8 +330,12 @@ function genericDeterministic(input: ExtractionInput): ExtractionOutput {
   const $ = input.html ? cheerio.load(input.html) : null;
   const data: Record<string, unknown> = {
     url: input.url,
-    title: input.title ?? (input.metadata?.title as string | undefined),
-    description: input.description ?? (input.metadata?.description as string | undefined),
+    title:
+      input.title ??
+      (typeof input.metadata?.title === "string" ? input.metadata.title : undefined),
+    description:
+      input.description ??
+      (typeof input.metadata?.description === "string" ? input.metadata.description : undefined),
   };
   const headings: string[] = [];
   for (const heading of input.headings ?? []) {
@@ -650,7 +654,7 @@ async function callLlm(
       const result = await callLlmOnce(options, system, user, schema, logger);
       if (schema) {
         const errors = validateAgainstSchema(result, schema);
-        if (errors.length > 0 && attempt < retries) {
+        if (errors.length > 0) {
           throw new OpenScrapeError(
             "LLM_ERROR",
             `LLM output did not match the schema: ${errors.slice(0, 3).join("; ")}`,

@@ -5,12 +5,14 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   release:
     runs-on: ubuntu-latest
+    # contents:write is required only by the GitHub Release creation step
+    # (softprops/action-gh-release) in this job. Scoped to the job, not the
+    # whole workflow, per least privilege.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 

@@ -444,6 +444,8 @@ export interface SearchRequest {
   language?: string;
   country?: string;
   safeSearch: boolean;
+  /** Per-provider-request timeout; defaults to 20s in SearchService. */
+  timeoutMs?: number;
   scrapeOptions?: SearchScrapeOptions;
   /** Maximum number of results to scrape when scrapeOptions is set. */
   scrapeLimit: number;
@@ -456,6 +458,7 @@ export interface SearchRequestInput {
   language?: string;
   country?: string;
   safeSearch?: boolean;
+  timeoutMs?: number;
   scrapeOptions?: SearchScrapeOptions;
   scrapeLimit?: number;
 }

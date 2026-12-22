@@ -103,7 +103,22 @@ export async function extractPdfText(
   let timedOut = false;
   let timer: NodeJS.Timeout | undefined;
   try {
+    // Start the deadline before parsing: a hostile/slow PDF must not be
+    // able to block indefinitely inside getDocumentProxy itself.
+    const maxParseMs = Math.max(1000, options.maxParseMs ?? 15_000);
+    timer = setTimeout(() => {
+      timedOut = true;
+      const destroy = (pdf as unknown as { destroy?: () => Promise<void> } | undefined)?.destroy;
+      if (destroy) void destroy.call(pdf).catch(() => undefined);
+    }, maxParseMs);
+    timer.unref?.();
+
     pdf = await getDocumentProxy(new Uint8Array(buffer));
+    if (timedOut) {
+      throw new OpenScrapeError("TIMEOUT", `PDF parsing exceeded ${maxParseMs}ms`, {
+        retryable: true,
+      });
+    }
     const pages = pdf.numPages;
     if (pages > options.maxPages) {
       throw new OpenScrapeError(
@@ -112,14 +127,6 @@ export async function extractPdfText(
         { details: { pages, maxPages: options.maxPages } },
       );
     }
-
-    const maxParseMs = Math.max(1000, options.maxParseMs ?? 15_000);
-    timer = setTimeout(() => {
-      timedOut = true;
-      const destroy = (pdf as unknown as { destroy?: () => Promise<void> } | undefined)?.destroy;
-      if (destroy) void destroy.call(pdf).catch(() => undefined);
-    }, maxParseMs);
-    timer.unref?.();
 
     const selection = parsePdfPageSelection(options.pageRanges, pages);
     warnings.push(...selection.warnings);

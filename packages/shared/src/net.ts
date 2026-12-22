@@ -57,7 +57,7 @@ export function isBlockedHostname(hostname: string): boolean {
     .toLowerCase()
     .replace(/^\[/, "")
     .replace(/\]$/, "")
-    .replace(/\.$/, "");
+    .replace(/\.+$/, "");
   if (!host) return true;
   if (BLOCKED_HOSTNAMES.has(host)) return true;
   if (BLOCKED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))) return true;
@@ -183,7 +183,6 @@ export function isPrivateIPv6(ip: string): boolean {
   if (!expanded) return true;
 
   const first = Number.parseInt(expanded[0]!, 16);
-  const firstTwo = (first << 16) | Number.parseInt(expanded[1]!, 16);
 
   // :: and ::1
   if (expanded.every((part) => part === "0000")) return true;
@@ -224,6 +223,9 @@ export function isPrivateIPv6(ip: string): boolean {
   if (first === 0x0100 && expanded[1] === "0000") return true;
   // Teredo 2001::/32
   if (first === 0x2001 && expanded[1] === "0000") return true;
+  // ORCHID 2001:10::/28 and 2001:20::/28 (non-routed identifier ranges)
+  if (first === 0x2001 && (Number.parseInt(expanded[1]!, 16) & 0xfff0) === 0x0010) return true;
+  if (first === 0x2001 && (Number.parseInt(expanded[1]!, 16) & 0xfff0) === 0x0020) return true;
   // Documentation 2001:db8::/32 and 3fff::/20
   if (first === 0x2001 && expanded[1] === "0db8") return true;
   if ((first & 0xfff0) === 0x3ff0) return true;
@@ -234,7 +236,6 @@ export function isPrivateIPv6(ip: string): boolean {
   // 6to4 2002::/16 (could embed private IPv4)
   if (first === 0x2002) return true;
 
-  void firstTwo;
   return false;
 }
 
@@ -310,7 +311,23 @@ export async function validateUrlForFetch(
 
   let addresses: LookupAddress[];
   try {
-    addresses = await dnsPromises.lookup(url.hostname, { all: true, verbatim: true });
+    // Bounded resolver: validation runs before the HTTP deadline in
+    // callers, so an unresponsive resolver must not hold slots forever.
+    const lookupPromise = dnsPromises.lookup(url.hostname, { all: true, verbatim: true });
+    lookupPromise.catch(() => undefined);
+    addresses = await Promise.race([
+      lookupPromise,
+      new Promise<never>((_resolve, reject) => {
+        const timer = setTimeout(() => {
+          reject(
+            new OpenScrapeError("DNS_ERROR", `DNS lookup timed out for hostname: ${url.hostname}`, {
+              retryable: true,
+            }),
+          );
+        }, 10_000);
+        timer.unref?.();
+      }),
+    ]);
   } catch (error) {
     throw new OpenScrapeError("DNS_ERROR", `Could not resolve hostname: ${url.hostname}`, {
       cause: error,
@@ -410,7 +427,10 @@ export function isObviouslyBlockedUrl(raw: string): boolean {
     const url = new URL(raw);
     if (url.protocol !== "http:" && url.protocol !== "https:") return true;
     if (url.username || url.password) return true;
-    const host = url.hostname.toLowerCase();
+    // URL.hostname keeps IPv6 brackets ("[::1]") and may keep trailing dots;
+    // normalize both or the private-address check is silently skipped.
+    let host = url.hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "");
+    while (host.endsWith(".")) host = host.slice(0, -1);
     if (isBlockedHostname(host)) return true;
     if (isIP(host) && isPrivateAddress(host)) return true;
     const loose = parseLooseIPv4(host);

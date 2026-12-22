@@ -189,6 +189,8 @@ export class BrowserManager {
         "--disable-background-networking",
         // Prevent WebRTC/STUN/TURN UDP from bypassing the HTTP/WS host guard.
         "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+        // The guarding proxy is TCP-only; QUIC (UDP) must not bypass it.
+        "--disable-quic",
       ];
       // All browser traffic goes through a local proxy that pins the vetted
       // DNS address, closing the Chromium DNS-rebinding TOCTOU window.
@@ -361,7 +363,13 @@ export class BrowserManager {
     });
   }
 
-  private async runAction(page: Page, action: BrowserAction, timeout: number, log: string[]): Promise<void> {
+  private async runAction(
+    page: Page,
+    action: BrowserAction,
+    timeout: number,
+    log: string[],
+    signal?: AbortSignal,
+  ): Promise<void> {
     const selector = action.selector;
     switch (action.type) {
       case "click": {
@@ -410,7 +418,7 @@ export class BrowserManager {
         break;
       }
       case "wait": {
-        await sleep(Math.min(action.ms ?? 1000, 30_000));
+        await sleep(Math.min(action.ms ?? 1000, 30_000), signal);
         log.push(`wait ${action.ms ?? 1000}ms`);
         break;
       }
@@ -472,6 +480,10 @@ export class BrowserManager {
         let scrollIterations = 0;
         const requestedWaitUntil = options.waitUntil ?? "domcontentloaded";
         throwIfAborted(signal);
+        // Defense in depth: validate the top-level URL before navigation,
+        // mirroring the scraper's pre-check. The route guard and pinning
+        // proxy remain authoritative for every subresource.
+        await validateUrlForFetch(options.url, this.securityOptions());
         // networkidle: navigate on domcontentloaded, then wait a bounded
         // grace period for idle — pages with long-lived connections must
         // degrade gracefully instead of failing the whole render.
@@ -534,11 +546,11 @@ export class BrowserManager {
           }
         }
         if (options.waitForTimeout && options.waitForTimeout > 0) {
-          await sleep(Math.min(options.waitForTimeout, 30_000));
+          await sleep(Math.min(options.waitForTimeout, 30_000), signal);
         }
 
         for (const action of options.actions ?? []) {
-          await this.runAction(page, action, timeout, actionLog);
+          await this.runAction(page, action, timeout, actionLog, signal);
         }
 
         if (options.scrollToBottom) {
@@ -557,7 +569,7 @@ export class BrowserManager {
             let waited = 0;
             while (waited < scrollDelay) {
               const step = Math.min(50, scrollDelay - waited);
-              await sleep(step);
+              await sleep(step, signal);
               waited += step;
               newHeight = await page.evaluate(
                 () => document.documentElement.scrollHeight,
@@ -634,13 +646,35 @@ export class BrowserManager {
 
         let screenshot: ScreenshotResult | undefined;
         if (options.screenshot) {
+          const fullPage = options.fullPageScreenshot ?? false;
+          if (fullPage) {
+            // Bound full-page captures before allocating the PNG: an
+            // attacker page with an enormous body height would otherwise
+            // force a huge allocation (then base64-inflated by 4/3).
+            const scrollHeight = await page
+              .evaluate(() => document.documentElement.scrollHeight)
+              .catch(() => 0);
+            if (scrollHeight > 50_000) {
+              throw new OpenScrapeError(
+                "TOO_LARGE",
+                `Page height ${scrollHeight}px exceeds the 50000px full-page screenshot limit`,
+                { details: { height: scrollHeight } },
+              );
+            }
+          }
           const buffer = await page.screenshot({
-            fullPage: options.fullPageScreenshot ?? false,
+            fullPage,
             type: "png",
             timeout,
           });
+          if (buffer.length > 25 * 1024 * 1024) {
+            throw new OpenScrapeError(
+              "TOO_LARGE",
+              `Screenshot exceeds the 25MB limit (${buffer.length} bytes)`,
+              { details: { bytes: buffer.length } },
+            );
+          }
           const viewport = page.viewportSize();
-          const fullPage = options.fullPageScreenshot ?? false;
           screenshot = {
             mimeType: "image/png",
             base64: buffer.toString("base64"),

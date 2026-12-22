@@ -1,0 +1,30 @@
+diff --git a/dist/cjs/tokenizer/preprocessor.js b/dist/cjs/tokenizer/preprocessor.js
+index 68ca0e3e672f8006989085ca4a09c3e0083ad885..1792cca72e83725e3dd672b414249db7e3cf3295 100644
+--- a/dist/cjs/tokenizer/preprocessor.js
++++ b/dist/cjs/tokenizer/preprocessor.js
+@@ -62,7 +62,9 @@ class Preprocessor {
+         //NOTE: try to peek a surrogate pair
+         if (this.pos !== this.html.length - 1) {
+             const nextCp = this.html.charCodeAt(this.pos + 1);
+-            if ((0, unicode_js_1.isSurrogatePair)(nextCp)) {
++            // Only a high surrogate may start a pair; two low surrogates
++            // previously produced an out-of-range code point and threw.
++            if (!(0, unicode_js_1.isSurrogatePair)(cp) && (0, unicode_js_1.isSurrogatePair)(nextCp)) {
+                 //NOTE: we have a surrogate pair. Peek pair character and recalculate code point.
+                 this.pos++;
+                 //NOTE: add a gap that should be avoided during retreat
+diff --git a/dist/tokenizer/preprocessor.js b/dist/tokenizer/preprocessor.js
+index 530407b945851bb94d4d5700e57ec23d1f36767e..1918e5c76ff51eaf554a112c417ef732a24813ee 100644
+--- a/dist/tokenizer/preprocessor.js
++++ b/dist/tokenizer/preprocessor.js
+@@ -59,7 +59,9 @@ export class Preprocessor {
+         //NOTE: try to peek a surrogate pair
+         if (this.pos !== this.html.length - 1) {
+             const nextCp = this.html.charCodeAt(this.pos + 1);
+-            if (isSurrogatePair(nextCp)) {
++            // Only a high surrogate may start a pair; two low surrogates
++            // previously produced an out-of-range code point and threw.
++            if (!isSurrogatePair(cp) && isSurrogatePair(nextCp)) {
+                 //NOTE: we have a surrogate pair. Peek pair character and recalculate code point.
+                 this.pos++;
+                 //NOTE: add a gap that should be avoided during retreat

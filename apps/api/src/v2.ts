@@ -394,7 +394,9 @@ function mapCrawlRequest(body: z.infer<typeof V2CrawlRequestSchema>): {
       excludePaths: body.excludePaths,
       sitemap: body.sitemap !== "skip",
       concurrency: body.maxConcurrency ?? 5,
-      delayMs: body.delay !== undefined ? Math.round(body.delay * 1000) : 0,
+      // `delay` is already milliseconds (schema max 10_000); the previous
+      // *1000 made a 10s delay hold crawl slots for ~2.7 hours per page.
+      delayMs: body.delay !== undefined ? Math.min(Math.max(Math.round(body.delay), 0), 10_000) : 0,
       formats,
       render: body.render ?? "auto",
       mode: body.mode ?? "clean",

@@ -285,6 +285,13 @@ export function loadConfig(env: Env = process.env): OpenScrapeConfig {
       "OPENSCRAPE_REQUIRE_AUTH=true requires at least one OPENSCRAPE_API_KEYS value",
     );
   }
+  // Reject trivially guessable keys at load: a 1-char key (e.g. "a") would
+  // silently satisfy auth. Generate with: openssl rand -hex 32
+  if (config.auth.apiKeys.some((key) => key.length < 32)) {
+    throw new Error(
+      "OPENSCRAPE_API_KEYS values must be at least 32 characters; generate one with: openssl rand -hex 32",
+    );
+  }
 
   if (config.storage.type === "postgres" && !config.storage.databaseUrl) {
     throw new Error("OPENSCRAPE_STORAGE=postgres requires OPENSCRAPE_DATABASE_URL");
@@ -331,8 +338,20 @@ export function createLogger(
         "*.searxngUrl",
         "headers.authorization",
         "headers.cookie",
+        "headers.x-api-key",
+        "*.headers.authorization",
+        "*.headers.cookie",
+        "*.headers.x-api-key",
         "req.headers.authorization",
         "req.headers.cookie",
+        "req.headers.x-api-key",
+        // Webhook signing secrets / custom headers must never reach logs.
+        "secret",
+        "*.secret",
+        "webhook.secret",
+        "*.webhook.secret",
+        "webhook.headers",
+        "*.webhook.headers",
       ],
       censor: "[REDACTED]",
     },
@@ -376,6 +395,10 @@ export function redactedConfig(config: OpenScrapeConfig): Record<string, unknown
       ...config.search,
       tavilyApiKey: config.search.tavilyApiKey ? "[REDACTED]" : undefined,
       braveApiKey: config.search.braveApiKey ? "[REDACTED]" : undefined,
+    },
+    webhooks: {
+      ...config.webhooks,
+      secret: config.webhooks.secret ? "[REDACTED]" : undefined,
     },
   };
 }
