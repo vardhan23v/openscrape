@@ -7,6 +7,11 @@ settings:
 overrides:
   css-what: ^8.1.0
 
+patchedDependencies:
+  parse5@7.3.0:
+    hash: b8429fd0fc8ea29181a0f62c5461e83427845588599420934d6d7bd456356372
+    path: patches/parse5@7.3.0.patch
+
 importers:
 
   .:
@@ -2863,7 +2868,7 @@ snapshots:
       domutils: 3.2.2
       encoding-sniffer: 0.2.1
       htmlparser2: 10.1.0
-      parse5: 7.3.0
+      parse5: 7.3.0(patch_hash=b8429fd0fc8ea29181a0f62c5461e83427845588599420934d6d7bd456356372)
       parse5-htmlparser2-tree-adapter: 7.1.0
       parse5-parser-stream: 7.1.2
       undici: 7.30.3
@@ -3508,17 +3513,17 @@ snapshots:
   parse5-htmlparser2-tree-adapter@7.1.0:
     dependencies:
       domhandler: 5.0.3
-      parse5: 7.3.0
+      parse5: 7.3.0(patch_hash=b8429fd0fc8ea29181a0f62c5461e83427845588599420934d6d7bd456356372)
 
   parse5-parser-stream@7.1.2:
     dependencies:
-      parse5: 7.3.0
+      parse5: 7.3.0(patch_hash=b8429fd0fc8ea29181a0f62c5461e83427845588599420934d6d7bd456356372)
 
   parse5-parser-stream@8.1.1:
     dependencies:
       parse5: 8.1.1
 
-  parse5@7.3.0:
+  parse5@7.3.0(patch_hash=b8429fd0fc8ea29181a0f62c5461e83427845588599420934d6d7bd456356372):
     dependencies:
       entities: 6.0.1
 
