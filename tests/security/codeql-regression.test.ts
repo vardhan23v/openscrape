@@ -25,6 +25,13 @@ describe("polynomial regex remediation", () => {
     expect(performance.now() - started).toBeLessThan(1000);
     expect(out.split("\n")[0]).toBe("# Title");
     expect(out).toContain("const x = 1;   "); // fenced blocks stay byte-for-byte
+    // Long space runs not followed by punctuation: /\s+([,.;:!?])/ was
+    // quadratic here (js/polynomial-redos at html.ts:841).
+    const hostile = `a${" ".repeat(50_000)}b, c${" ".repeat(50_000)}. d`;
+    const started2 = performance.now();
+    const out2 = compactMarkdown(hostile);
+    expect(performance.now() - started2).toBeLessThan(1000);
+    expect(out2).toBe("a b, c. d");
   });
 
   it("strips trailing slashes from a baseUrl with thousands of them", async () => {

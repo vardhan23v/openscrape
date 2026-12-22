@@ -838,7 +838,10 @@ export function compactMarkdown(markdown: string): string {
         }
         blankRun = 0;
         if (/^\[[^\]]*\]\([^)]*\)$/.test(line.trim())) continue; // link-only nav rows
-        output.push(line.replace(/\s+/g, " ").replace(/\s+([,.;:!?])/g, "$1"));
+        // Whitespace runs are already collapsed to single spaces above, so a
+        // literal space is equivalent to /\s+/ here but has no backtracking
+        // on long space runs (js/polynomial-redos).
+        output.push(line.replace(/\s+/g, " ").replace(/ ([,.;:!?])/g, "$1"));
       }
       return output.join("\n").trim();
     })
