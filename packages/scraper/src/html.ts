@@ -72,16 +72,10 @@ function cleanLanguageToken(value: string | null | undefined): string {
 function absoluteUrl(href: string | undefined, baseUrl: string): string | null {
   if (!href) return null;
   const trimmed = href.trim();
-  if (
-    !trimmed ||
-    trimmed.startsWith("#") ||
-    trimmed.startsWith("javascript:") ||
-    trimmed.startsWith("mailto:") ||
-    trimmed.startsWith("tel:") ||
-    trimmed.startsWith("data:")
-  ) {
-    return null;
-  }
+  if (!trimmed || trimmed.startsWith("#")) return null;
+  // Scheme allowlist lives in resolveUrl (parsed URL, http/https only), so
+  // javascript:/vbscript:/data: and obfuscated forms are rejected without
+  // prefix-matching scheme names on the raw string.
   return resolveUrl(trimmed, baseUrl);
 }
 
@@ -143,7 +137,8 @@ function parseJsonLd($: cheerio.CheerioAPI): StructuredDataEntry[] {
       .text()
       .trim()
       .replace(/^<!--/, "")
-      .replace(/-->$/, "")
+      // --!> is a valid HTML comment end (per the HTML spec); --> alone misses it.
+      .replace(/--!?>$/, "")
       .trim();
     if (!raw) return;
     try {
@@ -318,8 +313,11 @@ function makeAbsoluteAndSafe(
         $(element).removeAttr(attribute);
       }
       if (["href", "src", "action", "formaction", "xlink:href"].includes(attribute)) {
-        const value = (attribs[attribute] ?? "").trim().toLowerCase();
-        if (value.startsWith("javascript:") || value.startsWith("vbscript:")) {
+        const value = (attribs[attribute] ?? "").trim();
+        // Parse-based allowlist (same policy as absoluteUrl): relative URLs
+        // resolve against the page base; anything that is not http(s) —
+        // javascript:, vbscript:, data:, file:, obfuscated forms — is dropped.
+        if (value && resolveUrl(value, baseUrl) === null) {
           $(element).removeAttr(attribute);
         }
       }
@@ -380,7 +378,9 @@ function tableCellText(
     match.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
   );
   const rendered = turndown.turndown(`<span>${nested}</span>`).trim();
-  return rendered.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
+  // Pipes split table cells. GFM allows the &#124; entity for this, which
+  // avoids introducing backslash escapes on top of turndown's own escaping.
+  return rendered.replace(/\|/g, "&#124;").replace(/\s*\n\s*/g, " ");
 }
 
 function spanAwareTableRule(turndown: TurndownService): void {
@@ -825,7 +825,7 @@ export function compactMarkdown(markdown: string): string {
   return parts
     .map((part, index) => {
       if (index % 2 === 1) return part;
-      const lines = part.split("\n").map((line) => line.replace(/[ \t]+$/g, ""));
+      const lines = part.split("\n").map((line) => line.trimEnd());
       const output: string[] = [];
       let blankRun = 0;
       for (const line of lines) {

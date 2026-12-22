@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMcpServer, type McpServerBundle } from "@openscrape/mcp-server";
+import { urlHosts } from "../helpers/url.js";
 
 let bundle: McpServerBundle;
 let client: Client;
@@ -132,7 +133,7 @@ describe("MCP server (slim, HTTP-first)", () => {
     expect(payload.success).toBe(true);
     const links = payload.links as string[];
     expect(links.length).toBeGreaterThan(0);
-    expect(links.some((link) => link.includes("iana.org"))).toBe(true);
+    expect(links.some((link) => urlHosts(link, "iana.org"))).toBe(true);
   }, 60_000);
 
   it("returns INVALID_URL for a malformed URL", async () => {

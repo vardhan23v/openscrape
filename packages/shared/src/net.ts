@@ -52,12 +52,14 @@ export interface ValidatedUrl {
 }
 
 export function isBlockedHostname(hostname: string): boolean {
-  const host = hostname
+  // Trailing dots stripped in a loop: the equivalent /\.+$/ replace was
+  // flagged as a potentially polynomial regex on untrusted hostnames.
+  let host = hostname
     .trim()
     .toLowerCase()
     .replace(/^\[/, "")
-    .replace(/\]$/, "")
-    .replace(/\.+$/, "");
+    .replace(/\]$/, "");
+  while (host.endsWith(".")) host = host.slice(0, -1);
   if (!host) return true;
   if (BLOCKED_HOSTNAMES.has(host)) return true;
   if (BLOCKED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))) return true;

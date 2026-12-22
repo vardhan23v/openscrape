@@ -94,7 +94,12 @@ export class OpenScrapeClient {
   private readonly fetchImpl: typeof globalThis.fetch;
 
   constructor(options: OpenScrapeOptions = {}) {
-    this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+    // Strip trailing slashes in a loop (the /\/+$/ replace was flagged as a
+    // potentially polynomial regex).
+    const rawBaseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
+    let trimmedBaseUrl = rawBaseUrl;
+    while (trimmedBaseUrl.endsWith("/")) trimmedBaseUrl = trimmedBaseUrl.slice(0, -1);
+    this.baseUrl = trimmedBaseUrl;
     this.apiKey = options.apiKey;
     this.timeoutMs = options.timeoutMs ?? 120_000;
     this.extraHeaders = options.headers ?? {};

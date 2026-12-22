@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import swagger from "@fastify/swagger";
@@ -72,10 +72,25 @@ function isPublicPath(url: string): boolean {
   return path.startsWith("/docs");
 }
 
-function safeCompare(a: string, b: string): boolean {
-  // Hash first so the comparison never leaks key length through timing.
-  const hashA = createHash("sha256").update(a).digest();
-  const hashB = createHash("sha256").update(b).digest();
+// Per-process salt: these keys are compared, never stored, so the salt only
+// has to be unpredictable within this process's lifetime.
+const keyCompareSalt = randomBytes(16);
+
+function hashKey(value: string): Promise<Buffer> {
+  // scrypt is a memory-hard KDF; a bare SHA-256 digest of a credential would
+  // be brute-forceable offline if it ever leaked.
+  return new Promise((resolve, reject) => {
+    scrypt(value, keyCompareSalt, 32, (error, derivedKey) => {
+      if (error) reject(error);
+      else resolve(derivedKey);
+    });
+  });
+}
+
+async function safeCompare(a: string, b: string): Promise<boolean> {
+  // Hash to a fixed length first so the comparison never leaks key length
+  // through timing.
+  const [hashA, hashB] = await Promise.all([hashKey(a), hashKey(b)]);
   return timingSafeEqual(hashA, hashB);
 }
 
@@ -212,14 +227,15 @@ export async function buildServer(options: ApiServerOptions = {}): Promise<ApiSe
     if (!config.auth.required) return;
 
     const key = extractKey(request);
-    // OR-reduce over ALL candidates so comparison count does not reveal
-    // which position (if any) matched.
-    const keyValid =
-      !!key &&
-      config.auth.apiKeys.reduce(
-        (matched, candidate) => safeCompare(candidate, key) || matched,
-        false,
+    let keyValid = false;
+    if (key !== undefined) {
+      const results = await Promise.all(
+        config.auth.apiKeys.map((candidate) => safeCompare(candidate, key)),
       );
+      // OR over ALL candidates so comparison count does not reveal which
+      // position (if any) matched.
+      keyValid = results.reduce((matched, candidateMatched) => candidateMatched || matched, false);
+    }
     if (!keyValid) {
       reply.header("www-authenticate", 'Bearer realm="openscrape"');
       throw new OpenScrapeError("AUTH_REQUIRED", "A valid API key is required", {

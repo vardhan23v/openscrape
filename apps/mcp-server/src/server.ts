@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { createServer, type Server as HttpServer } from "node:http";
 import * as cheerio from "cheerio";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -1909,14 +1909,30 @@ function mcpApiKeys(): string[] {
     .filter(Boolean);
 }
 
-function mcpKeyValid(keys: string[], presented: string | undefined): boolean {
+// Per-process salt: these keys are compared, never stored, so the salt only
+// has to be unpredictable within this process's lifetime.
+const keyCompareSalt = randomBytes(16);
+
+function hashKey(value: string): Promise<Buffer> {
+  // scrypt is a memory-hard KDF; a bare SHA-256 digest of a credential would
+  // be brute-forceable offline if it ever leaked.
+  return new Promise((resolve, reject) => {
+    scrypt(value, keyCompareSalt, 32, (error, derivedKey) => {
+      if (error) reject(error);
+      else resolve(derivedKey);
+    });
+  });
+}
+
+async function mcpKeyValid(keys: string[], presented: string | undefined): Promise<boolean> {
   if (!presented) return false;
-  const presentedHash = createHash("sha256").update(presented).digest();
+  const presentedHash = await hashKey(presented);
+  const candidateHashes = await Promise.all(keys.map((candidate) => hashKey(candidate)));
   // OR-reduce over all candidates: comparison count must not reveal position.
-  return keys.reduce((matched, candidate) => {
-    const candidateHash = createHash("sha256").update(candidate).digest();
-    return timingSafeEqual(candidateHash, presentedHash) || matched;
-  }, false);
+  return candidateHashes.reduce(
+    (matched, candidateHash) => timingSafeEqual(candidateHash, presentedHash) || matched,
+    false,
+  );
 }
 
 function isLoopbackHost(host: string): boolean {
@@ -1967,7 +1983,7 @@ export async function startHttpMcpServer(
         : typeof req.headers["x-api-key"] === "string"
           ? req.headers["x-api-key"]
           : undefined;
-      if (!mcpKeyValid(apiKeys, presented)) {
+      if (!(await mcpKeyValid(apiKeys, presented))) {
         res.writeHead(401, { "content-type": "application/json" });
         res.end(JSON.stringify({ error: "Unauthorized" }));
         return;

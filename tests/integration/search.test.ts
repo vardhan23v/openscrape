@@ -4,6 +4,7 @@ import { SearchService } from "@openscrape/core";
 import type { SafeHttpClient } from "@openscrape/scraper";
 import type { SearchRequest } from "@openscrape/shared";
 import { testConfig } from "../helpers/config.js";
+import { urlHosts } from "../helpers/url.js";
 
 type Responder = (url: string) => { statusCode: number; body: string };
 
@@ -67,7 +68,7 @@ describe("search providers", () => {
 
   it("falls back to DuckDuckGo when a configured API provider fails", async () => {
     const search = service((url) =>
-      url.includes("api.search.brave.com")
+      urlHosts(url, "api.search.brave.com")
         ? { statusCode: 503, body: "unavailable" }
         : {
             statusCode: 200,
@@ -94,7 +95,7 @@ describe("search providers", () => {
     const timeouts: number[] = [];
     const search = service(
       (url) =>
-        url.includes("api.search.brave.com")
+        urlHosts(url, "api.search.brave.com")
           ? { statusCode: 200, body: JSON.stringify({ web: { results: [] } }) }
           : { statusCode: 500, body: "down" },
       (config) => {
@@ -112,7 +113,7 @@ describe("search providers", () => {
   it("converts invalid Brave JSON into SEARCH_ERROR and falls back", async () => {
     const search = service(
       (url) =>
-        url.includes("api.search.brave.com")
+        urlHosts(url, "api.search.brave.com")
           ? { statusCode: 200, body: "not-json{" }
           : { statusCode: 200, body: ddgHit("https://example.com/fallback", "Fallback result") },
       (config) => {

@@ -56,8 +56,15 @@ export function stableStringify(value: unknown): string {
   return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${stableStringify(item)}`).join(",")}}`;
 }
 
+// Untrusted durations are clamped so a caller cannot park a timer (and the
+// closure it captures) for an unbounded time. Legit delays in this repo are
+// bounded well below this (crawl delay max 60s, retries max 8s, browser 30s).
+export const MAX_SLEEP_MS = 5 * 60_000;
+export const MAX_QUEUE_TIMEOUT_MS = 30 * 60_000;
+
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (ms <= 0) return Promise.resolve();
+  const delay = ms > MAX_SLEEP_MS ? MAX_SLEEP_MS : ms;
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason ?? new Error("Aborted"));
@@ -66,7 +73,7 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", onAbort);
       resolve();
-    }, ms);
+    }, delay);
     const onAbort = () => {
       clearTimeout(timer);
       reject(signal?.reason ?? new Error("Aborted"));
@@ -167,20 +174,28 @@ export class Semaphore {
         settle(() =>
           reject(new OpenScrapeError("CANCELLED", "Cancelled while waiting for a concurrency slot")),
         );
+      // Bounded queue timeout: an untrusted/large value must not park a
+      // timer indefinitely.
+      const boundedTimeoutMs =
+        queueTimeoutMs === undefined
+          ? undefined
+          : queueTimeoutMs > MAX_QUEUE_TIMEOUT_MS
+            ? MAX_QUEUE_TIMEOUT_MS
+            : queueTimeoutMs;
       const timer =
-        queueTimeoutMs !== undefined
+        boundedTimeoutMs !== undefined
           ? setTimeout(
               () =>
                 settle(() =>
                   reject(
                     new OpenScrapeError(
                       "TIMEOUT",
-                      `Timed out after ${queueTimeoutMs}ms waiting for a concurrency slot`,
+                      `Timed out after ${boundedTimeoutMs}ms waiting for a concurrency slot`,
                       { retryable: true },
                     ),
                   ),
                 ),
-              queueTimeoutMs,
+              boundedTimeoutMs,
             )
           : undefined;
       timer?.unref?.();
