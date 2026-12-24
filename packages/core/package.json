@@ -26,7 +26,7 @@
     "@openscrape/scraper": "workspace:*",
     "@openscrape/shared": "workspace:*",
     "@openscrape/storage": "workspace:*",
-    "bullmq": "^6.7.15",
+    "bullmq": "^6.9.0",
     "cheerio": "^1.2.0",
     "ioredis": "^6.2.0"
   }
