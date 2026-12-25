@@ -89,11 +89,13 @@ else
       exit 1
     fi
     sleep 0.25
+  done
+
+  if [[ -z "$PUBLIC_URL" ]]; then
+    echo "Timed out waiting for the cloudflared URL. Log:" >&2
     tail -30 "$CF_LOG" >&2
     exit 1
   fi
-  sleep 0.25
-done
 
 if [[ -z "$PUBLIC_URL" ]]; then
   echo "Timed out waiting for the cloudflared URL. Log:" >&2
