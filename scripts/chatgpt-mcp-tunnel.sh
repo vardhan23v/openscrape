@@ -76,10 +76,13 @@ if [[ -n "$PUBLIC_NAMED_HOST" ]]; then
   PUBLIC_URL="https://$PUBLIC_NAMED_HOST"
   echo "Using existing named tunnel $PUBLIC_URL -> http://127.0.0.1:$MCP_PORT (cloudflared not started by this script)."
 else
+  echo "Starting Cloudflare quick tunnel -> http://127.0.0.1:$MCP_PORT ..."
+  cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$MCP_PORT" >"$CF_LOG" 2>&1 &
+  CF_PID=$!
 
-PUBLIC_URL=""
-for _ in $(seq 1 120); do
-  PUBLIC_URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$CF_LOG" | head -n1 || true)"
+  for _ in $(seq 1 120); do
+    PUBLIC_URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$CF_LOG" | head -n1 || true)"
+    [[ -n "$PUBLIC_URL" ]] && break
   [[ -n "$PUBLIC_URL" ]] && break
   if ! kill -0 "$CF_PID" 2>/dev/null; then
     echo "cloudflared exited before publishing a URL. Log:" >&2
