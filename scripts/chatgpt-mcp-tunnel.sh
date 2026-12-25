@@ -14,6 +14,8 @@
 # Usage:
 #   ./scripts/chatgpt-mcp-tunnel.sh
 #   OPENSCRAPE_MCP_PORT=3333 ./scripts/chatgpt-mcp-tunnel.sh
+#   # Named tunnel you run yourself (ingress -> http://127.0.0.1:3333):
+#   OPENSCRAPE_MCP_PUBLIC_HOST=mcp.example.com ./scripts/chatgpt-mcp-tunnel.sh
 #
 set -euo pipefail
 
@@ -26,7 +28,10 @@ SQLITE_PATH="${OPENSCRAPE_SQLITE_PATH:-$DATA_DIR/chatgpt-mcp.db}"
 LOG_DIR="$DATA_DIR"
 mkdir -p "$LOG_DIR"
 
-if ! command -v cloudflared >/dev/null 2>&1; then
+# Named-tunnel mode: the user runs cloudflared (ingress -> 127.0.0.1:$MCP_PORT)
+# themselves; this script then only starts the MCP server with the public
+# hostname allowlisted. Quick-tunnel mode needs the cloudflared binary.
+PUBLIC_NAMED_HOST="${OPENSCRAPE_MCP_PUBLIC_HOST:-}"
   cat >&2 <<'EOF'
 cloudflared is required for the public quick tunnel.
 
