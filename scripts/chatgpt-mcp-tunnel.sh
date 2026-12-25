@@ -83,9 +83,12 @@ else
   for _ in $(seq 1 120); do
     PUBLIC_URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$CF_LOG" | head -n1 || true)"
     [[ -n "$PUBLIC_URL" ]] && break
-  [[ -n "$PUBLIC_URL" ]] && break
-  if ! kill -0 "$CF_PID" 2>/dev/null; then
-    echo "cloudflared exited before publishing a URL. Log:" >&2
+    if ! kill -0 "$CF_PID" 2>/dev/null; then
+      echo "cloudflared exited before publishing a URL. Log:" >&2
+      tail -30 "$CF_LOG" >&2
+      exit 1
+    fi
+    sleep 0.25
     tail -30 "$CF_LOG" >&2
     exit 1
   fi
