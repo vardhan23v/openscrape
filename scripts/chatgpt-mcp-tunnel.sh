@@ -32,6 +32,7 @@ mkdir -p "$LOG_DIR"
 # themselves; this script then only starts the MCP server with the public
 # hostname allowlisted. Quick-tunnel mode needs the cloudflared binary.
 PUBLIC_NAMED_HOST="${OPENSCRAPE_MCP_PUBLIC_HOST:-}"
+if [[ -z "$PUBLIC_NAMED_HOST" ]] && ! command -v cloudflared >/dev/null 2>&1; then
   cat >&2 <<'EOF'
 cloudflared is required for the public quick tunnel.
 
@@ -70,9 +71,11 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-echo "Starting Cloudflare quick tunnel -> http://127.0.0.1:$MCP_PORT ..."
-cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$MCP_PORT" >"$CF_LOG" 2>&1 &
-CF_PID=$!
+PUBLIC_URL=""
+if [[ -n "$PUBLIC_NAMED_HOST" ]]; then
+  PUBLIC_URL="https://$PUBLIC_NAMED_HOST"
+  echo "Using existing named tunnel $PUBLIC_URL -> http://127.0.0.1:$MCP_PORT (cloudflared not started by this script)."
+else
 
 PUBLIC_URL=""
 for _ in $(seq 1 120); do
