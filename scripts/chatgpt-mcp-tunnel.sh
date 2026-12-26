@@ -96,11 +96,6 @@ else
     tail -30 "$CF_LOG" >&2
     exit 1
   fi
-
-if [[ -z "$PUBLIC_URL" ]]; then
-  echo "Timed out waiting for the cloudflared URL. Log:" >&2
-  tail -30 "$CF_LOG" >&2
-  exit 1
 fi
 
 PUBLIC_HOST="${PUBLIC_URL#https://}"
@@ -111,7 +106,6 @@ PUBLIC_HOST="${PUBLIC_URL#https://}"
 export OPENSCRAPE_MCP_TRANSPORT=http
 export OPENSCRAPE_MCP_HOST=127.0.0.1
 export OPENSCRAPE_MCP_PORT="$MCP_PORT"
-export OPENSCRAPE_MCP_SESSION_MODE="${OPENSCRAPE_MCP_SESSION_MODE:-stateful}"
 export OPENSCRAPE_MCP_ALLOWED_HOSTS="$PUBLIC_HOST,$PUBLIC_HOST:443,127.0.0.1:$MCP_PORT,localhost:$MCP_PORT,127.0.0.1,localhost"
 export OPENSCRAPE_MCP_ALLOWED_ORIGINS="${OPENSCRAPE_MCP_ALLOWED_ORIGINS:-https://chatgpt.com,https://chat.openai.com,https://platform.openai.com}"
 export OPENSCRAPE_STORAGE="${OPENSCRAPE_STORAGE:-sqlite}"
