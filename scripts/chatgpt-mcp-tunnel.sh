@@ -128,14 +128,10 @@ for _ in $(seq 1 120); do
     echo "OpenScrape MCP server exited (is port $MCP_PORT already in use by a manually started server? Stop it first). Log:" >&2
     tail -40 "$MCP_LOG" >&2
     exit 1
+  fi
   if curl -fsS "http://127.0.0.1:$MCP_PORT/health" >/dev/null 2>&1; then
     LOCAL_OK=1
     break
-  fi
-  if ! kill -0 "$MCP_PID" 2>/dev/null; then
-    echo "OpenScrape MCP server exited. Log:" >&2
-    tail -40 "$MCP_LOG" >&2
-    exit 1
   fi
   sleep 0.25
 done
