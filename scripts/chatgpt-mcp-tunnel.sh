@@ -143,10 +143,13 @@ if [[ -z "$LOCAL_OK" ]]; then
 fi
 
 # The tunnel can return 502 until the origin is ready; retry briefly.
+# Probe /mcp initialize too: /health returns 200 for any Host header, so a
+# public hostname missing from OPENSCRAPE_MCP_ALLOWED_HOSTS (403 on /mcp)
+# would otherwise look healthy here while ChatGPT fails to connect.
 PUBLIC_STATUS="not reachable yet"
-for _ in $(seq 1 40); do
-  if curl -fsS "$PUBLIC_URL/health" >/dev/null 2>&1; then
-    PUBLIC_STATUS="reachable"
+for _ in $(seq 1 90); do
+  if curl -fsS "$PUBLIC_URL/health" >/dev/null 2>&1 &&
+    curl -fsS -X POST "$PUBLIC_URL/mcp" \
     break
   fi
   sleep 0.5
