@@ -122,6 +122,12 @@ MCP_PID=$!
 
 LOCAL_OK=""
 for _ in $(seq 1 120); do
+  # Alive check first: if another (stale) server already holds the port, our
+  # node exits with EADDRINUSE while /health still answers from that process.
+  if ! kill -0 "$MCP_PID" 2>/dev/null; then
+    echo "OpenScrape MCP server exited (is port $MCP_PORT already in use by a manually started server? Stop it first). Log:" >&2
+    tail -40 "$MCP_LOG" >&2
+    exit 1
   if curl -fsS "http://127.0.0.1:$MCP_PORT/health" >/dev/null 2>&1; then
     LOCAL_OK=1
     break
