@@ -150,10 +150,16 @@ PUBLIC_STATUS="not reachable yet"
 for _ in $(seq 1 90); do
   if curl -fsS "$PUBLIC_URL/health" >/dev/null 2>&1 &&
     curl -fsS -X POST "$PUBLIC_URL/mcp" \
+      -H 'content-type: application/json' \
+      -H 'accept: application/json, text/event-stream' \
+      -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"chatgpt-tunnel-probe","version":"1"}}}' \
+      >/dev/null 2>&1; then
+    PUBLIC_STATUS="reachable (health + MCP initialize OK)"
     break
   fi
   sleep 0.5
 done
+
 
 cat <<EOF
 
