@@ -2042,6 +2042,9 @@ export async function startHttpMcpServer(
   const address = httpServer.address();
   const actualPort = address && typeof address === "object" ? address.port : port;
   boundPort = actualPort;
+  const hasEnvAllowedHosts = (process.env.OPENSCRAPE_MCP_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .some((value) => value.trim().length > 0);
 
   let closed = false;
   return {
