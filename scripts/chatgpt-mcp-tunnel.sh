@@ -160,6 +160,12 @@ for _ in $(seq 1 90); do
   sleep 0.5
 done
 
+if [[ "$PUBLIC_STATUS" == "not reachable yet" ]]; then
+  # Warn but keep serving: local DNS resolvers can lag/negative-cache fresh
+  # trycloudflare hostnames (macOS mDNSResponder does), while ChatGPT
+  # resolves remotely. A wrong ingress or missing host allowlist looks the
+  # same from here, so verify from ChatGPT/another network before use.
+  echo "WARNING: public MCP endpoint did not answer initialize from this machine. Check: tunnel ingress points to http://127.0.0.1:$MCP_PORT, and the public hostname is allowlisted (this script sets OPENSCRAPE_MCP_ALLOWED_HOSTS from the tunnel hostname). Local DNS lag for fresh quick-tunnel hostnames causes the same symptom." >&2
 
 cat <<EOF
 
