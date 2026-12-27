@@ -2049,6 +2049,9 @@ export async function startHttpMcpServer(
     // shortcut: /health stays 200 for any Host, so a tunnel that 403s /mcp
     // otherwise looks healthy; warn once at startup instead.
     process.stderr.write(
+      `OpenScrape MCP HTTP: only loopback Host headers are allowed; requests via a tunnel/ChatGPT hostname will get 403 unless OPENSCRAPE_MCP_ALLOWED_HOSTS includes that hostname (or use: pnpm chatgpt:mcp).\n`,
+    );
+  }
 
   let closed = false;
   return {
