@@ -2045,6 +2045,10 @@ export async function startHttpMcpServer(
   const hasEnvAllowedHosts = (process.env.OPENSCRAPE_MCP_ALLOWED_HOSTS ?? "")
     .split(",")
     .some((value) => value.trim().length > 0);
+  if (isLoopbackHost(host) && !hasEnvAllowedHosts) {
+    // shortcut: /health stays 200 for any Host, so a tunnel that 403s /mcp
+    // otherwise looks healthy; warn once at startup instead.
+    process.stderr.write(
 
   let closed = false;
   return {
