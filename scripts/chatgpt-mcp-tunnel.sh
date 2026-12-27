@@ -166,6 +166,10 @@ if [[ "$PUBLIC_STATUS" == "not reachable yet" ]]; then
   # resolves remotely. A wrong ingress or missing host allowlist looks the
   # same from here, so verify from ChatGPT/another network before use.
   echo "WARNING: public MCP endpoint did not answer initialize from this machine. Check: tunnel ingress points to http://127.0.0.1:$MCP_PORT, and the public hostname is allowlisted (this script sets OPENSCRAPE_MCP_ALLOWED_HOSTS from the tunnel hostname). Local DNS lag for fresh quick-tunnel hostnames causes the same symptom." >&2
+  echo "Logs: $MCP_LOG" >&2
+  echo "      $CF_LOG" >&2
+  PUBLIC_STATUS="not reachable yet (see WARNING above)"
+fi
 
 cat <<EOF
 
@@ -199,6 +203,7 @@ cat <<EOF
 EOF
 
 # Keep running until either process stops or the user presses Ctrl+C.
-while kill -0 "$MCP_PID" 2>/dev/null && kill -0 "$CF_PID" 2>/dev/null; do
+# In named-tunnel mode CF_PID is empty (cloudflared is managed separately).
+while kill -0 "$MCP_PID" 2>/dev/null && { [[ -z "$CF_PID" ]] || kill -0 "$CF_PID" 2>/dev/null; }; do
   sleep 1
 done
