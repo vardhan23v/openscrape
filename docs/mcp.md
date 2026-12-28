@@ -220,6 +220,8 @@ URL: update the ChatGPT connector URL too, otherwise ChatGPT keeps the old
 tool list but every call fails with "Connection failed".
 
 With a named tunnel you run yourself (dashboard/config ingress →
+`http://127.0.0.1:3333` — not `localhost`, not the REST API port), skip the
+quick tunnel and let the script start the MCP server allowlisted for your
 
 ## Official MCP Registry (publishing)
 
