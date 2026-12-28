@@ -198,6 +198,9 @@ default (`OPENSCRAPE_MCP_HOST`); never expose it directly on a public
 interface. DNS-rebinding protection only allows loopback `Host` headers by
 default: behind a tunnel (or any public hostname), `/mcp` returns 403
 unless the public hostname is allowlisted — set
+`OPENSCRAPE_MCP_ALLOWED_HOSTS=<public-host>,<public-host>:443` (the ChatGPT
+script below does this for you). Note `GET /health` returns 200 for any
+Host, so check `POST /mcp` initialize, not just `/health`, to confirm a
 
 ## ChatGPT (optional, separate)
 
