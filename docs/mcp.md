@@ -195,7 +195,9 @@ OPENSCRAPE_MCP_TRANSPORT=http OPENSCRAPE_MCP_PORT=3333 node apps/mcp-server/dist
 
 Endpoints: `POST /mcp`, `GET /health`. The listener binds `127.0.0.1` by
 default (`OPENSCRAPE_MCP_HOST`); never expose it directly on a public
-interface.
+interface. DNS-rebinding protection only allows loopback `Host` headers by
+default: behind a tunnel (or any public hostname), `/mcp` returns 403
+unless the public hostname is allowlisted — set
 
 ## ChatGPT (optional, separate)
 
