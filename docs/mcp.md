@@ -201,6 +201,7 @@ unless the public hostname is allowlisted — set
 `OPENSCRAPE_MCP_ALLOWED_HOSTS=<public-host>,<public-host>:443` (the ChatGPT
 script below does this for you). Note `GET /health` returns 200 for any
 Host, so check `POST /mcp` initialize, not just `/health`, to confirm a
+tunnel setup works.
 
 ## ChatGPT (optional, separate)
 
@@ -214,7 +215,8 @@ pnpm chatgpt:mcp   # prints a public https://…trycloudflare.com/mcp URL
 Add it in ChatGPT as a custom MCP server with **No authentication**.
 Quick-tunnel URLs are public, ephemeral (change every restart), and
 unauthenticated — treat the URL as a temporary secret and stop the script
-when done. Local agents never need this.
+when done. Local agents never need this. Restarting the script mints a new
+URL: update the ChatGPT connector URL too, otherwise ChatGPT keeps the old
 
 ## Official MCP Registry (publishing)
 
