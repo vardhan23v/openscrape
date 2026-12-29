@@ -272,6 +272,7 @@ class OpenScrape:
         return self._request("POST", "/v1/metadata", body)
 
     extract_metadata = metadata
+    extractMetadata = metadata
 
     def sitemap(self, url: Union[str, Mapping[str, Any]], **options: Any) -> Dict[str, Any]:
         body = {"url": url} if isinstance(url, str) else dict(url)
@@ -279,6 +280,7 @@ class OpenScrape:
         return self._request("POST", "/v1/sitemap", body)
 
     get_sitemap = sitemap
+    getSitemap = sitemap
 
     # Spec-named aliases (same REST contracts).
     scrape_url = scrape
@@ -308,3 +310,7 @@ class OpenScrape:
 
     def __exit__(self, *exc_info: Any) -> None:
         self.close()
+
+
+# Mirrors the TypeScript SDK's `OpenScrapeClient` export name.
+OpenScrapeClient = OpenScrape

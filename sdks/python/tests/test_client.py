@@ -284,6 +284,13 @@ class ClientTests(unittest.TestCase):
         page = self.client.scrape_url("https://example.com")
         self.assertEqual(page["markdown"], "# Hello")
 
+    def test_camelcase_aliases_match_typescript_sdk(self):
+        self.assertEqual(self.client.extractMetadata, self.client.metadata)
+        self.assertEqual(self.client.getSitemap, self.client.sitemap)
+        from openscrape import OpenScrapeClient
+
+        self.assertIs(OpenScrapeClient, OpenScrape)
+
     def test_context_manager(self):
         with OpenScrape(self.base_url) as client:
             self.assertEqual(client.health()["status"], "ok")

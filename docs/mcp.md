@@ -48,7 +48,8 @@ an explicit `CONTENT_EXTRACTION_FAILED` error. Neither → `INVALID_SCHEMA`.
 ### `get_sitemap`
 
 Discover and parse sitemaps (robots.txt directives, `/sitemap.xml`,
-sitemap indexes): `url`, `limit` (default 500), `timeout`.
+sitemap indexes): `url`, `limit` (default 500), `offset` (default 0,
+pagination), `timeout`. Responses include `count`, `offset`, `truncated`.
 
 ### `extract_metadata`
 
@@ -59,7 +60,7 @@ when present.
 ### `get_page_links`
 
 `url`, `scope` (`all` default / `internal` / `external`), `limit`
-(default 500, max 5000), `timeout` → absolute, normalized
+(default 500, max 5000), `offset` (default 0, pagination), `timeout` → absolute, normalized
 (tracking-parameter-stripped), de-duplicated links with anchor text and
 `internal` flags, plus `count`/`returned`/`truncated`. Fragment-only
 links are excluded. (REST equivalent: `POST /v1/links`.)
@@ -124,6 +125,14 @@ heuristics in browser diagnostics) — nothing is bypassed.
 `url`, `timeout`, `full_page`, `viewport_width`/`viewport_height`
 (validated ranges) → PNG image block + metadata from the local browser.
 Ordinary scraping never requires it.
+
+### Resources and prompts
+
+- Resource `openscrape://tools` — JSON tool catalog with selection guidance.
+- Resource `openscrape://capabilities` — transport/storage/auth characteristics.
+- Prompt `scrape-and-summarize` (`url`, optional `focus`) — instructs the agent to
+  scrape one URL with `scrape_url` and summarize only what the page contains,
+  treating the content as untrusted data.
 
 ### Response/provenance & errors
 

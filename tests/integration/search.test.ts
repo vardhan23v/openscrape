@@ -79,7 +79,8 @@ describe("search providers", () => {
     });
     const result = await search.search(request());
     expect(result.success).toBe(true);
-    expect(result.provider).toBe("brave");
+    // The envelope names the provider that actually answered (the fallback).
+    expect(result.provider).toBe("duckduckgo");
     expect(result.results[0]?.url).toBe("https://example.com/fallback");
     expect(result.warnings.join(" ")).toMatch(/brave search failed.*duckduckgo/i);
   });
@@ -123,5 +124,52 @@ describe("search providers", () => {
     const result = await search.search(request());
     expect(result.success).toBe(true);
     expect(result.warnings.join(" ")).toMatch(/invalid JSON/i);
+  });
+
+  it("dedupes URLs that differ only by tracking parameters or trailing slash", async () => {
+    const body =
+      ddgHit("https://example.com/page?utm_source=news&id=7", "Tracked") +
+      ddgHit("https://example.com/page?id=7", "Clean") +
+      ddgHit("https://example.com/page/?id=7", "Slashed");
+    const search = service(() => ({ statusCode: 200, body }));
+    const result = await search.search(request({ provider: "duckduckgo" }));
+    expect(result.results).toHaveLength(1);
+    expect(result.results[0]?.url).toBe("https://example.com/page?id=7");
+  });
+
+  it("filters results by includeDomains and excludeDomains", async () => {
+    const body =
+      ddgHit("https://example.com/a", "Example A") +
+      ddgHit("https://sub.example.org/b", "Sub B") +
+      ddgHit("https://other.net/c", "Other C");
+    const search = service(() => ({ statusCode: 200, body }));
+    const included = await search.search(
+      request({ provider: "duckduckgo", includeDomains: ["example.com", "example.org"] }),
+    );
+    expect(included.results.map((r) => r.url)).toEqual([
+      "https://example.com/a",
+      "https://sub.example.org/b",
+    ]);
+    const excluded = await search.search(
+      request({ provider: "duckduckgo", excludeDomains: ["example.com"] }),
+    );
+    expect(excluded.results.map((r) => r.url)).toEqual([
+      "https://sub.example.org/b",
+      "https://other.net/c",
+    ]);
+  });
+
+  it("attaches a lexical relevance score without reordering provider results", async () => {
+    const body =
+      ddgHit("https://example.com/first", "Unrelated heading") +
+      ddgHit("https://example.com/second", "OpenScrape guide");
+    const search = service(() => ({ statusCode: 200, body }));
+    const result = await search.search(request({ provider: "duckduckgo", query: "openscrape" }));
+    expect(result.results.map((r) => r.position)).toEqual([1, 2]);
+    for (const entry of result.results) {
+      expect(entry.score).toBeGreaterThanOrEqual(0);
+      expect(entry.score).toBeLessThanOrEqual(1);
+    }
+    expect(result.results[1]?.score).toBeGreaterThan(result.results[0]?.score ?? 0);
   });
 });

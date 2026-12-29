@@ -57,7 +57,10 @@ With a schema (`extract_structured` / `POST /v1/extract`):
   "method": "json-ld | heuristic | hybrid", "warnings": [], "untrusted": true }
 ```
 
-`method` reports where the fields came from. Missing required fields are
+`method` reports where the fields came from. `confidence` (0–1) is the
+deterministic share of expected fields (schema required/properties, else
+top-level data keys) present with a non-empty value — a coverage indicator,
+not measured accuracy. Missing required fields are
 named in `warnings` and (MCP) fail with `CONTENT_EXTRACTION_FAILED`
 instead of fabricated values. Values are coerced to the declared schema
 types (numbers parsed from strings like `"49.99 USD"`, arrays split or

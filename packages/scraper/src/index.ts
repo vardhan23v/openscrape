@@ -10,6 +10,7 @@ import {
   validateUrlForFetch,
   type Logger,
   type OutputFormat,
+  type ScrapeDiagnostics,
   type ScrapeRequest,
   type ScrapeResult,
   type ScreenshotResult,
@@ -173,6 +174,7 @@ export class ScraperService {
     let contentType = httpResult?.contentType ?? "text/html";
     let engine: "http" | "browser" = "http";
     let screenshot: ScreenshotResult | undefined;
+    let browserDiagnostics: ScrapeDiagnostics | undefined;
     let httpExtraction: HtmlExtraction | null = null;
 
     if (httpResult) {
@@ -331,6 +333,7 @@ export class ScraperService {
           locale: request.locale,
           scrollToBottom: request.scrollToBottom,
           maxScrolls: request.maxScrolls,
+          scrollDelayMs: request.scrollDelayMs,
           screenshot: request.screenshot,
           fullPageScreenshot: request.fullPageScreenshot,
           viewport: request.viewport,
@@ -346,6 +349,7 @@ export class ScraperService {
         }
         engine = "browser";
         screenshot = rendered.screenshot;
+        browserDiagnostics = rendered.diagnostics;
         if (rendered.actionLog.length > 0) {
           warnings.push(`Browser actions executed: ${rendered.actionLog.join(", ")}`);
         }
@@ -589,6 +593,7 @@ export class ScraperService {
       tookMs: Date.now() - startedAt,
       cached: false,
       ...(screenshot ? { screenshot } : {}),
+      ...(browserDiagnostics ? { diagnostics: browserDiagnostics } : {}),
       warnings,
       untrusted: true,
     };

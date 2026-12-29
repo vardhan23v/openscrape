@@ -95,6 +95,7 @@ export const ScrapeRequestSchema = z.object({
   fullPageScreenshot: z.boolean().default(false),
   scrollToBottom: z.boolean().default(false),
   maxScrolls: z.number().int().min(1).max(50).default(5),
+  scrollDelayMs: z.number().int().min(0).max(5000).optional(),
   cache: z.boolean().default(true),
   cacheTtlSeconds: z.number().int().min(0).max(86_400).optional(),
   respectRobotsTxt: z.boolean().default(true),
@@ -205,6 +206,8 @@ export const SearchRequestSchema = z.object({
   language: z.string().max(20).optional(),
   country: z.string().max(10).optional(),
   safeSearch: z.boolean().default(false),
+  includeDomains: z.array(z.string().min(1).max(253)).max(50).optional(),
+  excludeDomains: z.array(z.string().min(1).max(253)).max(50).optional(),
   timeoutMs: z.number().int().min(1000).max(120_000).optional(),
   scrapeOptions: SearchScrapeOptionsSchema.optional().describe(
     "Scrape each search result and attach the document to it",
@@ -249,6 +252,7 @@ export const BrowserActionRequestSchema = z.object({
   fullPageScreenshot: z.boolean().default(false),
   scrollToBottom: z.boolean().default(false),
   maxScrolls: z.number().int().min(1).max(50).default(5),
+  scrollDelayMs: z.number().int().min(0).max(5000).optional(),
   respectRobotsTxt: z.boolean().default(true),
 });
 

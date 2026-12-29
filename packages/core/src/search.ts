@@ -2,6 +2,7 @@ import * as cheerio from "cheerio";
 import type { OpenScrapeConfig } from "@openscrape/config";
 import {
   OpenScrapeError,
+  normalizeUrl,
   type Logger,
   type SearchRequest,
   type SearchResult,
@@ -39,9 +40,50 @@ function domainOf(url: string): string | undefined {
   }
 }
 
+function domainMatches(host: string, domains: string[] | undefined): boolean {
+  if (!domains || domains.length === 0) return false;
+  const normalizedHost = host.toLowerCase();
+  return domains.some((entry) => {
+    const domain = entry.trim().toLowerCase().replace(/^www\./, "").replace(/^\*\./, "");
+    return domain.length > 0 && (normalizedHost === domain || normalizedHost.endsWith(`.${domain}`));
+  });
+}
+
+function passesDomainFilter(
+  host: string | undefined,
+  includeDomains: string[] | undefined,
+  excludeDomains: string[] | undefined,
+): boolean {
+  if (!host) return !(includeDomains && includeDomains.length > 0);
+  if (includeDomains && includeDomains.length > 0 && !domainMatches(host, includeDomains)) {
+    return false;
+  }
+  if (excludeDomains && excludeDomains.length > 0 && domainMatches(host, excludeDomains)) {
+    return false;
+  }
+  return true;
+}
+
+/** Deterministic lexical relevance in [0,1]; see SearchResultItem.score. */
+function lexicalScore(query: string, title: string, snippet: string): number {
+  const terms = [
+    ...new Set(query.toLowerCase().split(/[^a-z0-9]+/).filter((term) => term.length > 1)),
+  ];
+  if (terms.length === 0) return 0;
+  const titleLower = title.toLowerCase();
+  const snippetLower = snippet.toLowerCase();
+  let hits = 0;
+  for (const term of terms) {
+    if (titleLower.includes(term)) hits += 2;
+    if (snippetLower.includes(term)) hits += 1;
+  }
+  return hits / (terms.length * 3);
+}
+
 function normalizeResults(
   raw: Array<{ title?: unknown; url?: unknown; snippet?: unknown; description?: unknown; content?: unknown }>,
   limit: number,
+  filters?: Pick<SearchRequest, "includeDomains" | "excludeDomains">,
 ): SearchResultItem[] {
   const results: SearchResultItem[] = [];
   const seen = new Set<string>();
@@ -52,13 +94,20 @@ function normalizeResults(
     if (!url || !/^https?:/i.test(url)) continue;
     let canonical: string;
     try {
-      const parsed = new URL(url);
-      parsed.hash = "";
-      canonical = parsed.toString();
+      canonical = normalizeUrl(url);
     } catch {
-      continue;
+      try {
+        const parsed = new URL(url);
+        parsed.hash = "";
+        canonical = parsed.toString();
+      } catch {
+        continue;
+      }
     }
     if (seen.has(canonical)) continue;
+    if (!passesDomainFilter(domainOf(canonical), filters?.includeDomains, filters?.excludeDomains)) {
+      continue;
+    }
     seen.add(canonical);
     const snippetRaw = item.snippet ?? item.description ?? item.content ?? "";
     const snippet = typeof snippetRaw === "string" ? snippetRaw.replace(/\s+/g, " ").trim() : "";
@@ -138,7 +187,7 @@ export class SearchService {
         "DuckDuckGo returned no parseable results. It may be rate-limiting this host; configure SearXNG, Tavily, or Brave for reliable search.",
       );
     }
-    return normalizeResults(raw, request.limit);
+    return normalizeResults(raw, request.limit, request);
   }
 
   private async searxng(request: SearchRequest, warnings: string[]): Promise<SearchResultItem[]> {
@@ -176,6 +225,7 @@ export class SearchService {
     const results = normalizeResults(
       raw as Array<{ title?: unknown; url?: unknown; content?: unknown }>,
       request.limit,
+      request,
     );
     if (results.length === 0) warnings.push("SearXNG returned no results.");
     return results;
@@ -221,6 +271,7 @@ export class SearchService {
         snippet: item.description,
       })),
       request.limit,
+      request,
     );
     if (results.length === 0) warnings.push("Brave Search returned no results.");
     return results;
@@ -267,6 +318,7 @@ export class SearchService {
         snippet: item.content,
       })),
       request.limit,
+      request,
     );
     if (results.length === 0) warnings.push("Tavily returned no results.");
     return results;
@@ -288,6 +340,7 @@ export class SearchService {
   async search(request: SearchRequest): Promise<SearchResult> {
     const startedAt = Date.now();
     const provider = request.provider ?? this.config.search.provider;
+    let effectiveProvider = provider;
     const warnings: string[] = [];
     let results: SearchResultItem[];
 
@@ -329,6 +382,7 @@ export class SearchService {
       // DuckDuckGo's HTML endpoint is a best-effort fallback.
       try {
         results = await this.duckduckgo(request, warnings);
+        effectiveProvider = "duckduckgo";
         warnings.unshift(
           `${provider} search failed, so DuckDuckGo HTML results were used instead: ${
             error instanceof Error ? error.message : String(error)
@@ -347,11 +401,20 @@ export class SearchService {
       }
     }
 
+    // Domain filters already ran inside normalizeResults for network
+    // providers; this pass covers the mock provider (and is a no-op otherwise).
+    const filtered = results.filter((item) =>
+      passesDomainFilter(item.sourceDomain, request.includeDomains, request.excludeDomains),
+    );
     return {
       success: true,
       query: request.query,
-      provider,
-      results: results.slice(0, request.limit),
+      provider: effectiveProvider,
+      results: filtered.slice(0, request.limit).map((item, index) => ({
+        ...item,
+        position: index + 1,
+        score: lexicalScore(request.query, item.title, item.snippet),
+      })),
       tookMs: Date.now() - startedAt,
       note: SEARCH_NOTE,
       untrusted: true,

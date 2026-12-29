@@ -19,6 +19,8 @@ export interface ProviderDescriptor {
   available: boolean;
   requires?: string[];
   detail?: string;
+  /** Feature flags a search provider supports (e.g. "country", "language", "safeSearch"). */
+  capabilities?: string[];
 }
 
 export interface ProviderConfig {
@@ -65,6 +67,11 @@ export interface SearchProvider extends Provider {
     query: string;
     limit: number;
     timeoutMs: number;
+    country?: string;
+    language?: string;
+    safeSearch?: boolean;
+    includeDomains?: string[];
+    excludeDomains?: string[];
     signal?: AbortSignal;
   }): Promise<unknown>;
 }

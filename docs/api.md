@@ -170,8 +170,10 @@ Returns `urls[]` with `source` (`seed`, `sitemap`, `link`), `category`, optional
 | `language` | string | none |
 | `country` | string | none |
 | `safeSearch` | boolean | `false` |
+| `includeDomains` | string[] | none (keep only these hosts or their subdomains) |
+| `excludeDomains` | string[] | none (drop these hosts and their subdomains) |
 
-Returns `results[]` with `title`, `url`, `snippet`, `position`, `sourceDomain`, plus `untrusted: true` and a note that results are metadata, not scraped content.
+Returns `results[]` with `title`, `url`, `snippet`, `position`, `sourceDomain`, `score` (deterministic lexical relevance in [0,1] — query-term hits in title/snippet, not measured accuracy; provider order preserved), plus `untrusted: true` and a note that results are metadata, not scraped content. URLs are canonicalized (tracking parameters stripped) before de-duplication. When a configured provider fails and the DuckDuckGo fallback answers, `provider` names the provider that actually responded.
 
 ---
 

@@ -18,7 +18,7 @@ This roadmap is directional, not a commitment. Priorities are informed by bug re
 
 - [ ] Official `@openscrape/sdk` release on npm and `openscrape` on PyPI.
 - [ ] `create-openscrape` project template.
-- [ ] MCP prompts/resources, not just tools.
+- [x] MCP prompts/resources, not just tools (`openscrape://tools`, `openscrape://capabilities`, `scrape-and-summarize` prompt).
 - [ ] OAuth 2.1 for MCP HTTP with dynamic client registration.
 - [ ] Webhook callbacks on crawl completion (`webhookUrl`).
 - [ ] Schedules: periodic crawls with diffing and change alerts.

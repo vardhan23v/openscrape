@@ -70,4 +70,42 @@ describe("MCP HTTP transport (optional loopback mode)", () => {
       "youtube_trending",
     ]);
   }, 60_000);
+
+  it("lists resources and prompts and reads the tool catalog", async () => {
+    const headers = {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    };
+    const rpc = async (id: number, method: string, params: Record<string, unknown> = {}) => {
+      const res = await fetch(`${baseUrl}/mcp`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as {
+        result: {
+          resources?: Array<{ uri: string }>;
+          prompts?: Array<{ name: string }>;
+          contents?: Array<{ text: string }>;
+        };
+      };
+    };
+    await rpc(1, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "http-test", version: "1.0.0" },
+    });
+    const resources = await rpc(2, "resources/list");
+    expect(resources.result.resources?.map((r) => r.uri)).toEqual([
+      "openscrape://tools",
+      "openscrape://capabilities",
+    ]);
+    const prompts = await rpc(3, "prompts/list");
+    expect(prompts.result.prompts?.map((p) => p.name)).toContain("scrape-and-summarize");
+    const catalog = await rpc(4, "resources/read", { uri: "openscrape://tools" });
+    const parsed = JSON.parse(catalog.result.contents?.[0]?.text ?? "{}") as { tools: string[] };
+    expect(parsed.tools).toHaveLength(14);
+    expect(parsed.tools).toContain("scrape_url");
+  }, 60_000);
 });
