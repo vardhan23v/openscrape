@@ -42,6 +42,36 @@ export interface ExtractionOutput {
   data: unknown;
   method: "json-ld" | "heuristic" | "llm" | "hybrid" | "none";
   warnings: string[];
+  /**
+   * Deterministic coverage in [0,1]: share of expected fields (schema
+   * required/properties when a schema is given, otherwise top-level data
+   * keys) present with a non-empty value. Not a measured accuracy score.
+   */
+  confidence?: number;
+}
+
+function isNonEmptyValue(value: unknown): boolean {
+  if (value === null || value === undefined || value === "") return false;
+  if (Array.isArray(value) && value.length === 0) return false;
+  return true;
+}
+
+function computeConfidence(data: unknown, schema: JsonSchema | undefined): number {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return 0;
+  const record = data as Record<string, unknown>;
+  const expected =
+    schema?.required && schema.required.length > 0
+      ? schema.required
+      : schema?.properties
+        ? Object.keys(schema.properties)
+        : Object.keys(record);
+  if (expected.length === 0) return 0;
+  const present = expected.filter((key) => isNonEmptyValue(record[key])).length;
+  return present / expected.length;
+}
+
+function withConfidence(output: ExtractionOutput, schema: JsonSchema | undefined): ExtractionOutput {
+  return { ...output, confidence: computeConfidence(output.data, schema) };
 }
 
 function normalizeKey(key: string): string {
@@ -711,7 +741,7 @@ export class ExtractorService {
     }
 
     if (input.mode === "deterministic") {
-      return deterministicExtract(input);
+      return withConfidence(deterministicExtract(input), input.schema);
     }
 
     if (input.mode === "llm" && !this.llmConfigured) {
@@ -741,7 +771,7 @@ export class ExtractorService {
             `LLM input was limited to ${this.llm.maxContentChars} characters for cost control.`,
           );
         }
-        return { data, method: "llm", warnings };
+        return withConfidence({ data, method: "llm", warnings }, input.schema);
       } catch (error) {
         if (input.mode === "llm") throw error;
         const fallback = deterministicExtract(input);
@@ -750,11 +780,11 @@ export class ExtractorService {
             error instanceof Error ? error.message : String(error)
           }`,
         );
-        return fallback;
+        return withConfidence(fallback, input.schema);
       }
     }
 
-    return deterministicExtract(input);
+    return withConfidence(deterministicExtract(input), input.schema);
   }
 }
 

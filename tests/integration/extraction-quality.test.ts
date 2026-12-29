@@ -34,6 +34,26 @@ async function det(html: string, properties: string[]) {
 }
 
 describe("deterministic schema extraction", () => {
+  it("reports confidence as the share of expected fields found", async () => {
+    const html = `<!doctype html><html><head><title>Plain Title</title></head><body><main><article><h1>H</h1><p>${LONG}</p></article></main></body></html>`;
+    const extraction = extractHtml(html, BASE);
+    const out = await extractor.extract({
+      url: BASE,
+      html,
+      markdown: extraction.cleanMarkdown,
+      text: extraction.cleanText,
+      structuredData: extraction.structuredData,
+      headings: extraction.headings,
+      mode: "deterministic",
+      schema: {
+        type: "object",
+        required: ["title", "missingField"],
+        properties: { title: { type: "string" }, missingField: { type: "string" } },
+      },
+    });
+    expect(out.confidence).toBe(0.5);
+  });
+
   it("finds title from the <title> element when no OG title exists", async () => {
     const html = `<!doctype html><html><head><title>Plain Title</title></head><body><main><article><h1>H</h1><p>${LONG}</p></article></main></body></html>`;
     await expect(det(html, ["title"])).resolves.toMatchObject({ title: "Plain Title" });
