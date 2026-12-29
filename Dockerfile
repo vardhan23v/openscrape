@@ -17,6 +17,8 @@ RUN npm install -g pnpm@10.34.9 && pnpm --version
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json tsconfig.json ./
+# pnpm patchedDependencies (package.json) reads patches/ at install time.
+COPY patches ./patches
 COPY apps ./apps
 COPY packages ./packages
 COPY scripts ./scripts
