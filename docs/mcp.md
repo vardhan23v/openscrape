@@ -225,6 +225,9 @@ quick tunnel and let the script start the MCP server allowlisted for your
 hostname instead:
 
 ```bash
+OPENSCRAPE_MCP_PUBLIC_HOST=mcp.example.com pnpm chatgpt:mcp
+```
+
 
 ## Official MCP Registry (publishing)
 
