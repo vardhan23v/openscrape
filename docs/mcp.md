@@ -228,6 +228,9 @@ hostname instead:
 OPENSCRAPE_MCP_PUBLIC_HOST=mcp.example.com pnpm chatgpt:mcp
 ```
 
+Stop any manually started MCP server on the port first. The script verifies
+`/health` **and** an MCP `initialize` through the public URL before
+printing the connector URL.
 
 ## Official MCP Registry (publishing)
 
