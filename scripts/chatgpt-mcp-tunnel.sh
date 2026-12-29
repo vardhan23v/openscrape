@@ -14,6 +14,8 @@
 # Usage:
 #   ./scripts/chatgpt-mcp-tunnel.sh
 #   OPENSCRAPE_MCP_PORT=3333 ./scripts/chatgpt-mcp-tunnel.sh
+#   # Named tunnel you run yourself (ingress -> http://127.0.0.1:3333):
+#   OPENSCRAPE_MCP_PUBLIC_HOST=mcp.example.com ./scripts/chatgpt-mcp-tunnel.sh
 #
 set -euo pipefail
 
@@ -26,7 +28,11 @@ SQLITE_PATH="${OPENSCRAPE_SQLITE_PATH:-$DATA_DIR/chatgpt-mcp.db}"
 LOG_DIR="$DATA_DIR"
 mkdir -p "$LOG_DIR"
 
-if ! command -v cloudflared >/dev/null 2>&1; then
+# Named-tunnel mode: the user runs cloudflared (ingress -> 127.0.0.1:$MCP_PORT)
+# themselves; this script then only starts the MCP server with the public
+# hostname allowlisted. Quick-tunnel mode needs the cloudflared binary.
+PUBLIC_NAMED_HOST="${OPENSCRAPE_MCP_PUBLIC_HOST:-}"
+if [[ -z "$PUBLIC_NAMED_HOST" ]] && ! command -v cloudflared >/dev/null 2>&1; then
   cat >&2 <<'EOF'
 cloudflared is required for the public quick tunnel.
 
@@ -65,26 +71,31 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-echo "Starting Cloudflare quick tunnel -> http://127.0.0.1:$MCP_PORT ..."
-cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$MCP_PORT" >"$CF_LOG" 2>&1 &
-CF_PID=$!
-
 PUBLIC_URL=""
-for _ in $(seq 1 120); do
-  PUBLIC_URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$CF_LOG" | head -n1 || true)"
-  [[ -n "$PUBLIC_URL" ]] && break
-  if ! kill -0 "$CF_PID" 2>/dev/null; then
-    echo "cloudflared exited before publishing a URL. Log:" >&2
+if [[ -n "$PUBLIC_NAMED_HOST" ]]; then
+  PUBLIC_URL="https://$PUBLIC_NAMED_HOST"
+  echo "Using existing named tunnel $PUBLIC_URL -> http://127.0.0.1:$MCP_PORT (cloudflared not started by this script)."
+else
+  echo "Starting Cloudflare quick tunnel -> http://127.0.0.1:$MCP_PORT ..."
+  cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$MCP_PORT" >"$CF_LOG" 2>&1 &
+  CF_PID=$!
+
+  for _ in $(seq 1 120); do
+    PUBLIC_URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$CF_LOG" | head -n1 || true)"
+    [[ -n "$PUBLIC_URL" ]] && break
+    if ! kill -0 "$CF_PID" 2>/dev/null; then
+      echo "cloudflared exited before publishing a URL. Log:" >&2
+      tail -30 "$CF_LOG" >&2
+      exit 1
+    fi
+    sleep 0.25
+  done
+
+  if [[ -z "$PUBLIC_URL" ]]; then
+    echo "Timed out waiting for the cloudflared URL. Log:" >&2
     tail -30 "$CF_LOG" >&2
     exit 1
   fi
-  sleep 0.25
-done
-
-if [[ -z "$PUBLIC_URL" ]]; then
-  echo "Timed out waiting for the cloudflared URL. Log:" >&2
-  tail -30 "$CF_LOG" >&2
-  exit 1
 fi
 
 PUBLIC_HOST="${PUBLIC_URL#https://}"
@@ -95,7 +106,6 @@ PUBLIC_HOST="${PUBLIC_URL#https://}"
 export OPENSCRAPE_MCP_TRANSPORT=http
 export OPENSCRAPE_MCP_HOST=127.0.0.1
 export OPENSCRAPE_MCP_PORT="$MCP_PORT"
-export OPENSCRAPE_MCP_SESSION_MODE="${OPENSCRAPE_MCP_SESSION_MODE:-stateful}"
 export OPENSCRAPE_MCP_ALLOWED_HOSTS="$PUBLIC_HOST,$PUBLIC_HOST:443,127.0.0.1:$MCP_PORT,localhost:$MCP_PORT,127.0.0.1,localhost"
 export OPENSCRAPE_MCP_ALLOWED_ORIGINS="${OPENSCRAPE_MCP_ALLOWED_ORIGINS:-https://chatgpt.com,https://chat.openai.com,https://platform.openai.com}"
 export OPENSCRAPE_STORAGE="${OPENSCRAPE_STORAGE:-sqlite}"
@@ -112,14 +122,16 @@ MCP_PID=$!
 
 LOCAL_OK=""
 for _ in $(seq 1 120); do
+  # Alive check first: if another (stale) server already holds the port, our
+  # node exits with EADDRINUSE while /health still answers from that process.
+  if ! kill -0 "$MCP_PID" 2>/dev/null; then
+    echo "OpenScrape MCP server exited (is port $MCP_PORT already in use by a manually started server? Stop it first). Log:" >&2
+    tail -40 "$MCP_LOG" >&2
+    exit 1
+  fi
   if curl -fsS "http://127.0.0.1:$MCP_PORT/health" >/dev/null 2>&1; then
     LOCAL_OK=1
     break
-  fi
-  if ! kill -0 "$MCP_PID" 2>/dev/null; then
-    echo "OpenScrape MCP server exited. Log:" >&2
-    tail -40 "$MCP_LOG" >&2
-    exit 1
   fi
   sleep 0.25
 done
@@ -131,14 +143,33 @@ if [[ -z "$LOCAL_OK" ]]; then
 fi
 
 # The tunnel can return 502 until the origin is ready; retry briefly.
+# Probe /mcp initialize too: /health returns 200 for any Host header, so a
+# public hostname missing from OPENSCRAPE_MCP_ALLOWED_HOSTS (403 on /mcp)
+# would otherwise look healthy here while ChatGPT fails to connect.
 PUBLIC_STATUS="not reachable yet"
-for _ in $(seq 1 40); do
-  if curl -fsS "$PUBLIC_URL/health" >/dev/null 2>&1; then
-    PUBLIC_STATUS="reachable"
+for _ in $(seq 1 90); do
+  if curl -fsS "$PUBLIC_URL/health" >/dev/null 2>&1 &&
+    curl -fsS -X POST "$PUBLIC_URL/mcp" \
+      -H 'content-type: application/json' \
+      -H 'accept: application/json, text/event-stream' \
+      -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"chatgpt-tunnel-probe","version":"1"}}}' \
+      >/dev/null 2>&1; then
+    PUBLIC_STATUS="reachable (health + MCP initialize OK)"
     break
   fi
   sleep 0.5
 done
+
+if [[ "$PUBLIC_STATUS" == "not reachable yet" ]]; then
+  # Warn but keep serving: local DNS resolvers can lag/negative-cache fresh
+  # trycloudflare hostnames (macOS mDNSResponder does), while ChatGPT
+  # resolves remotely. A wrong ingress or missing host allowlist looks the
+  # same from here, so verify from ChatGPT/another network before use.
+  echo "WARNING: public MCP endpoint did not answer initialize from this machine. Check: tunnel ingress points to http://127.0.0.1:$MCP_PORT, and the public hostname is allowlisted (this script sets OPENSCRAPE_MCP_ALLOWED_HOSTS from the tunnel hostname). Local DNS lag for fresh quick-tunnel hostnames causes the same symptom." >&2
+  echo "Logs: $MCP_LOG" >&2
+  echo "      $CF_LOG" >&2
+  PUBLIC_STATUS="not reachable yet (see WARNING above)"
+fi
 
 cat <<EOF
 
@@ -172,6 +203,7 @@ cat <<EOF
 EOF
 
 # Keep running until either process stops or the user presses Ctrl+C.
-while kill -0 "$MCP_PID" 2>/dev/null && kill -0 "$CF_PID" 2>/dev/null; do
+# In named-tunnel mode CF_PID is empty (cloudflared is managed separately).
+while kill -0 "$MCP_PID" 2>/dev/null && { [[ -z "$CF_PID" ]] || kill -0 "$CF_PID" 2>/dev/null; }; do
   sleep 1
 done

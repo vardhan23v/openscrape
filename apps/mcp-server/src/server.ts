@@ -2042,6 +2042,16 @@ export async function startHttpMcpServer(
   const address = httpServer.address();
   const actualPort = address && typeof address === "object" ? address.port : port;
   boundPort = actualPort;
+  const hasEnvAllowedHosts = (process.env.OPENSCRAPE_MCP_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .some((value) => value.trim().length > 0);
+  if (isLoopbackHost(host) && !hasEnvAllowedHosts) {
+    // shortcut: /health stays 200 for any Host, so a tunnel that 403s /mcp
+    // otherwise looks healthy; warn once at startup instead.
+    process.stderr.write(
+      `OpenScrape MCP HTTP: only loopback Host headers are allowed; requests via a tunnel/ChatGPT hostname will get 403 unless OPENSCRAPE_MCP_ALLOWED_HOSTS includes that hostname (or use: pnpm chatgpt:mcp).\n`,
+    );
+  }
 
   let closed = false;
   return {

@@ -195,7 +195,13 @@ OPENSCRAPE_MCP_TRANSPORT=http OPENSCRAPE_MCP_PORT=3333 node apps/mcp-server/dist
 
 Endpoints: `POST /mcp`, `GET /health`. The listener binds `127.0.0.1` by
 default (`OPENSCRAPE_MCP_HOST`); never expose it directly on a public
-interface.
+interface. DNS-rebinding protection only allows loopback `Host` headers by
+default: behind a tunnel (or any public hostname), `/mcp` returns 403
+unless the public hostname is allowlisted — set
+`OPENSCRAPE_MCP_ALLOWED_HOSTS=<public-host>,<public-host>:443` (the ChatGPT
+script below does this for you). Note `GET /health` returns 200 for any
+Host, so check `POST /mcp` initialize, not just `/health`, to confirm a
+tunnel setup works.
 
 ## ChatGPT (optional, separate)
 
@@ -209,7 +215,22 @@ pnpm chatgpt:mcp   # prints a public https://…trycloudflare.com/mcp URL
 Add it in ChatGPT as a custom MCP server with **No authentication**.
 Quick-tunnel URLs are public, ephemeral (change every restart), and
 unauthenticated — treat the URL as a temporary secret and stop the script
-when done. Local agents never need this.
+when done. Local agents never need this. Restarting the script mints a new
+URL: update the ChatGPT connector URL too, otherwise ChatGPT keeps the old
+tool list but every call fails with "Connection failed".
+
+With a named tunnel you run yourself (dashboard/config ingress →
+`http://127.0.0.1:3333` — not `localhost`, not the REST API port), skip the
+quick tunnel and let the script start the MCP server allowlisted for your
+hostname instead:
+
+```bash
+OPENSCRAPE_MCP_PUBLIC_HOST=mcp.example.com pnpm chatgpt:mcp
+```
+
+Stop any manually started MCP server on the port first. The script verifies
+`/health` **and** an MCP `initialize` through the public URL before
+printing the connector URL.
 
 ## Official MCP Registry (publishing)
 
@@ -251,3 +272,9 @@ ChatGPT setup above remains the way to use OpenScrape in ChatGPT.
 - Selector finds nothing → verify the CSS selector against the rendered page.
 - Tools missing in the agent → confirm the config uses the **built**
   `apps/mcp-server/dist/index.js` with an absolute path, then reload MCP.
+- ChatGPT lists the tools but calls fail with "Connection failed"
+  (`UNAVAILABLE`) → the connector URL is stale (quick tunnels change every
+  restart), tunnel ingress points at the wrong port/host, or the public
+  hostname is not in `OPENSCRAPE_MCP_ALLOWED_HOSTS` (403 on `/mcp` while
+  `/health` still returns 200). Re-run `pnpm chatgpt:mcp`, update the
+  connector URL, and verify with a public `initialize` POST to `/mcp`.
