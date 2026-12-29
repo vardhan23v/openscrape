@@ -275,3 +275,6 @@ ChatGPT setup above remains the way to use OpenScrape in ChatGPT.
 - ChatGPT lists the tools but calls fail with "Connection failed"
   (`UNAVAILABLE`) → the connector URL is stale (quick tunnels change every
   restart), tunnel ingress points at the wrong port/host, or the public
+  hostname is not in `OPENSCRAPE_MCP_ALLOWED_HOSTS` (403 on `/mcp` while
+  `/health` still returns 200). Re-run `pnpm chatgpt:mcp`, update the
+  connector URL, and verify with a public `initialize` POST to `/mcp`.
