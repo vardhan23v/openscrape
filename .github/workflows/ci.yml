@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Weekly full-matrix run (Mon 06:24 UTC): macOS compatibility only runs
+  # here (and on manual dispatch), not on every PR/push. macOS runners bill
+  # at 10x, so keeping them off the per-PR path is the main CI saving.
+  schedule:
+    - cron: "24 6 * * 1"
   workflow_dispatch:
 
 concurrency:
@@ -23,16 +28,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Ubuntu on every PR/push; macOS additionally on schedule/manual runs.
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
         node: [22]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
         with:
           version: 10.34.9
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
@@ -97,13 +103,13 @@ jobs:
       OPENSCRAPE_TEST_POSTGRES_URL: postgres://openscrape:openscrape@127.0.0.1:5432/openscrape
       OPENSCRAPE_TEST_REDIS_URL: redis://127.0.0.1:6379
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
         with:
           version: 10.34.9
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: pnpm
@@ -118,13 +124,13 @@ jobs:
     name: Packed package install
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
         with:
           version: 10.34.9
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: pnpm
@@ -152,12 +158,37 @@ jobs:
     name: Docker image
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: docker/setup-buildx-action@v3
+      # Only build when Docker-relevant files change (docs-only PRs skip the
+      # image build). Scheduled/manual runs always build. The release
+      # workflow builds unconditionally before publishing.
+      - name: Check Docker-relevant changes
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        id: docker-changes
+        uses: dorny/paths-filter@15192bc058cc28a13dbf6cde61f19e18988b7af6 # v3
+        with:
+          filters: |
+            docker:
+              - 'docker/**'
+              - 'Dockerfile'
+              - '.dockerignore'
+              - 'patches/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'tsconfig.json'
+              - 'tsconfig.base.json'
+              - 'apps/**'
+              - 'packages/**'
+              - 'scripts/**'
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.docker-changes.outputs.docker == 'true' }}
 
       - name: Build image
-        uses: docker/build-push-action@v6
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.docker-changes.outputs.docker == 'true' }}
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: docker/Dockerfile
