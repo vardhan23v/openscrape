@@ -177,7 +177,11 @@ export class OpenScrapeEngine {
             query: input.query,
             limit: input.limit,
             provider: id,
-            safeSearch: false,
+            country: input.country,
+            language: input.language,
+            safeSearch: input.safeSearch ?? false,
+            includeDomains: input.includeDomains,
+            excludeDomains: input.excludeDomains,
             scrapeLimit: 3,
             timeoutMs: input.timeoutMs,
           });
@@ -189,6 +193,12 @@ export class OpenScrapeEngine {
         descriptor: () => ({
           id,
           kind: "search",
+          capabilities:
+            id === "duckduckgo" || id === "searxng" || id === "brave"
+              ? ["country", "language", "safeSearch", "includeDomains", "excludeDomains"]
+              : id === "tavily"
+                ? ["includeDomains", "excludeDomains"]
+                : ["includeDomains", "excludeDomains"],
           ...(id === "duckduckgo"
             ? { detail: "Keyless HTML search; best-effort and subject to provider rate limits." }
             : id === "mock"
