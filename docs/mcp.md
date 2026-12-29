@@ -272,3 +272,6 @@ ChatGPT setup above remains the way to use OpenScrape in ChatGPT.
 - Selector finds nothing → verify the CSS selector against the rendered page.
 - Tools missing in the agent → confirm the config uses the **built**
   `apps/mcp-server/dist/index.js` with an absolute path, then reload MCP.
+- ChatGPT lists the tools but calls fail with "Connection failed"
+  (`UNAVAILABLE`) → the connector URL is stale (quick tunnels change every
+  restart), tunnel ingress points at the wrong port/host, or the public
