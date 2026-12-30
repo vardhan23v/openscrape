@@ -25,5 +25,13 @@
   },
   "devDependencies": {
     "tsx": "^4.23.16"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vardhan23v/openscrape.git"
+  },
+  "homepage": "https://github.com/vardhan23v/openscrape#readme",
+  "engines": {
+    "node": ">=22.5.0"
   }
 }

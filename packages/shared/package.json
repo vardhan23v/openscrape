@@ -14,12 +14,23 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean --target node20 --tsconfig tsconfig.build.json --sourcemap",
     "dev": "tsup src/index.ts --format esm --target node20 --watch --tsconfig tsconfig.build.json"
   },
   "dependencies": {
     "zod": "^4.6.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vardhan23v/openscrape.git"
+  },
+  "homepage": "https://github.com/vardhan23v/openscrape#readme",
+  "engines": {
+    "node": ">=22.5.0"
   }
 }

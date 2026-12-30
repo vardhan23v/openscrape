@@ -14,7 +14,10 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean --target node20 --tsconfig tsconfig.build.json --sourcemap"
   },
@@ -23,5 +26,13 @@
     "ajv": "^8.20.0",
     "cheerio": "^1.2.0",
     "undici": "^8.14.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vardhan23v/openscrape.git"
+  },
+  "homepage": "https://github.com/vardhan23v/openscrape#readme",
+  "engines": {
+    "node": ">=22.5.0"
   }
 }
