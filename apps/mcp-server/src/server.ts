@@ -35,8 +35,7 @@ import {
  * HTTP-first scraping with Playwright fallback only when a page needs
  * JavaScript. Nothing is persisted: no database, no cache, no crawl
  * jobs — every call fetches fresh content, returns it, and discards it.
- * Tools: scrape_url, batch_scrape, crawl_website, extract_structured,
- * get_sitemap, extract_metadata, capture_screenshot.
+ * Tools (14): see TOOL_NAMES below.
  */
 
 const VERSION = "0.1.0";
@@ -246,18 +245,24 @@ async function fetchHtmlRaw(
   ctx: { browser: BrowserManager; scraper: ScraperService },
   url: string,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<FetchedPage> {
   let doc: Awaited<ReturnType<ScraperService["fetchDocument"]>>;
   try {
     await validateUrlForFetch(url);
-    doc = await ctx.scraper.fetchDocument(url, { timeoutMs });
+    doc = await ctx.scraper.fetchDocument(url, { timeoutMs, signal });
   } catch (httpError) {
     // HTTP-first, browser fallback: a failed HTTP fetch (connection,
     // TLS, timeout) gets one rendered attempt before the original
     // error is reported. SSRF validation above and the browser's own
     // guards still apply to the fallback.
     try {
-      const rendered = await ctx.browser.render({ url, timeoutMs, waitUntil: "domcontentloaded" });
+      const rendered = await ctx.browser.render({
+        url,
+        timeoutMs,
+        waitUntil: "domcontentloaded",
+        signal,
+      });
       let extraction: HtmlExtraction | null = null;
       try {
         extraction = extractHtml(rendered.html, rendered.finalUrl);
@@ -489,6 +494,7 @@ async function scrapeOne(
   ctx: { browser: BrowserManager; scraper: ScraperService; cache?: ScrapeCache | null },
   input: ScrapeInput,
   maxContentChars: number,
+  signal?: AbortSignal,
 ) {
   const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const format: OutputFormat = input.format ?? "markdown";
@@ -546,6 +552,7 @@ async function scrapeOne(
         scrollToBottom: input.scrollToBottom,
         maxScrolls: input.maxScrolls,
         scrollDelayMs: input.scrollDelayMs,
+        signal,
       });
       finalUrl = rendered.finalUrl;
       status = rendered.statusCode;
@@ -582,7 +589,7 @@ async function scrapeOne(
       // Raw HTTP document fetch (browser fallback only for JS shells):
       // selector fragments and full-page link lists need the unfiltered HTML,
       // which clean-mode extraction would otherwise drop (e.g. footer links).
-      const fetched = await fetchHtmlRaw(ctx, input.url, timeoutMs);
+      const fetched = await fetchHtmlRaw(ctx, input.url, timeoutMs, signal);
       finalUrl = fetched.finalUrl;
       status = fetched.status;
       engine = fetched.engine;
@@ -629,6 +636,7 @@ async function scrapeOne(
             url: finalUrl,
             timeoutMs,
             waitUntil: "domcontentloaded",
+            signal,
           });
           const renderedExtraction = extractHtml(rendered.html, rendered.finalUrl);
           links = [...new Set(renderedExtraction.links.map((link) => link.url))];
@@ -664,7 +672,7 @@ async function scrapeOne(
         cache: false,
         respectRobotsTxt: false,
       };
-      const result: ScrapeResult = await ctx.scraper.scrape(request);
+      const result: ScrapeResult = await ctx.scraper.scrape(request, signal);
       finalUrl = result.finalUrl;
       status = result.statusCode ?? 0;
       engine = result.engine === "browser" ? "browser" : "http";
@@ -853,7 +861,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
       },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
-    async (args) => {
+    async (args, extra) => {
       const outcome = await scrapeOne(
         ctx,
         {
@@ -870,6 +878,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           format: args.format,
         },
         maxContentChars,
+        extra.signal,
       );
       return textResult(outcome, !outcome.success);
     },
@@ -898,13 +907,14 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
       },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
-    async (args) => {
+    async (args, extra) => {
       const results: ScrapeOutcome[] = await Promise.all(
         args.urls.map((url) =>
           scrapeOne(
             ctx,
             { url, timeoutMs: args.timeout ?? options.defaultTimeoutMs, format: "markdown" },
             maxContentChars,
+            extra.signal,
           ),
         ),
       );
@@ -1819,10 +1829,28 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           .max(2160)
           .optional()
           .describe("Viewport height in pixels (default 900)"),
+        scroll_to_bottom: z
+          .boolean()
+          .optional()
+          .describe("Progressively scroll to load lazy content before capturing (default false)"),
+        max_scrolls: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe("Maximum scroll iterations when scroll_to_bottom is true (default 5)"),
+        scroll_delay_ms: z
+          .number()
+          .int()
+          .min(0)
+          .max(5000)
+          .optional()
+          .describe("Delay between scroll iterations in milliseconds (default 300)"),
       },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
-    async (args) => {
+    async (args, extra) => {
       const retrievedAt = new Date().toISOString();
       try {
         await validateUrlForFetch(args.url);
@@ -1832,6 +1860,10 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           timeoutMs,
           screenshot: true,
           fullPageScreenshot: args.full_page ?? false,
+          scrollToBottom: args.scroll_to_bottom ?? false,
+          maxScrolls: args.max_scrolls ?? 5,
+          scrollDelayMs: args.scroll_delay_ms,
+          signal: extra.signal,
           ...(args.viewport_width !== undefined || args.viewport_height !== undefined
             ? {
                 viewport: {
@@ -1853,6 +1885,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServerBundle
           height: rendered.screenshot.height,
           fullPage: args.full_page ?? false,
           durationMs: rendered.diagnostics.durationMs,
+          diagnostics: rendered.diagnostics,
           retrievedAt,
           untrusted: true,
         };
