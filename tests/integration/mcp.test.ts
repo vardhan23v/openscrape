@@ -276,6 +276,56 @@ describe("MCP server (slim, HTTP-first)", () => {
     expect((image?.data ?? "").length).toBeGreaterThan(100);
   }, 90_000);
 
+  it("aborts a long browser wait when the client cancels", async () => {
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 500);
+    let result: Awaited<ReturnType<Client["callTool"]>> | undefined;
+    let rejected = false;
+    try {
+      result = await client.callTool(
+        {
+          name: "scrape_url",
+          arguments: {
+            url: "https://example.com",
+            wait_until: "networkidle",
+            selector: "#does-not-exist-xyz",
+            selector_timeout: 15000,
+          },
+        },
+        undefined,
+        { signal: controller.signal },
+      );
+    } catch {
+      rejected = true;
+    } finally {
+      clearTimeout(timer);
+    }
+    // Without cancellation the missing-selector wait would run ~15s.
+    expect(Date.now() - startedAt).toBeLessThan(10_000);
+    expect(rejected || result?.isError).toBeTruthy();
+  }, 30_000);
+
+  it("capture_screenshot surfaces scroll diagnostics (#45)", async () => {
+    const result = await client.callTool({
+      name: "capture_screenshot",
+      arguments: {
+        url: "https://example.com",
+        full_page: true,
+        scroll_to_bottom: true,
+        max_scrolls: 3,
+      },
+    });
+    expect(result.isError).toBeFalsy();
+    const structured = result.structuredContent as {
+      diagnostics?: { scrollEnabled?: boolean; scrollIterations?: number };
+      height?: number;
+    };
+    expect(structured.diagnostics?.scrollEnabled).toBe(true);
+    expect(typeof structured.diagnostics?.scrollIterations).toBe("number");
+    expect(structured.height).toBeGreaterThan(0);
+  }, 90_000);
+
   it("capture_screenshot honors custom viewport dimensions", async () => {
     const result = await client.callTool({
       name: "capture_screenshot",

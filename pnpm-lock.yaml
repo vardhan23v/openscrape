@@ -148,9 +148,6 @@ importers:
       pino-pretty:
         specifier: ^13.2.0
         version: 13.2.0
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
 
   packages/core:
     dependencies:
@@ -187,9 +184,6 @@ importers:
 
   packages/crawler:
     dependencies:
-      '@openscrape/scraper':
-        specifier: workspace:*
-        version: link:../scraper
       '@openscrape/shared':
         specifier: workspace:*
         version: link:../shared
