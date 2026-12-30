@@ -90,6 +90,8 @@ services:
     image: postgres:16-alpine
     profiles: ["postgres"]
     environment:
+      # Local-dev throwaway credential for the profile-gated test database
+      # only. Never reuse outside local development.
       POSTGRES_USER: openscrape
       POSTGRES_PASSWORD: openscrape
       POSTGRES_DB: openscrape

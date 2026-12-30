@@ -99,6 +99,11 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+    # Throwaway service-container credentials only: the Postgres/Redis
+    # services exist solely for this job's lifetime on an ephemeral CI
+    # network and are discarded afterwards. These values are not real
+    # secrets and must never be reused outside CI tests; production
+    # credentials must never be committed here (use repo secrets).
     env:
       OPENSCRAPE_TEST_POSTGRES_URL: postgres://openscrape:openscrape@127.0.0.1:5432/openscrape
       OPENSCRAPE_TEST_REDIS_URL: redis://127.0.0.1:6379
@@ -193,6 +198,50 @@ jobs:
           context: .
           file: docker/Dockerfile
           push: false
+          load: true
           tags: openscrape:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Build MCP image
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.docker-changes.outputs.docker == 'true' }}
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile
+          push: false
+          load: true
+          tags: openscrape-mcp:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Runtime smoke: the image must actually start (build-only checks
+      # miss entrypoint/env failures). API health + auth + graceful
+      # shutdown, and MCP stdio initialize/tools-list on the MCP image.
+      - name: Smoke test containers
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.docker-changes.outputs.docker == 'true' }}
+        run: |
+          set -euo pipefail
+          cleanup() { docker rm -f openscrape-smoke >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          KEY="ci-smoke-only-key-0123456789abcdef0123456789"
+          docker run -d --name openscrape-smoke \
+            -e OPENSCRAPE_API_KEYS="$KEY" \
+            -e OPENSCRAPE_HOST=0.0.0.0 \
+            -p 3000:3000 openscrape:ci
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/v1/health >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000/v1/health >/dev/null
+          curl -fsS http://127.0.0.1:3000/v1/ready >/dev/null
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/v1/capabilities)" = "401"
+          curl -fsS -H "Authorization: Bearer $KEY" http://127.0.0.1:3000/v1/capabilities >/dev/null
+          docker stop -t 10 openscrape-smoke >/dev/null
+          test "$(docker wait openscrape-smoke)" = "0"
+          printf '%s\n%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"1"}}}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            | timeout 60 docker run --rm -i openscrape-mcp:ci \
+            | grep -q scrape_url
+          echo "container smoke ok"

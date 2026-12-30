@@ -4,6 +4,7 @@ import { Readability } from "@mozilla/readability";
 import TurndownService from "turndown";
 import { gfm } from "turndown-plugin-gfm";
 import {
+  OpenScrapeError,
   isSameSite,
   normalizeUrl,
   resolveUrl,
@@ -558,7 +559,72 @@ export interface HtmlExtraction {
   emptyAppShell: boolean;
 }
 
+const VOID_ELEMENTS = new Set([
+  "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
+]);
+const MAX_HTML_NESTING_DEPTH = 2000;
+
+/**
+ * Cheap O(n) nesting pre-scan. Real pages nest far below this bound;
+ * adversarial markup (tens of thousands of open tags) overflows recursive
+ * parsers/serializers, so reject it before parsing instead of after ~seconds
+ * of stack growth. Malformed input can only skew the estimate downward.
+ */
+function exceedsNestingDepth(html: string): boolean {
+  let depth = 0;
+  let index = 0;
+  while (index < html.length) {
+    const open = html.indexOf("<", index);
+    if (open === -1) return false;
+    const close = html.indexOf(">", open);
+    if (close === -1) return false;
+    const tag = html.slice(open + 1, close).trim();
+    index = close + 1;
+    if (tag.startsWith("!") || tag.startsWith("?")) continue;
+    const closing = tag.startsWith("/");
+    const name = closing ? tag.slice(1) : tag;
+    const nameEnd = name.search(/[\s/>]/);
+    const element = (nameEnd === -1 ? name : name.slice(0, nameEnd)).toLowerCase();
+    if (!/^[a-z][a-z0-9-]*$/.test(element)) continue;
+    if (closing) {
+      depth = Math.max(0, depth - 1);
+    } else if (!tag.endsWith("/") && !VOID_ELEMENTS.has(element)) {
+      depth += 1;
+      if (depth > MAX_HTML_NESTING_DEPTH) return true;
+    }
+  }
+  return false;
+}
+
 export function extractHtml(
+  html: string,
+  baseUrl: string,
+  options: { includeImages?: boolean; computeFull?: boolean } = {},
+): HtmlExtraction {
+  if (exceedsNestingDepth(html)) {
+    throw new OpenScrapeError(
+      "EXTRACTION_ERROR",
+      "Document nesting too deep to extract safely",
+    );
+  }
+  try {
+    return extractHtmlInner(html, baseUrl, options);
+  } catch (error) {
+    // Deeply nested adversarial markup overflows recursive parsers/
+    // serializers (parse5, turndown) long before size caps engage.
+    // Surface a coded extraction failure callers already handle.
+    if (error instanceof RangeError) {
+      throw new OpenScrapeError(
+        "EXTRACTION_ERROR",
+        "Document nesting too deep to extract safely",
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
+function extractHtmlInner(
   html: string,
   baseUrl: string,
   options: { includeImages?: boolean; computeFull?: boolean } = {},
